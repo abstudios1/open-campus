@@ -1,9 +1,10 @@
 // Builds every map of the campus from config.js: the shared plaza (generated
 // from the list of companies) plus one office per company.
 import {LAYOUTS} from './layouts.js'
+import {BLOCKED, setDecor, expand} from './decor-items.js'
 
 // Tiles you cannot walk through.
-export const BLOCKED = new Set(['#', 'B', 'D', 'T', 'S', 'K', 'P', 't', 'b', 'f', 'h'])
+export {BLOCKED}
 
 const BUILDING_W = 13
 const BUILDING_H = 6
@@ -105,6 +106,46 @@ function buildPlaza(cfg, node) {
     portals.push({x: midX, y: H - 1, to: node.parentId, tx: back.outside.x, ty: back.outside.y})
   }
 
+  // --- default decorations (see decor-items.js); people can change them ----
+  const decor = []
+  const put = (k, x, y, c, t) => decor.push({k, x, y, ...(c ? {c} : {}), ...(t ? {t} : {})})
+  for (let r = 0; r < rows; r++) {
+    const y0 = 2 + r * ROW_STEP
+    // lamp posts along each street, flower beds and bushes between buildings
+    for (let x = 4; x < W - 3; x += 7) if (Math.abs(x - midX) > 2) put('lamppost', x, y0 + BUILDING_H + 2)
+    for (let c = 0; c <= cols; c++) {
+      const gx = 3 + c * COL_STEP - 2
+      if (gx < 1 || gx > W - 2) continue
+      put('flowerbed', gx, y0 + 4, 1 + ((c + r) % 4))
+      put('bush', gx, y0 + 1)
+    }
+  }
+  // fountain square: flower pots in the corners, a notice board and a sign
+  put('flowers', midX - 7, cy + 2, 4)
+  put('flowers', midX + 6, cy + 2, 1)
+  put('flowers', midX - 7, cy + 10, 2)
+  put('flowers', midX + 6, cy + 10, 7)
+  put('noteboard', midX + 2, cy + 3, 0, 'Welcome! Walk up to someone to talk. Press the brush button in the toolbar to decorate.')
+  put('sign', midX - 3, cy + 3, 0, node.parentId ? node.name.split(' (')[0] : 'Welcome')
+  // café terrace: chairs around the tables, string lights, a coffee cart
+  for (const [tx, ty] of [[cfX + 2, cy + 3], [cfX + 6, cy + 3], [cfX + 2, cy + 7], [cfX + 6, cy + 7]]) {
+    put('stool', tx - 1, ty, 1)
+    put('stool', tx + 1, ty, 1)
+  }
+  for (let x = cfX; x < cfX + 10; x++) put('lights', x, cy + 2)
+  put('umbrella', cfX + 9, cy + 6, 2)
+  put('umbrella', cfX + 9, cy + 9, 4)
+  // meeting pavilion: a whiteboard and plants
+  put('wbstand', pvX + 4, cy + 2)
+  put('plant', pvX, cy + 2)
+  put('plant', pvX + 9, cy + 2)
+  put('roundrug', pvX + 1, cy + 5, 3)
+  // picnic lawn and a bike rack by the avenue
+  put('picnic', midX - 6, cy + 13)
+  put('picnic', midX + 3, cy + 13)
+  put('bikerack', midX + 2, cy + 11)
+  put('bin', midX - 3, cy + 11)
+
   // scatter some trees on grass, away from paths and doors
   const rand = rng(W * 31 + H)
   for (let n = 0; n < W * 0.8; n++) {
@@ -118,8 +159,15 @@ function buildPlaza(cfg, node) {
     }
     if (!near) g[y][x] = 't'
   }
+  // a few rocks and flower beds on the lawns
+  for (let n = 0; n < W * 0.25; n++) {
+    const x = 1 + Math.floor(rand() * (W - 2))
+    const y = commonsTop + Math.floor(rand() * (H - commonsTop - 1))
+    if (g[y][x] === 'g' && g[y][x + 1] === 'g' && g[y][x - 1] === 'g') put(n % 3 ? 'rock' : 'flowerbed', x, y, 1 + (n % 4))
+  }
 
   return {
+    defaultDecor: decor,
     id: node.id,
     name: node.name,
     kind: 'plaza',
@@ -169,7 +217,8 @@ function buildOffice(c, back) {
     h: g.length,
     portals,
     zones: (layout.zones || []).map(z => ({...z})),
-    spawn: spawn || {x: 1, y: 1}
+    spawn: spawn || {x: 1, y: 1},
+    defaultDecor: expand(layout.decor || [])
   }
 }
 
@@ -185,7 +234,7 @@ function buildOffice(c, back) {
 // level of districts, 1,728 with two, 20,736 with three, and so on.
 // Maps are only built when someone first walks into them.
 // ---------------------------------------------------------------------------
-export function buildWorld(cfg) {
+export function buildWorld(cfg, hooks = {}) {
   const ids = new Set()
   for (const c of cfg.companies) {
     if (!/^[a-zA-Z0-9_-]+$/.test(c.id)) throw new Error(`Company id "${c.id}" must be letters/numbers`)
@@ -245,6 +294,9 @@ export function buildWorld(cfg) {
     }
     map.parentId = nodes.get(id)?.parentId ?? parentOf.get(id)?.parentId ?? null
     cache.set(id, map)
+    // decorations: the built-in ones, unless someone saved their own (decor.js)
+    setDecor(map, map.defaultDecor)
+    hooks.onBuild?.(map)
     return map
   }
 
@@ -257,7 +309,7 @@ export function buildWorld(cfg) {
 
 export function isBlocked(map, x, y) {
   if (x < 0 || y < 0 || x >= map.w || y >= map.h) return true
-  return BLOCKED.has(map.grid[y][x])
+  return BLOCKED.has(map.grid[y][x]) || !!map.solid?.has(y * map.w + x)
 }
 
 export function zoneAt(map, x, y) {
