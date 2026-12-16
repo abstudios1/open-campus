@@ -1,0 +1,31 @@
+/* Avatar picker (avatar-picker.js): join screen and the in-app window */
+.av-picker { display: flex; flex-direction: column; gap: 10px; }
+.av-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px;
+  max-height: 252px; overflow-y: auto; padding: 2px; }
+.av-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 6px; border: 0; cursor: pointer;
+  background: var(--surface-2); border-radius: 12px; font: inherit; color: var(--text);
+  transition: transform .15s var(--ease), box-shadow .15s, background .15s; }
+.av-opt:hover { transform: translateY(-2px); background: var(--surface-3); }
+.av-opt.sel { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
+.av-opt:focus-visible { outline: none; box-shadow: var(--ring), 0 0 0 2px var(--accent); }
+.av-opt canvas { display: block; pointer-events: none; }
+.av-name { font-size: 11px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--muted); }
+.av-opt.sel .av-name { color: var(--accent-text); }
+.av-skin { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.av-label { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-right: 2px; }
+.av-skin button { width: 24px; height: 24px; border-radius: 50%; border: 0; cursor: pointer; padding: 0;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.55); transition: transform .15s var(--ease); }
+.av-skin button:hover { transform: scale(1.12); }
+.av-skin button.sel { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
+.av-skin button.auto { width: auto; padding: 0 10px; border-radius: 12px; background: var(--surface-2); color: var(--text);
+  font: 600 12px var(--font); box-shadow: none; }
+.av-skin button.auto.sel { background: var(--accent-soft); color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent); }
+
+.av-panel { position: absolute; left: 12px; bottom: 90px; width: 380px; max-width: calc(100% - 24px); z-index: 6;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 14px; }
+.av-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.av-head b { font-size: 16px; font-weight: 750; letter-spacing: -.01em; flex: 1 0 60%; }
+.av-head span { order: 3; flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
+.av-close { border: 0; background: var(--surface-2); width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+  font-size: 18px; line-height: 1; color: var(--muted); }
+.av-close:hover { background: var(--surface-3); color: var(--text); }
