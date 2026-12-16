@@ -266,6 +266,7 @@ function buildOffice(c, back) {
     portals,
     zones: (layout.zones || []).map(z => ({...z})),
     spawn: spawn || {x: 1, y: 1},
+    baseTheme: c.theme || layout.theme,
     defaultDecor: expand(layout.decor || [])
   }
 }

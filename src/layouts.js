@@ -86,6 +86,72 @@ export const LAYOUTS = {
     ]
   },
 
+  // "Grand hall": a marble lobby with a crystal fountain, banners and a red
+  // carpet, and six rooms round it: chill zone, work space, library,
+  // meeting room, game room and break room. Made for the Grand hall style.
+  hall: {
+    theme: 'hall',
+    grid: [
+      '##WWWWWWWWWW####WWWWWWWW####WW###WWWWW##',
+      '#PwwwwwwwwwwP#,,WWWWWWWW,,#wwwwwwwwwwwP#',
+      'WwwwwwwwwwwwwWP,,,,,,,,,,PWwwwwwwwwwwwwW',
+      'WwwwwwwwwwwwwW,,,,,,,,,,,,WwwTTTTTTTTwwW',
+      'Wwwwwwwwwwwwwd,,,,,,,,,,,,dwwTTTTTTTTwwW',
+      'Wwwwwwwwwwwww#,,,,,,,,,,,,#wwwwwwwwwwwwW',
+      '#Pwwwwwwwwwww#,,,,,,,,,,,,#Pwwwwwwwwwww#',
+      '##############,,,,,,,,,,,,##############',
+      '#............#P,,,,,,,,,,P#============#',
+      'W.DD..DD..DD.W,,,,,,,,,,,,W============W',
+      'W............W,,,,,,,,,,,,W============W',
+      'W............d,,,,,,,,,,,,d============W',
+      'W.DD..DD..DD.W,,,,,,,,,,,,W============W',
+      'W............W,,,,,,,,,,,,W============W',
+      '#P..........P#P,,,,,,,,,,P#===========P#',
+      '##############,,SS,,,,SS,,##############',
+      '#wwwwwwwwwwww#,,,,,,,,,,,,#wwwwwwwwwwww#',
+      'WwwwwwwwwwwwwW,,,,,,,,,,,,WwKKKKKKwwwwwW',
+      'WwwwwwwwwwwwwW,,,,,,,,,,,,WwwwwwwwwwwwwW',
+      'WwwwTTTTTTwwwd,,,,,,,,,,,,dwwwwwwwwwwwwW',
+      'WwwwwwwwwwwwwW,,,,,,,,,,,,WwwwwwwwwwwwwW',
+      'WwwwwwwwwwwwwW,P,,,,,,,,P,WwwwwwwwwwwwwW',
+      '#PwwwwwwwwwwP#,,,,,,,,,,,,#PwwwwwwwwwwP#',
+      '################WW#11#WW################'
+    ],
+    zones: [
+      {name: 'Chill Zone', x: 1, y: 1, w: 12, h: 6},
+      {name: 'Work Space', x: 1, y: 8, w: 12, h: 7},
+      {name: 'Library', x: 1, y: 16, w: 12, h: 7, private: true},
+      {name: 'Lobby', x: 14, y: 1, w: 12, h: 22},
+      {name: 'Meeting Room', x: 27, y: 1, w: 12, h: 6, private: true},
+      {name: 'Game Room', x: 27, y: 8, w: 12, h: 7},
+      {name: 'Break Room', x: 27, y: 16, w: 12, h: 7}
+    ],
+    decor: [
+      // lobby
+      ['crystal', 18, 3], ['emblemrug', 18, 9], ['redcarpet', 19, 19], ['statue', 17, 21], ['statue', 22, 21],
+      ['banner', 14, 0], ['banner', 15, 0], ['banner', 24, 0], ['banner', 25, 0],
+      ['tallplant', 16, 13], ['tallplant', 23, 13], ['statue', 16, 4], ['statue', 23, 4],
+      ['floorlamp', 15, 16], ['floorlamp', 24, 16],
+      // chill zone
+      ['rug', 4, 3, 2], ['coffeetable', 5, 3], ['beanbag', 3, 2, 1], ['beanbag', 7, 2, 3], ['beanbag', 3, 5, 4], ['beanbag', 7, 5, 7],
+      ['beanbag', 10, 3, 2], ['floorlamp', 11, 1], ['tallplant', 11, 5],
+      // work space
+      ['bigscreen', 5, 7], ['whiteboard', 10, 7], ['cooler', 12, 9],
+      // library
+      ['bookshelf', 2, 16], ['bookshelf', 3, 16], ['bookshelf', 4, 16], ['bookshelf', 5, 16],
+      ['bookshelf', 8, 16], ['bookshelf', 9, 16], ['bookshelf', 10, 16], ['bookshelf', 11, 16],
+      ['armchair', 2, 21, 5], ['armchair', 10, 21, 5], ['floorlamp', 11, 18], ['statue', 7, 16],
+      // meeting room
+      ['bigscreen', 30, 0],
+      // game room
+      ['arcade', 28, 8, 3], ['arcade', 29, 8, 4], ['arcade', 30, 8, 1], ['arcade', 31, 8, 2], ['pooltable', 32, 11], ['pooltable', 29, 12], ['tv', 33, 7], ['dartboard', 36, 7],
+      ['beanbag', 36, 12, 4], ['beanbag', 37, 11, 3], ['roundrug', 36, 11, 7],
+      // break room
+      ['barshelf', 29, 16], ['barshelf', 31, 16], ['coffee', 36, 16], ['cooler', 37, 16], ['vending', 38, 17],
+      ['roundtable', 31, 20], ['stool', 30, 20, 6], ['stool', 32, 20, 6], ['roundtable', 35, 20], ['stool', 34, 20, 6], ['stool', 36, 20, 6]
+    ]
+  },
+
   small: {
     grid: [
       '###W##WW#####WWW###W#W##',

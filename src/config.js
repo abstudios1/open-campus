@@ -86,7 +86,7 @@ export default {
   //           company's initials.
   // -------------------------------------------------------------------------
   companies: [
-    {id: 'hq', name: 'Main Office', color: '#4f6bff', layout: 'large'},
+    {id: 'hq', name: 'Main Office', color: '#4f6bff', layout: 'hall'},
     {id: 'northwind', name: 'Northwind Labs', color: '#f08a3c', layout: 'small', logo: 'logos/northwind.svg'},
     {id: 'cowork', name: 'Coworking Hub', color: '#22a874', layout: 'small'}
   ]

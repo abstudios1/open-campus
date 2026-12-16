@@ -5,5 +5,6 @@
 import tuscan from './tuscan.js'
 import glass from './glass.js'
 import guild from './guild.js'
+import hall from './hall.js'
 
-export const STYLES = {tuscan, glass, guild}
+export const STYLES = {tuscan, glass, guild, hall}

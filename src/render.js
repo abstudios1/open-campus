@@ -7,6 +7,7 @@
 import {drawDecor, THEMES, themeGroup, roomLook, zoneTitle} from './decor-items.js'
 import config from './config.js'
 import * as PX from './pixel.js'
+import {registerHallItems} from './hall-items.js'
 import {STYLES as OFFICE_STYLES} from './styles/index.js'
 import {resolveLook} from './avatars.js'
 import {drawCharacter} from './avatar-art.js' // the illustrated look's people
@@ -19,6 +20,7 @@ export const STEP_MS = Math.round(140 / 1.5)
 // drawn look below. Set `artStyle` in config.js.
 export const PIXEL = (config.artStyle || 'pixel') === 'pixel'
 PX.registerNewItems()
+registerHallItems()
 PX.setLookResolver(resolveLook)
 if (PIXEL) PX.usePixelDecor()
 
