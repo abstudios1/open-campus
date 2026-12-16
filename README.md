@@ -35,6 +35,12 @@ library). The site itself is a handful of static files you can host for free.
   document or meeting link). Changes are shared live, kept after a reload and saved
   on free public relays. Decorations are painted once into the map picture, so they
   don't slow the app down.
+- **Shared whiteboard** for meetings: toolbar button, the B key, or walk up to a whiteboard on
+  the map and press X. Pen, highlighter, line, arrow, rectangle, circle, text, sticky notes,
+  8 colours, 3 sizes, eraser, undo/redo, clear and "Save image" (PNG). Everyone in the same room
+  sees each line and each other's pointer live. Inside a room the board belongs to that room
+  (a private room's board only goes to the people inside); elsewhere it belongs to the place.
+  Kept peer to peer in each person's browser for 30 days, no server. Test: `npm run test:whiteboard`.
 - Invite link (brings friends to the same place), multiple separate campuses (`?campus=name`), optional campus password
 - **Built to grow**: companies are grouped into districts automatically, every place is its own
   small room, and full places open a parallel copy. Reconnects by itself after network drops.
@@ -75,7 +81,7 @@ Then share the link. Everyone who opens it lands in the same campus.
 | You want to… | Edit |
 |---|---|
 | Add / remove / rename a company, change its colour | `src/config.js` → `companies` (one line each) |
-| Put a company's logo above its building | drop the image in `public/logos/`, add `logo: 'logos/<file>'` to that company in `src/config.js` (see `public/logos/README.md`) |
+| Put a company's logo above its building | in the app: the picture button in the toolbar → **Upload logo** (people from that company; set who may with `logoUpload` in `src/config.js`). Or drop the image in `public/logos/` and add `logo: 'logos/<file>'` to that company in `src/config.js` (see `public/logos/README.md`) |
 | Rename the campus, set a password, change hearing distance | `src/config.js` |
 | Redesign an office (desks, rooms, size) | `src/layouts.js` (offices are drawn as text, one character per tile) |
 | Give one company a fully custom office | in `src/config.js` set `layout: {grid: [...], zones: [...]}` for that company |
@@ -85,6 +91,7 @@ Then share the link. Everyone who opens it lands in the same campus.
 | Add or redraw a decoration object, change placement rules | `src/decor-items.js` (`ITEMS`) |
 | Change an office's built-in decorations | `decor` list of that layout in `src/layouts.js` |
 | Who may decorate (everyone / company members / nobody) | `decorating` in `src/config.js` |
+| Whiteboard tools, colours, limits | top of `src/whiteboard.js`; its look: variables at the top of `src/whiteboard.css` |
 | Change colours, buttons, side panel | `src/style.css`, `index.html` |
 | Change behaviour (movement speed, video rules) | `src/main.js` (`STEP_MS`, `computeNear()`, etc.) |
 | Change chat (limits, emoji, reactions) | `src/chat.js` (top of file), look in `src/chat.css` |
@@ -105,6 +112,12 @@ K  counter     P  plant          d  inner doorway
 ```
 
 Every row of a layout must be the same width; the app tells you which row is off.
+
+## Health monitor (automatic alerts)
+
+`.github/workflows/health.yml` runs `scripts/health-check.mjs` every 30 minutes, free on GitHub. It checks that the live site loads, that the latest publish succeeded, and that enough of the free public servers (for finding people and for the attendance record) are answering. If something is wrong it opens an issue called **Site health alert** assigned to the repository owner, so GitHub sends you an email; when things recover it adds an "all clear" note and closes the issue. Run it by hand from the **Actions** tab, or locally with `node scripts/health-check.mjs`.
+
+Optional WhatsApp alerts: get a free key from CallMeBot (https://www.callmebot.com), then add two repository secrets, `WHATSAPP_PHONE` (with country code) and `WHATSAPP_APIKEY`.
 
 ## Good to know (limits of the free, serverless design)
 

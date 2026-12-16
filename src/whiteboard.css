@@ -1,0 +1,106 @@
+/* Shared whiteboard (see whiteboard.js).
+   Every colour and size of the whiteboard's interface is in this first block.
+   They follow the app's theme variables in style.css by default. */
+#wb-panel, .wb-invite {
+  --wb-surface: var(--surface, #fff);
+  --wb-surface-2: var(--surface-2, #f2f3f9);
+  --wb-surface-3: var(--surface-3, #e8eaf3);
+  --wb-line: var(--line, #e5e7f0);
+  --wb-text: var(--text, #1f2335);
+  --wb-muted: var(--muted, #6f7590);
+  --wb-accent: var(--accent, #6c5ce7);
+  --wb-accent-soft: var(--accent-soft, #efedff);
+  --wb-danger: var(--danger, #e5484d);
+  --wb-paper: #ffffff;               /* the drawing sheet */
+  --wb-dots: #dfe2ec;                /* dot grid on the sheet (not saved in the picture) */
+  --wb-backdrop: #eef0f6;            /* around the sheet */
+  --wb-radius: var(--radius-lg, 20px);
+  --wb-btn-radius: 11px;
+  --wb-shadow: var(--shadow, 0 12px 32px rgba(31,35,53,.1));
+}
+
+#wb-panel { position: absolute; left: 12px; right: calc(var(--side, 312px) + 12px); top: 12px; bottom: 84px; z-index: 6;
+  display: flex; flex-direction: column; background: var(--wb-surface); border: 1px solid var(--wb-line);
+  border-radius: var(--wb-radius); box-shadow: var(--wb-shadow); overflow: hidden; color: var(--wb-text);
+  animation: wb-in .18s var(--ease, ease-out) both; }
+@keyframes wb-in { from { opacity: 0; transform: translateY(6px) scale(.99); } }
+#wb-panel[hidden] { display: none; }
+#wb-panel button { border: 0; font: inherit; color: inherit; cursor: pointer; }
+#wb-panel button:disabled { opacity: .4; cursor: default; }
+#wb-panel .ic { width: 19px; height: 19px; }
+
+/* header: title, who is here, actions */
+.wb-head { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--wb-line); flex: none; }
+.wb-titles { min-width: 0; }
+.wb-title { font-weight: 750; font-size: 15px; letter-spacing: -.01em; }
+.wb-sub { font-size: 12px; color: var(--wb-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-people { display: flex; align-items: center; margin-left: 4px; }
+.wb-face { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700;
+  box-shadow: 0 0 0 2px var(--wb-surface); margin-left: -6px; }
+.wb-face:first-child { margin-left: 0; }
+.wb-more { font-size: 12px; color: var(--wb-muted); margin-left: 6px; font-weight: 600; }
+.wb-actions { margin-left: auto; display: flex; gap: 6px; }
+.wb-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: var(--wb-btn-radius);
+  background: var(--wb-surface-2); font-size: 13px !important; font-weight: 600 !important; }
+.wb-btn:hover:not(:disabled) { background: var(--wb-surface-3); }
+.wb-btn.primary { background: var(--wb-accent); color: #fff !important; }
+.wb-icon { width: 34px; height: 34px; border-radius: var(--wb-btn-radius); background: none; display: inline-grid; place-items: center; padding: 0; }
+.wb-icon:hover:not(:disabled) { background: var(--wb-surface-2); }
+.wb-close { background: var(--wb-surface-2); }
+
+/* tool bar */
+.wb-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px; padding: 7px 10px; flex: none;
+  border-bottom: 1px solid var(--wb-line); }
+.wb-tool.on { background: var(--wb-accent-soft); color: var(--wb-accent); }
+.wb-sep { width: 1px; height: 22px; background: var(--wb-line); margin: 0 6px; }
+.wb-color { width: 24px; height: 24px; border-radius: 50%; background: var(--c) !important; padding: 0; margin: 0 2px;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.55); transition: transform .12s; }
+.wb-color:hover { transform: scale(1.12); }
+.wb-color.on { box-shadow: 0 0 0 2px var(--wb-surface), 0 0 0 4px var(--c); }
+.wb-size { width: 30px; height: 30px; border-radius: var(--wb-btn-radius); background: none; display: inline-grid; place-items: center; padding: 0; }
+.wb-size::after { content: ""; width: var(--d); height: var(--d); border-radius: 50%; background: var(--wb-text); }
+.wb-size:hover { background: var(--wb-surface-2); }
+.wb-size.on { background: var(--wb-accent-soft); }
+.wb-size.on::after { background: var(--wb-accent); }
+
+/* the drawing sheet */
+.wb-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 14px; background: var(--wb-backdrop); }
+.wb-sheet { position: relative; background-color: var(--wb-paper); border-radius: 12px; box-shadow: 0 1px 3px rgba(31,35,53,.08), 0 8px 24px rgba(31,35,53,.08);
+  background-image: radial-gradient(var(--wb-dots) 1.2px, transparent 1.3px); background-size: 24px 24px; overflow: hidden; }
+.wb-sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wb-top { touch-action: none; cursor: crosshair; }
+.wb-sheet[data-tool="text"] .wb-top { cursor: text; }
+.wb-sheet[data-tool="note"] .wb-top { cursor: copy; }
+.wb-sheet[data-tool="eraser"] .wb-top { cursor: cell; }
+.wb-empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 4px; pointer-events: none; color: var(--wb-muted); }
+.wb-empty b { font-size: 18px; color: var(--wb-text); font-weight: 650; opacity: .55; }
+.wb-empty span { font-size: 13px; }
+.wb-empty[hidden] { display: none; }
+.wb-editor { position: absolute; margin: 0; padding: 0; border: 0; outline: 2px dashed color-mix(in srgb, var(--wb-accent) 55%, transparent);
+  outline-offset: 4px; background: transparent; color: var(--c); font-family: var(--font, system-ui, sans-serif); font-weight: 600;
+  line-height: 1.25; resize: none; overflow: hidden; white-space: pre; min-width: 80px; z-index: 2; }
+.wb-editor.note { background: var(--c); color: #1f2335; font-weight: 500; white-space: pre-wrap; border-radius: 6px; line-height: 1.25;
+  border-top: 8px solid var(--bar); box-shadow: 0 6px 18px rgba(31,35,53,.18); outline: none; box-sizing: border-box; }
+.wb-foot { flex: none; padding: 7px 18px; font-size: 11.5px; color: var(--wb-muted); border-top: 1px solid var(--wb-line); }
+
+/* toolbar button and the video tiles while the board is open */
+#btn-board.active { background: var(--accent); color: #fff; }
+#app.wb-open #videos { z-index: 7; }
+#app.wb-open .vtile { width: 128px; height: 96px; border-radius: 14px; }
+#app.wb-open .vtile.screen { width: 170px; }
+
+/* "Sara opened the whiteboard" */
+.wb-invite { position: absolute; left: calc((100% - var(--side, 312px)) / 2); bottom: 86px; transform: translateX(-50%); z-index: 8;
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; background: var(--wb-surface); border: 1px solid var(--wb-line);
+  border-radius: 16px; box-shadow: var(--wb-shadow); font-size: 13px; font-weight: 600; white-space: nowrap; animation: wb-in .2s both; }
+.wb-invite[hidden] { display: none; }
+.wb-invite button { border: 0; cursor: pointer; font: inherit; color: inherit; }
+.wb-invite .ic { width: 18px; height: 18px; }
+.wb-invite-ic { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--wb-accent-soft); color: var(--wb-accent); }
+
+@media (max-width: 900px) {
+  #wb-panel { right: 12px; left: 8px; }
+  .wb-btn span { display: none; }
+  .wb-btn { padding: 0 9px; }
+  .wb-sub { display: none; }
+}
