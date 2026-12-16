@@ -36,6 +36,7 @@ async function waitFor(fn, ms = 20000) {
     page.on('pageerror', e => errors.push(`user${i}: ${e.message}`))
     await page.goto(url)
     await page.fill('#in-name', 'user' + i)
+    await page.evaluate(() => { document.getElementById('join-more').open = true })
     await page.selectOption('#in-company', '') // guest: starts on the plaza
     await page.click('#join-btn')
     await page.waitForSelector('#app:not([hidden])')

@@ -48,6 +48,19 @@ const MORE = [
     hint: 'Pauses your mic and camera'},
 ]
 
+// Phones show only Mic, Camera, Chat, React and More in the toolbar (see
+// guide.css). These other buttons then appear at the top of the More menu,
+// and Leave at its bottom; each menu entry presses the real button.
+const PHONE_TOOLBAR = '(max-width: 600px)'
+const PHONE_MORE = [
+  {id: 'btn-attend', label: b => (/out/i.test(b.textContent) ? 'Check out' : 'Check in'), hint: 'Start or end your work day',
+    icon: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>'},
+  {id: 'btn-board', label: 'Whiteboard', hint: 'Draw and write together'},
+  {id: 'btn-invite', label: 'Invite', hint: 'Copy a link to this place'},
+  {id: 'btn-thought', label: 'Thought', hint: 'A short note above your head'},
+]
+const PHONE_LEAVE = {id: 'btn-leave', label: 'Leave', hint: 'Go back to the start screen'}
+
 // The tour. `at` lists the things to point at (ids); none = centre of screen.
 const STEPS = [
   {title: 'Welcome to Open Campus 👋',
@@ -145,7 +158,31 @@ export function initGuide() {
     menu.style.left = Math.max(8, Math.min(r.left + r.width / 2 - a.left - 130, a.width - 268)) + 'px'
     menu.style.bottom = (a.bottom - r.top + 10) + 'px'
   }
+  // phone-only entries that press a toolbar button hidden on phones
+  const proxy = spec => {
+    const b = el('button', 'phone-only')
+    b.type = 'button'
+    b.dataset.for = spec.id
+    const name = el('span', 'mi-name')
+    const text = el('span', 'mi-text')
+    text.append(name, el('span', 'mi-hint', spec.hint))
+    b.innerHTML = spec.icon || ''
+    b.append(text)
+    b.refresh = () => {
+      const real = $(spec.id)
+      b.hidden = !real
+      if (!real) return
+      if (!spec.icon && !b.querySelector('.ic')) { const ic = real.querySelector('svg'); if (ic) b.prepend(ic.cloneNode(true)) }
+      name.textContent = typeof spec.label === 'function' ? spec.label(real) : spec.label
+    }
+    b.onclick = e => { e.stopPropagation(); openMenu(false); $(spec.id)?.click() }
+    return b
+  }
+  const phoneItems = PHONE_MORE.map(proxy)
+  const phoneLeave = proxy(PHONE_LEAVE)
+  phoneLeave.classList.add('mi-leave')
   const openMenu = show => {
+    if (show) [...phoneItems, phoneLeave].forEach(b => b.refresh())
     menu.hidden = !show
     more.classList.toggle('active', show)
     if (show) placeMenu()
@@ -191,6 +228,8 @@ export function initGuide() {
     }
     // order inside the menu
     for (const spec of MORE) { const b = $(spec.id); if (b) menu.append(b) }
+    menu.prepend(...phoneItems)
+    menu.append(phoneLeave)
     for (const id of Object.keys(LABELS)) addLabel(id === 'btn-more' ? more : $(id))
     const anyActive = () => MORE.some(s => $(s.id)?.classList.contains('active'))
     more.classList.toggle('has-active', anyActive())
@@ -200,6 +239,8 @@ export function initGuide() {
   // (hovering a button still shows what it does).
   function fit() {
     toolbar.classList.remove('tight', 'compact', 'wrap')
+    // phones: five buttons with their names, the rest are in More
+    if (matchMedia(PHONE_TOOLBAR).matches) return
     const side = parseFloat(getComputedStyle(app).getPropertyValue('--side')) || 0
     const room = app.clientWidth - side - 24
     // a bit short of room: smaller buttons, names kept

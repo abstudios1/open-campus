@@ -17,6 +17,8 @@ import {initGuide} from './guide.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
 import {createMeeting} from './meeting.js'
 import {zombiesOn, drawZombie} from './zombies.js'
+import {startPresence, presenceId} from './presence-cloud.js'
+import {isMeetingRoom} from './meeting.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -92,6 +94,10 @@ const sel = $('#in-company')
 for (const c of config.companies) sel.add(new Option(c.name, c.id))
 sel.add(new Option('Guest (no company)', ''))
 sel.value = prefs.company ?? config.companies[0]?.id ?? ''
+// the closed "Company, avatar and colour" line says which company you'll join
+const showCompany = () => { $('#join-more-text').textContent = `${sel.selectedOptions[0]?.text || 'Guest'} · avatar and colour` }
+sel.addEventListener('change', showCompany)
+showCompany()
 
 function drawSwatches() {
   const box = $('#swatches')
@@ -206,6 +212,7 @@ async function enter() {
   requestAnimationFrame(frame)
   decor.startCloud()
   logos.startCloud()
+  startCampusList()
   guide.firstTime()
 }
 
@@ -342,7 +349,7 @@ function wireRoom(rm) {
     if (!v) return
     const o = upsert(userId)
     const isNew = !o.name
-    Object.assign(o, {name: v.name, color: v.color, avatar: v.avatar, skin: v.skin, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
+    Object.assign(o, {pid: v.pid, name: v.name, color: v.color, avatar: v.avatar, skin: v.skin, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
     if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId); decor.peerReady(userId); logos.peerReady(userId) }
     refreshPeople()
     renderTiles()
@@ -398,7 +405,7 @@ function cleanProfile(v) {
   return {
     name: str(v.name, 24).trim() || 'Guest', color: isColor(v.color) ? v.color : '#888888',
     avatar: isAvatarId(v.avatar) ? v.avatar : DEFAULT_AVATAR, skin: isSkin(v.skin) ? v.skin : null,
-    company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen, thought: cleanThought(v.thought)
+    company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen, thought: cleanThought(v.thought), pid: str(v.pid, 16)
   }
 }
 
@@ -471,10 +478,11 @@ function reportError(e) {
 addEventListener('error', e => reportError(e.error || e.message))
 addEventListener('unhandledrejection', e => reportError(e.reason))
 
+const MY_PID = presenceId()
 function profile() {
   return {
     name: me.name, color: me.color, avatar: me.avatar, skin: me.skin, company: me.company,
-    mic: micOn && hasAudio(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream, thought: me.thought || ''
+    mic: micOn && hasAudio(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream, thought: me.thought || '', pid: MY_PID
   }
 }
 
@@ -709,6 +717,8 @@ function makeTile(key, {name, color, self, screen}) {
   const v = el.querySelector('video')
   if (self || screen) v.muted = true
   if (screen) el.onclick = () => openStage(v.srcObject)
+  // phones show faces as small bubbles: tap one to see it big, tap again to shrink it
+  else el.onclick = () => { if (matchMedia('(max-width: 600px)').matches) el.classList.toggle('big') }
   tiles.set(key, el)
   $('#videos').append(el)
   return el
@@ -954,7 +964,7 @@ function freeSpotNear(map, x, y) {
   return spots[Math.floor(Math.random() * spots.length)] || {x, y}
 }
 
-function teleport(mapId, x, y) {
+function teleport(mapId, x, y, copy = 0) {
   const changedArea = mapId !== me.map
   me.map = mapId
   me.x = me.rx = x
@@ -963,7 +973,7 @@ function teleport(mapId, x, y) {
   keys.length = 0
   standUp()
   me.pendingSeat = null
-  if (changedArea) { decor.placeChanged(); board.placeChanged(); dominoes.placeChanged(); enterArea(mapId) }
+  if (changedArea) { decor.placeChanged(); board.placeChanged(); dominoes.placeChanged(); enterArea(mapId, {copy}) }
   else sendPos()
   updateHud()
   refreshPeople()
@@ -1263,10 +1273,7 @@ canvas.addEventListener('click', e => {
 })
 
 function walkTo(o) {
-  if (o.map !== me.map) {
-    toast(`${o.name} is in ${maps[o.map]?.name}`)
-    return
-  }
+  if (o.map !== me.map) { goToPlace(o); return }
   const map = maps[me.map]
   for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
     const path = findPath(map, me.x, me.y, o.x + dx, o.y + dy)
@@ -1283,7 +1290,9 @@ function updateHud() {
   const map = maps[me.map]
   $('#loc').textContent = map.name + (area.copy > 1 ? ` · copy ${area.copy}` : '')
   const n = [...others.values()].filter(visible).length
-  $('#conn').textContent = !room ? 'Connecting…' : n ? `${n + 1} here` : 'Only you here so far: share the invite link'
+  const k = room ? elsewhere().length : 0
+  $('#conn').textContent = !room ? 'Connecting…'
+    : (n ? `${n + 1} here` : k ? 'Only you here' : 'Only you here so far: share the invite link') + (k ? ` · ${k} elsewhere` : '')
 }
 
 setInterval(() => {
@@ -1297,13 +1306,55 @@ setInterval(() => {
   }
   meeting.tick()
   updateHud()
+  sharePresence()
 }, 300)
+
+// ---------------------------------------------------------------------------
+// Who's online across the whole campus (presence-cloud.js): people in other
+// places come from a small "I'm here" note each person posts every minute.
+// ---------------------------------------------------------------------------
+let presence = null
+async function startCampusList() {
+  const extra = params.getAll('attrelay')
+  let pending = false
+  try {
+    presence = await startPresence({
+      appId: config.appId, campusId, password: config.campusPassword || '',
+      relays: extra.length ? extra : config.attendanceRelays,
+      // the list redraws at most every 2 s
+      onUpdate: () => { if (!pending) { pending = true; setTimeout(() => { pending = false; refreshPeople() }, 2000) } }
+    })
+  } catch (e) { console.warn('campus list unavailable', e); return }
+  sharePresence()
+  addEventListener('pagehide', () => presence?.leave())
+}
+function sharePresence() {
+  presence?.set({name: me.name, color: me.color, company: me.company, map: me.map, copy: area.copy || 0,
+    x: Math.round(me.x), y: Math.round(me.y), away: !!me.away})
+}
+// people elsewhere on campus, not counting anyone already here
+function elsewhere() {
+  if (!presence) return []
+  const here = new Set([...others.values()].filter(visible).map(o => o.pid).filter(Boolean))
+  return presence.list().filter(p => !here.has(p.pid) && p.pid !== MY_PID && maps[p.map])
+}
+// "Go to them": jump to the place someone is in and land next to them,
+// or at the entrance when they are in a private room.
+function goToPlace(p) {
+  const map = maps[p.map]
+  if (!map) { toast(`Can't find where ${p.name} is`); return }
+  const z = zoneAt(map, p.x, p.y)
+  const shut = z && (z.private || isMeetingRoom(z))
+  const spot = shut ? freeSpotNear(map, map.spawn.x, map.spawn.y) : freeSpotNear(map, p.x, p.y)
+  teleport(p.map, spot.x, spot.y, p.copy > 1 ? p.copy : 0)
+  toast(shut ? `${p.name} is in ${zoneTitle(z)}, a private room. Knock at the door to go in.` : `Going to ${p.name} in ${map.name}`)
+}
 
 function refreshPeople() {
   const box = $('#tab-people')
   box.innerHTML = ''
   const groups = new Map()
-  const all = [{...me, self: true}, ...[...others.values()].filter(visible)]
+  const all = [{...me, self: true}, ...[...others.values()].filter(visible), ...elsewhere().map(p => ({...p, remote: true}))]
   for (const p of all) {
     if (!groups.has(p.map)) groups.set(p.map, [])
     groups.get(p.map).push(p)
@@ -1328,8 +1379,15 @@ function refreshPeople() {
       row.querySelector('.nm').textContent = p.name + (p.self ? ' (you)' : '') + (p.away ? ' 💤' : '')
       const co = config.companies.find(c => c.id === p.company)
       row.querySelector('.co').textContent = (co ? co.name : 'Guest') + attendanceLabel(p.self ? 'me' : p.id)
-      if (!p.self) {
-        row.querySelector('.goto').textContent = p.map === me.map ? 'walk to' : ''
+      if (p.remote) {
+        const go = document.createElement('button')
+        go.className = 'go-btn'
+        go.textContent = 'Go to'
+        go.title = `Go to ${p.name}`
+        row.append(go)
+        row.onclick = () => goToPlace(p)
+      } else if (!p.self) {
+        row.querySelector('.goto').textContent = 'walk to'
         row.onclick = () => walkTo(others.get(p.id))
         const dm = document.createElement('button')
         dm.className = 'dm-btn'
@@ -1405,6 +1463,9 @@ function setPanel(open) {
   try { localStorage.setItem('oc-panel', open ? '1' : '0') } catch {}
   dispatchEvent(new Event('resize'))
 }
+// the "3 here" pill opens the list of everyone online
+$('#conn').onclick = () => { setPanel(true); showTab('people') }
+$('#conn').title = "See who's online"
 // mirror the chat's unread count on the panel button while the panel is hidden
 new MutationObserver(() => {
   const u = $('#unread')

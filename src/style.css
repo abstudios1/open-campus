@@ -304,3 +304,50 @@ form select { appearance: none; -webkit-appearance: none; padding-right: 38px; c
   #side { left: 8px; right: 8px; top: 8px; bottom: 124px; width: auto; z-index: 5; }
   #toast { top: auto; bottom: 136px; max-width: calc(100% - 24px); }
 }
+
+/* ---------- who's online (whole campus) ---------- */
+#conn { pointer-events: auto; cursor: pointer; }
+#conn:hover { color: var(--text); }
+.go-btn { border: 0; flex: none; background: var(--accent-soft); color: var(--accent-text); font: 650 12.5px var(--font);
+  padding: 7px 13px; border-radius: 10px; cursor: pointer; }
+.go-btn:hover { background: var(--accent); color: #fff; }
+
+/* ---------- phones: faces as small bubbles, not big video boxes ----------
+   Your own video is hidden (you can still see yourself in the lobby), and a
+   tap on a bubble makes it big; tap again to shrink it. Meeting rooms keep
+   their own video grid. */
+@media (max-width: 600px) {
+  #app:not(.meeting-view):not(.wb-meeting):not(.wb-open) #videos { top: 62px; left: 8px; right: 8px; gap: 8px; justify-content: center; }
+  #app:not(.meeting-view) .vtile.self { display: none; }
+  #app:not(.meeting-view):not(.wb-meeting):not(.wb-open) .vtile:not(.screen) { width: 64px; height: 64px; border-radius: 50%; border-width: 3px;
+    box-shadow: 0 6px 16px rgba(60,40,110,.22); cursor: pointer; transition: width .2s var(--ease), height .2s var(--ease), border-radius .2s; }
+  #app:not(.meeting-view):not(.wb-meeting):not(.wb-open) .vtile:not(.screen):not(.big) .nm {
+    left: 50%; bottom: 3px; transform: translateX(-50%); max-width: 54px; padding: 1px 5px; font-size: 9.5px; border-radius: 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #app:not(.meeting-view):not(.wb-meeting):not(.wb-open) .vtile:not(.screen):not(.big) .ph span { width: 36px; height: 36px; font-size: 15px;
+    box-shadow: 0 0 0 3px rgba(255,255,255,.85); }
+  #app:not(.meeting-view):not(.wb-meeting):not(.wb-open) .vtile.big { order: -1; width: calc(100vw - 16px); height: calc((100vw - 16px) * .72); border-radius: 20px; }
+  #app:not(.meeting-view):not(.wb-meeting):not(.wb-open) .vtile.screen { width: 112px; height: 72px; border-radius: 14px; }
+}
+
+/* ---------- join screen: only a name is needed ---------- */
+#join-btn { margin-top: 16px; }
+#join-more { margin-top: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+#join-more summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 11px 14px;
+  font-size: 13.5px; font-weight: 600; color: var(--text); }
+#join-more summary::-webkit-details-marker { display: none; }
+#join-more summary::after { content: ""; width: 8px; height: 8px; margin-left: 2px; border: solid var(--muted); border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translateY(-2px); transition: transform .2s; }
+#join-more[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+#join-more summary .jm-hint { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--muted); }
+#join-more[open] { padding: 0 14px 14px; }
+#join-more[open] summary { margin: 0 -14px; }
+#join-more label:first-of-type { margin-top: 6px; }
+@media (max-width: 680px) {
+  #lobby { padding: 14px 12px; place-items: start center; }
+  #lobby .chips { display: none; }
+  #lobby .lobby-grid { margin-top: 16px; gap: 14px; }
+  #lobby .preview { aspect-ratio: 16 / 9; }
+  #lobby .card { padding: 20px; }
+  #lobby form label:first-child { margin-top: 0; }
+}
