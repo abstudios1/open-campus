@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "relay": "node scripts/relay.mjs"
+    "relay": "node scripts/relay.mjs",
+    "test:areas": "node scripts/test-areas.cjs"
   },
   "dependencies": {
     "@trystero-p2p/ws-relay": "0.27.0",
