@@ -642,6 +642,7 @@ export const THEMES = {
     sage: {name: 'Sage', px: {carpet: ['#5d7464', '#58705f'], carpetDot: '#6b8472', carpetDark: '#4f6556'}, pal: {floorA: '#e8f1e5', floorB: '#e1ebdd', floorSeam: 'rgba(60,100,60,.08)'}},
     tuscan: {name: 'Tuscan villa (Italy)', style: 'tuscan', px: {navy: '#d8c8a6', navyL: '#e9dcc0', navyD: '#b5a27c', glass: '#a8cfe0', glassL: '#e2f2f9', glassD: '#7aa8bd', tile: ['#c8693f', '#bf6139'], grout: '#e3c8a2', pot: '#c8693f', potD: '#93452a', leaf: '#4f7a3a', leafL: '#6b9a4a', leafD: '#36562a', desk: '#6b4226', deskL: '#8a5a35', deskD: '#4a2b16', deskFront: '#38200f'}, pal: {floorA: '#f1dfc0', floorB: '#ead6b3'}},
     glass: {name: 'Glass campus (bright, minimal)', style: 'glass', px: {navy: '#f3f3f1', navyL: '#ffffff', navyD: '#d9d9d6', glass: '#cfe8f1', glassL: '#f2fbfe', glassD: '#a9d2e2', tile: ['#eceae5', '#e8e6e1'], grout: '#dcd9d2'}, pal: {floorA: '#f2f1ee', floorB: '#eceae5'}},
+    guild: {name: 'Adventure guild (anime)', style: 'guild', px: {ol: '#1a1420', navy: '#3fb6c9', navyL: '#8fe3ef', navyD: '#2a8a9a', tile: ['#9fd3c7', '#93c9bd'], grout: '#1a1420'}, pal: {floorA: '#e8a15a', floorB: '#df964f'}},
     blush: {name: 'Blush', px: {carpet: ['#7a6170', '#745b6a'], carpetDot: '#8a7080', carpetDark: '#6a5260'}, pal: {floorA: '#f8ebe8', floorB: '#f3e3df', floorSeam: 'rgba(120,70,60,.08)'}}
   },
   plaza: {

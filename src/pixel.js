@@ -870,6 +870,22 @@ function drawPerson(c, L, shirt, dir, step) {
       if (style === 'bob') { r(c, 3 + side, hy + 3, 2, 7, H); r(c, 15 + side, hy + 3, 2, 7, H) }
       if (style === 'spiky') { r(c, 5 + side, hy - 1, 2, 2, H); r(c, 9 + side, hy - 2, 2, 3, H); r(c, 13 + side, hy - 1, 2, 2, H) }
       if (style === 'curly') { r(c, 3 + side, hy + 1, 2, 5, H); r(c, 15 + side, hy + 1, 2, 5, H); r(c, 6 + side, hy - 1, 8, 1, H) }
+      // anime hair: big shapes, bright colours
+      if (style === 'wild') {
+        for (const [x0, h] of [[3, 3], [6, 5], [9, 6], [12, 5], [15, 3]]) r(c, x0 + side, hy - h + 1, 3, h, H)
+        r(c, 2 + side, hy + 2, 2, 5, H); r(c, 16 + side, hy + 2, 2, 5, H)
+        r(c, 7 + side, hy - 3, 2, 2, hl)
+      }
+      if (style === 'swept') {
+        r(c, 4 + side, hy + 3, 7, 2, H); r(c, 5 + side, hy + 5, 3, 2, H)
+        r(c, 3 + side, hy + 2, 2, 9, H); r(c, 15 + side, hy + 2, 2, 7, H)
+        r(c, 12 + side, hy - 1, 4, 2, H)
+      }
+      if (style === 'twin') {
+        r(c, 6 + side, hy + 3, 8, 1, H)
+        r(c, 0 + side, hy + 2, 4, 3, H); r(c, 0 + side, hy + 5, 3, 9, H); r(c, 1 + side, hy + 13, 2, 2, hl)
+        r(c, 16 + side, hy + 2, 4, 3, H); r(c, 17 + side, hy + 5, 3, 9, H); r(c, 17 + side, hy + 13, 2, 2, hl)
+      }
     }
     if (style === 'bun') r(c, 8, hy - 3, 4, 3, H)
   } else if (style === 'bald' && !covered) {
@@ -880,10 +896,20 @@ function drawPerson(c, L, shirt, dir, step) {
   if (dir !== 'up') {
     const ex = side ? [side > 0 ? 12 : 6] : [7, 11]
     if (L.glasses === 'shades') r(c, side ? ex[0] - 1 : 6, hy + 6, side ? 4 : 8, 2, '#111318')
-    else for (const e of ex) { r(c, e, hy + 6, 2, 2, '#1b1b24'); r(c, e, hy + 6, 1, 1, '#ffffff') }
+    else if (L.anime) {
+      // big anime eyes: dark lash line, coloured iris, a bright highlight
+      for (const e of ex) {
+        r(c, e - (side ? 0 : 1) + (side ? 0 : (e < 9 ? 0 : 1)), hy + 5, 3, 1, '#1b1b24')
+        r(c, e - (side ? 0 : 1) + (side ? 0 : (e < 9 ? 0 : 1)), hy + 6, 3, 3, L.eyes || '#3a6ee8')
+        r(c, e - (side ? 0 : 1) + (side ? 0 : (e < 9 ? 0 : 1)), hy + 8, 3, 1, mix(L.eyes || '#3a6ee8', '#000000', 0.35))
+        r(c, e - (side ? 0 : 1) + (side ? 0 : (e < 9 ? 0 : 1)), hy + 6, 1, 1, '#ffffff')
+      }
+      if (L.blush) { r(c, 5 + side, hy + 9, 2, 1, '#ff9aa8'); r(c, 13 + side, hy + 9, 2, 1, '#ff9aa8') }
+    } else for (const e of ex) { r(c, e, hy + 6, 2, 2, '#1b1b24'); r(c, e, hy + 6, 1, 1, '#ffffff') }
     if (L.beard) r(c, 6 + side, hy + 9, 8, 3, L.beard)
     if (L.moustache) r(c, side ? (side > 0 ? 10 : 6) : 8, hy + 9, 4, 1, L.moustache)
-    if (!L.beard) r(c, side ? (side > 0 ? 11 : 7) : 9, hy + 9, 2, 1, mix(skin, '#8a3b3b', 0.45))
+    if (!L.beard && !L.anime) r(c, side ? (side > 0 ? 11 : 7) : 9, hy + 9, 2, 1, mix(skin, '#8a3b3b', 0.45))
+    if (L.anime) r(c, side ? (side > 0 ? 11 : 7) : 9, hy + 10, 2, 1, '#b5444f')
   }
   // hats
   const hc = L.hatColor || '#ffffff'

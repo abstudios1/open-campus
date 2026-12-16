@@ -4,5 +4,6 @@
 // a theme that uses it.
 import tuscan from './tuscan.js'
 import glass from './glass.js'
+import guild from './guild.js'
 
-export const STYLES = {tuscan, glass}
+export const STYLES = {tuscan, glass, guild}
