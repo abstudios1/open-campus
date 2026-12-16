@@ -50,6 +50,7 @@ async function waitFor(fn, ms = 15000) {
   const ana = await idOf(b, 'Ana')
   check(await waitFor(() => hears(a, ben)) && await waitFor(() => hears(b, ana)), 'they hear each other')
 
+  check(await waitFor(async () => (await near(a, ben)) && (await near(b, ana))), 'both count each other as near')
   // one step out of range: voice stays for a moment
   const R = await a.evaluate(() => window.__campus.R)
   await go(b, 20 + R + 2, 14)
