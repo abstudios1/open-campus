@@ -32,6 +32,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" vi
     page.on('pageerror', e => errors.push(`${name}: ${e.message}`))
     await page.goto(url)
     await page.fill('#in-name', name)
+    await page.evaluate(() => { document.getElementById('join-more').open = true })
     await page.selectOption('#in-company', company)
     await page.click('#join-btn')
     await page.waitForSelector('#app:not([hidden])')

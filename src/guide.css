@@ -101,3 +101,21 @@
   #hud-top .help-btn span { display: none; }
   #hud-top .help-btn { padding: 0 11px; }
 }
+
+/* ---------- phones: one row of five named buttons ----------
+   Mic, Camera, Chat, React and More. Everything else is in the More menu
+   (guide.js adds those entries; they press the real, hidden buttons). */
+#more-menu .phone-only { display: none; }
+@media (max-width: 600px) {
+  #toolbar > :not(#btn-mic):not(#btn-cam):not(#btn-panel):not(#react-wrap):not(#btn-more) { display: none !important; }
+  #toolbar { gap: 4px; padding: 6px; flex-wrap: nowrap; }
+  #toolbar .tb { min-width: 64px; height: 56px; padding: 6px 6px 5px; }
+  #toolbar .tb .lbl { display: block; font-size: 11px; }
+  #more-menu .phone-only:not([hidden]) { display: flex; }
+  #more-menu .phone-only.mi-leave { border-top: 1px solid var(--line); border-radius: 0 0 11px 11px; margin-top: 4px; padding-top: 11px; }
+  #more-menu .phone-only.mi-leave .ic, #more-menu .phone-only.mi-leave .mi-name { color: var(--danger); }
+  #more-menu { max-height: calc(100% - 100px); overflow-y: auto; }
+  #app #zoom-ctl { bottom: 92px; }
+  #app #side { bottom: 86px; }
+  body #toast { bottom: 96px; }
+}

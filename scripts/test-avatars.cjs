@@ -29,6 +29,8 @@ async function waitFor(fn, ms = 15000) {
     page.on('pageerror', e => errors.push(`${name}: ${e.message}`))
     await page.goto(url)
     await page.fill('#in-name', name)
+    check(await page.isHidden('#avatar-choice'), 'join screen asks only for a name (avatars are under "Company, avatar and colour")')
+    await page.click('#join-more summary')
     return page
   }
   const join = async p => { await p.click('#join-btn'); await p.waitForSelector('#app:not([hidden])') }

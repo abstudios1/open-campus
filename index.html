@@ -35,13 +35,17 @@
           </div>
         </div>
         <form id="join-form">
-          <label>Your name<input id="in-name" maxlength="24" required placeholder="e.g. Sara" /></label>
-          <label>Company<select id="in-company"></select></label>
-          <label>Your avatar</label>
-          <div id="avatar-choice"></div>
-          <label>Your colour</label>
-          <div id="swatches"></div>
+          <label>Your name<input id="in-name" maxlength="24" required placeholder="e.g. Sara" autocomplete="name" /></label>
           <button type="submit" class="primary" id="join-btn">Join campus</button>
+          <!-- optional: closed by default, so joining only needs a name -->
+          <details id="join-more">
+            <summary><span id="join-more-text">Company, avatar and colour</span><span class="jm-hint">optional</span></summary>
+            <label>Company<select id="in-company"></select></label>
+            <label>Your avatar</label>
+            <div id="avatar-choice"></div>
+            <label>Your colour</label>
+            <div id="swatches"></div>
+          </details>
           <p class="muted small" id="campus-line"></p>
         </form>
       </div>

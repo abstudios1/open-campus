@@ -29,6 +29,7 @@ async function waitFor(fn, ms = 15000) {
     page.on('dialog', d => d.accept())
     await page.goto(url)
     await page.fill('#in-name', name)
+    await page.evaluate(() => { document.getElementById('join-more').open = true })
     await page.selectOption('#in-company', '')
     await page.click('#join-btn')
     await page.waitForSelector('#app:not([hidden])')
