@@ -90,6 +90,12 @@ async function waitFor(fn, ms = 20000) {
     return st.every(x => x.area.id === 'hq' && x.area.connected && x.seen === 1)
   })
   check(moved, 'two people who walked into the office see each other there')
+  // chat keeps working after moving to another place
+  await hq[1].click('#side nav button[data-tab=chat]').catch(() => {})
+  await hq[1].fill('#chat-in', 'hi from the office')
+  await hq[1].press('#chat-in', 'Enter')
+  const chat2 = await waitFor(() => hq[0].evaluate(() => document.querySelector('#messages').textContent.includes('hi from the office')))
+  check(chat2, 'chat works after walking into the office')
   const left = await state(pages[pages.length - 1])
   check(left.map === 'plaza', 'people on the plaza stay on the plaza')
 

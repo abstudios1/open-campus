@@ -1,7 +1,9 @@
+import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
 import {paintMap, drawAvatar, TILE} from './render.js'
 import {joinArea} from './net.js'
+import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -29,7 +31,7 @@ let screenStream = null
 let room = null // network room of the area you are in (null while switching)
 let area = {id: null, copy: 0, close: null} // which area and copy you are connected to
 let areaToken = 0
-let posState, profState, chatAction, emoteAction
+let posState, profState, emoteAction, chat
 
 const me = {
   id: null, name: '', color: prefs.color || COLORS[0], company: '',
@@ -156,6 +158,7 @@ async function enter() {
 // only connect to the people in the same place as you. See net.js.
 // ---------------------------------------------------------------------------
 let inGame = false
+let attendanceReady = false
 
 async function enterArea(mapId, {copy = 0} = {}) {
   const token = ++areaToken
@@ -195,7 +198,7 @@ function leaveArea() {
   if (area.close) area.close().catch(() => {})
   area = {id: null, copy: 0, close: null}
   room = null
-  posState = profState = chatAction = emoteAction = null
+  posState = profState = emoteAction = null
   for (const id of [...others.keys()]) dropOutgoing(id)
   others.clear()
   remoteMedia.clear()
@@ -209,9 +212,20 @@ function wireRoom(rm) {
   posState = rm.makeUserState('pos', {m: me.map, x: me.x, y: me.y, d: me.dir})
   profState = rm.makeUserState('profile', profile())
   posState.set({m: me.map, x: me.x, y: me.y, d: me.dir})
-  profState?.set(profile())
-  chatAction = rm.makeAction('chat')
+  profState.set(profile())
   emoteAction = rm.makeAction('emote')
+  rm.getSelf().then(s => { if (live()) me.id = s.userId }).catch(() => {})
+  // chat and check-in/out are created once and re-attached to each new place
+  if (chat) chat.attach(rm)
+  else chat = createChat({room: rm, me, others, maps, campusId, showTab})
+  if (attendanceReady) attachAttendance(rm)
+  else {
+    attendanceReady = true
+    initAttendance({
+      room: rm, campusId, me, others, toast, sysMsg, onChange: refreshPeople,
+      companyName: id => config.companies.find(c => c.id === id)?.name || 'Guest'
+    })
+  }
 
   rm.onPeerJoin(({peerId, userId}) => {
     if (!live()) return
@@ -227,6 +241,7 @@ function wireRoom(rm) {
     others.delete(userId)
     remoteMedia.delete(userId)
     dropOutgoing(userId)
+    chat.peerLeft(userId)
     refreshPeople()
     renderTiles()
   })
@@ -253,7 +268,7 @@ function wireRoom(rm) {
     const o = upsert(userId)
     const isNew = !o.name
     Object.assign(o, {name: v.name, color: v.color, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen})
-    if (isNew) sysMsg(`${o.name} is here`)
+    if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId) }
     refreshPeople()
     renderTiles()
   }, {replay: true})
@@ -267,15 +282,6 @@ function wireRoom(rm) {
     stream.getTracks().forEach(t => { t.onunmute = renderTiles; t.onended = renderTiles })
     renderTiles()
   }, {replay: true})
-
-  chatAction.onMessage((data, {userId}) => {
-    if (!live() || !allow(userId)) return
-    const o = others.get(userId)
-    if (!o || typeof data?.text !== 'string') return
-    if (data.scope === 'map' && data.m !== me.map) return
-    if (data.scope === 'near' && !o.near) return
-    addMsg(o.name, o.color, data.text.slice(0, 500), data.scope, maps[data.m]?.name)
-  })
 
   emoteAction.onMessage((e, {userId}) => {
     if (!live() || !allow(userId)) return
@@ -588,7 +594,7 @@ addEventListener('keydown', e => {
   } else if (e.key === 'Enter') {
     e.preventDefault()
     showTab('chat')
-    $('#chat-in').focus()
+    chat.focus()
   } else if (e.key === 'm' || e.key === 'M') $('#btn-mic').click()
   else if (e.key === 'v' || e.key === 'V') $('#btn-cam').click()
 })
@@ -717,7 +723,7 @@ function draw(now) {
   cam = {x: tx, y: ty}
 
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.fillStyle = '#2a2e44'
+  ctx.fillStyle = '#eceef6'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, -cam.x * dpr * zoom, -cam.y * dpr * zoom)
   ctx.imageSmoothingEnabled = false
@@ -725,8 +731,8 @@ function draw(now) {
 
   // proximity radius hint
   if (!zoneAt(map, me.x, me.y)?.private) {
-    ctx.fillStyle = 'rgba(120,140,255,.08)'
-    ctx.strokeStyle = 'rgba(79,107,255,.35)'
+    ctx.fillStyle = 'rgba(108,92,231,.05)'
+    ctx.strokeStyle = 'rgba(108,92,231,.4)'
     ctx.setLineDash([4, 6])
     ctx.lineWidth = 1.5
     ctx.beginPath()
@@ -821,10 +827,16 @@ function refreshPeople() {
       row.querySelector('.dot').textContent = (p.name || '?')[0].toUpperCase()
       row.querySelector('.nm').textContent = p.name + (p.self ? ' (you)' : '') + (p.away ? ' 💤' : '')
       const co = config.companies.find(c => c.id === p.company)
-      row.querySelector('.co').textContent = co ? co.name : 'Guest'
+      row.querySelector('.co').textContent = (co ? co.name : 'Guest') + attendanceLabel(p.self ? 'me' : p.id)
       if (!p.self) {
         row.querySelector('.goto').textContent = p.map === me.map ? 'walk to' : ''
         row.onclick = () => walkTo(others.get(p.id))
+        const dm = document.createElement('button')
+        dm.className = 'dm-btn'
+        dm.textContent = '💬'
+        dm.title = 'Send a private message'
+        dm.onclick = e => { e.stopPropagation(); chat.openDM(p.id) }
+        row.append(dm)
       }
       g.append(row)
     }
@@ -836,54 +848,12 @@ function showTab(name) {
   document.querySelectorAll('#side nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name))
   $('#tab-people').hidden = name !== 'people'
   $('#tab-chat').hidden = name !== 'chat'
-  if (name === 'chat') { unread = 0; $('#unread').hidden = true }
+  if (name === 'chat') chat?.shown()
 }
 document.querySelectorAll('#side nav button').forEach(b => (b.onclick = () => showTab(b.dataset.tab)))
 
-let unread = 0
-const SCOPE_LABEL = {all: '', map: 'office', near: 'nearby'}
-function addMsg(name, color, text, scope, where) {
-  const el = document.createElement('div')
-  el.className = 'msg'
-  const b = document.createElement('b')
-  b.textContent = name
-  b.style.color = color
-  const tag = document.createElement('span')
-  tag.className = 'tag'
-  tag.textContent = SCOPE_LABEL[scope] ? `· ${SCOPE_LABEL[scope]}` : ''
-  const body = document.createElement('div')
-  body.textContent = text
-  el.append(b, tag, body)
-  pushMsg(el)
-  if ($('#tab-chat').hidden) {
-    unread++
-    $('#unread').textContent = unread
-    $('#unread').hidden = false
-  }
-}
 function sysMsg(text) {
-  const el = document.createElement('div')
-  el.className = 'msg sys'
-  el.textContent = text
-  pushMsg(el)
-}
-function pushMsg(el) {
-  const box = $('#messages')
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40
-  box.append(el)
-  while (box.children.length > 300) box.firstChild.remove()
-  if (atBottom) box.scrollTop = box.scrollHeight
-}
-
-$('#chat-form').onsubmit = e => {
-  e.preventDefault()
-  const text = $('#chat-in').value.trim()
-  if (!text) return
-  const scope = document.querySelector('input[name=scope]:checked').value
-  if (!chatAction) return toast('Reconnecting… try again in a moment')
-  chatAction.send({text, scope, m: me.map}).catch?.(() => {})
-  addMsg(me.name, me.color, text, scope)
-  $('#chat-in').value = ''
+  chat?.sys(text)
 }
 
 // ---------------------------------------------------------------------------

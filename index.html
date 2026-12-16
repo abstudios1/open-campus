@@ -2,24 +2,30 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="theme-color" content="#f5f6fb" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Open Campus</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏢</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='26' fill='%236c5ce7'/><path d='M22 78V40l28-18 28 18v38M40 78V56h20v22' fill='none' stroke='white' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
   <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
   <!-- Lobby -->
   <section id="lobby">
     <div class="card">
-      <h1 id="lobby-title">Open Campus</h1>
-      <p class="muted">A free virtual office. Walk up to someone to talk.</p>
+      <div class="brand">
+        <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></svg></div>
+        <div>
+          <h1 id="lobby-title">Open Campus</h1>
+          <p class="muted sub">A free virtual office. Walk up to someone to talk.</p>
+        </div>
+      </div>
       <div class="lobby-grid">
         <div class="preview">
           <video id="preview" autoplay playsinline muted></video>
           <div id="preview-empty">Camera off</div>
           <div class="preview-btns">
-            <button id="lob-mic" class="round on" title="Microphone">🎤</button>
-            <button id="lob-cam" class="round on" title="Camera">📷</button>
+            <button id="lob-mic" class="round on" title="Microphone"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
+            <button id="lob-cam" class="round on" title="Camera"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10.5l5-3v9l-5-3z"/><path class="slash" d="M3 3l18 18"/></svg></button>
           </div>
         </div>
         <form id="join-form">
@@ -49,20 +55,12 @@
         <button data-tab="chat">Chat <span id="unread" hidden></span></button>
       </nav>
       <div id="tab-people" class="tab"></div>
-      <div id="tab-chat" class="tab" hidden>
-        <div class="chat-scope">
-          <label><input type="radio" name="scope" value="all" checked /> Everyone</label>
-          <label><input type="radio" name="scope" value="map" /> This office</label>
-          <label><input type="radio" name="scope" value="near" /> Nearby</label>
-        </div>
-        <div id="messages"></div>
-        <form id="chat-form"><input id="chat-in" placeholder="Message… (Enter)" autocomplete="off" maxlength="500" /></form>
-      </div>
+      <div id="tab-chat" class="tab" hidden><!-- built by src/chat.js --></div>
     </aside>
     <div id="toolbar">
-      <button id="btn-mic" class="round on" title="Mute / unmute (M)">🎤</button>
-      <button id="btn-cam" class="round on" title="Camera on / off (V)">📷</button>
-      <button id="btn-screen" class="round" title="Share screen">🖥️</button>
+      <button id="btn-mic" class="round on" title="Mute / unmute (M)"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
+      <button id="btn-cam" class="round on" title="Camera on / off (V)"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10.5l5-3v9l-5-3z"/><path class="slash" d="M3 3l18 18"/></svg></button>
+      <button id="btn-screen" class="round" title="Share screen"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
       <span class="sep"></span>
       <button class="emote" data-e="👋" title="Wave">👋</button>
       <button class="emote" data-e="👍">👍</button>
@@ -71,12 +69,12 @@
       <button class="emote" data-e="🎉">🎉</button>
       <button class="emote" data-e="✋" title="Raise hand">✋</button>
       <span class="sep"></span>
-      <button id="btn-away" class="round" title="Set away">💤</button>
-      <button id="btn-invite" class="pill">Copy invite link</button>
-      <button id="btn-leave" class="pill danger">Leave</button>
+      <button id="btn-away" class="round" title="Set away"><svg class="ic" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+      <button id="btn-invite" class="pill"><svg class="ic" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Copy invite link</button>
+      <button id="btn-leave" class="pill danger"><svg class="ic" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>Leave</button>
     </div>
     <div id="help" class="muted small">Move: arrow keys / WASD or click · Enter: chat · M: mic · V: camera</div>
-    <div id="stage" hidden><video autoplay playsinline muted></video><button id="stage-close">✕</button></div>
+    <div id="stage" hidden><video autoplay playsinline muted></video><button id="stage-close" title="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div id="toast" hidden></div>
   </section>
 
