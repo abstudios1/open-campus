@@ -66,6 +66,10 @@ async function waitFor(fn, ms = 15000) {
   await intoPavilion(a, 0)
   await intoPavilion(b, 12)
   await sleep(1200)
+  // the Pavilion is a meeting room, so the board opened by itself (see
+  // test-meeting.cjs); switch both to the map to test opening it by hand
+  check(await waitFor(() => a.isVisible('#wb-panel.docked')), 'the board opens by itself in the meeting room')
+  for (const p of [a, b]) { await p.click('#meet-bar [data-mode="map"]'); await waitFor(() => p.isHidden('#wb-panel')) }
 
   // Ana opens the board with the toolbar button
   await a.click('#btn-board')
@@ -130,7 +134,7 @@ async function waitFor(fn, ms = 15000) {
   await waitFor(async () => (await named(c)) >= 3)
   await intoPavilion(c, 20)
   await sleep(1000)
-  await c.keyboard.press('b')
+  // the board opens by itself as Carl walks into the meeting room
   check(await waitFor(async () => (await state(c)).objects.length === 6), 'a latecomer gets the whole board')
 
   // it is kept after reload

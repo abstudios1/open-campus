@@ -14,7 +14,8 @@
     "test:whiteboard": "node scripts/test-whiteboard.cjs",
     "test:thought": "node scripts/test-thought.cjs",
     "test:sit": "node scripts/test-sit.cjs",
-    "test:avatars": "node scripts/test-avatars.cjs"
+    "test:avatars": "node scripts/test-avatars.cjs",
+    "test:meeting": "node scripts/test-meeting.cjs"
   },
   "dependencies": {
     "@trystero-p2p/ws-relay": "0.27.0",

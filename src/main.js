@@ -13,6 +13,7 @@ import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
 import {initGuide} from './guide.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
+import {createMeeting} from './meeting.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -63,6 +64,11 @@ const decor = createDecor({
 
 // Shared whiteboard for meetings (whiteboard.js)
 const board = createWhiteboard({campusId, me, others, maps, toast: t => toast(t)})
+// Meeting rooms: room bar, meeting view, lock and knock (meeting.js)
+const meeting = createMeeting({
+  me, others, maps, board, toast: t => toast(t),
+  onWalk: path => { keys.length = 0; me.pendingSeat = null; me.path = path }
+})
 // Company logos uploaded in the app (logo.js): a new one repaints the plazas.
 const logos = createLogos({
   campusId, me,
@@ -264,6 +270,7 @@ function wireRoom(rm) {
   decor.attach(rm)
   board.attach(rm)
   logos.attach(rm)
+  meeting.attach(rm)
   if (chat) chat.attach(rm)
   else chat = createChat({room: rm, me, others, maps, campusId, showTab})
   if (attendanceReady) attachAttendance(rm)
@@ -291,6 +298,7 @@ function wireRoom(rm) {
     dropOutgoing(userId)
     chat.peerLeft(userId)
     board.peerLeft(userId)
+    meeting.peerLeft(userId)
     refreshPeople()
     renderTiles()
   })
@@ -615,6 +623,7 @@ function renderTiles() {
       tiles.delete(k)
     }
   }
+  meeting.layout(tiles.size)
   updateVolumes()
 }
 
@@ -689,6 +698,12 @@ function tryStep(now) {
     standUp()
   }
   me.dir = dir
+  // a locked meeting room: knock instead of walking in
+  if (meeting.blocks(map, target[0], target[1])) {
+    me.path = []
+    posState?.set(p => ({...p, d: dir}))
+    return
+  }
   if (isBlocked(map, target[0], target[1])) {
     me.path = []
     // walking into a sofa, armchair or bench sits you on it
@@ -811,16 +826,21 @@ function teleport(mapId, x, y) {
 // ---------------------------------------------------------------------------
 const canvas = $('#world')
 const ctx = canvas.getContext('2d')
-let zoom = 1.5
+let zoom = 1.5 // the zoom on screen right now
+let baseZoom = 1.5 // the normal zoom for this window size
 let cam = {x: 0, y: 0}
+// Walking into a meeting room zooms in on it (meeting.focus()); the change of
+// view glides over VIEW_MS instead of jumping.
+const VIEW_MS = 450
+let view = {key: '', t0: 0, zoom: 1.5, x: 0, y: 0}
 
 function resize() {
   const dpr = devicePixelRatio || 1
   canvas.width = canvas.clientWidth * dpr
   canvas.height = canvas.clientHeight * dpr
-  zoom = Math.max(0.8, Math.min(1.6, canvas.clientHeight / (22 * TILE)))
+  baseZoom = Math.max(0.8, Math.min(1.6, canvas.clientHeight / (22 * TILE)))
   // pixel art looks crisp only at whole-number scales on the screen
-  if (PIXEL) zoom = Math.max(1, Math.floor(dpr * zoom + 0.15)) / dpr
+  if (PIXEL) baseZoom = Math.max(1, Math.floor(dpr * baseZoom + 0.15)) / dpr
 }
 addEventListener('resize', resize)
 
@@ -857,19 +877,44 @@ function draw(now) {
 
   const map = maps[me.map]
   const dpr = devicePixelRatio || 1
-  const vw = canvas.width / dpr / zoom
-  const vh = canvas.height / dpr / zoom
   const mw = map.w * TILE
   const mh = map.h * TILE
-  // leave room for the video strip (top) and toolbar (bottom)
-  const padTop = 40 / zoom
-  const padBottom = 110 / zoom
-  const tx = mw <= vw ? (mw - vw) / 2 : Math.max(0, Math.min(mw - vw, me.rx * TILE + TILE / 2 - vw / 2))
-  const ty = mh + padTop + padBottom <= vh
-    ? (mh - vh) / 2 + (padBottom - padTop) / 2
-    : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
+  const focus = meeting.focus()
+  let tz, tx, ty
+  if (focus) {
+    // fit the whole meeting room into the free part of the screen
+    const z = focus.zone
+    const pad = TILE * 0.75
+    tz = Math.min(focus.w / (z.w * TILE + pad * 2), focus.h / (z.h * TILE + pad * 2), 4)
+    tz = PIXEL ? Math.max(1, Math.floor(dpr * tz)) / dpr : Math.max(0.6, tz)
+    tx = (z.x + z.w / 2) * TILE - (focus.x + focus.w / 2) / tz
+    ty = (z.y + z.h / 2) * TILE - (focus.y + focus.h / 2) / tz
+  } else {
+    tz = baseZoom
+    const vw = canvas.width / dpr / tz
+    const vh = canvas.height / dpr / tz
+    // leave room for the video strip (top) and toolbar (bottom)
+    const padTop = 40 / tz
+    const padBottom = 110 / tz
+    tx = mw <= vw ? (mw - vw) / 2 : Math.max(0, Math.min(mw - vw, me.rx * TILE + TILE / 2 - vw / 2))
+    ty = mh + padTop + padBottom <= vh
+      ? (mh - vh) / 2 + (padBottom - padTop) / 2
+      : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
+  }
+  // glide between the normal view and the zoomed-in room
+  const key = focus ? me.map + '#' + focus.zone.name : ''
+  if (key !== view.key) view = {key, t0: now, zoom, x: cam.x, y: cam.y}
+  const t = Math.min(1, (now - view.t0) / VIEW_MS)
+  if (t < 1) {
+    const e = 1 - Math.pow(1 - t, 3)
+    zoom = view.zoom + (tz - view.zoom) * e
+    tx = view.x + (tx - view.x) * e
+    ty = view.y + (ty - view.y) * e
+  } else zoom = tz
   const k = dpr * zoom
   cam = {x: Math.round(tx * k) / k, y: Math.round(ty * k) / k}
+  const vw = canvas.width / dpr / zoom
+  const vh = canvas.height / dpr / zoom
 
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = PIXEL ? (map.kind === 'plaza' ? '#4f8a3d' : '#151a26') : map.kind === 'plaza' ? '#c3e4b1' : '#e7e3ef'
@@ -912,6 +957,7 @@ function draw(now) {
   drawThoughts(ctx, [...shown.filter(a => a !== meA), ...shown.filter(a => a === meA)])
   decor.drawOverlay(ctx, map)
   board.drawOverlay(ctx, map, TILE)
+  meeting.drawOverlay(ctx, map, TILE)
 }
 
 canvas.addEventListener('mousedown', () => document.activeElement?.blur())
@@ -980,6 +1026,7 @@ setInterval(() => {
     $('#zone-pill').hidden = !z
     if (z) $('#zone-pill').textContent = (z.private ? '🔒 ' : '') + z.name + (z.private ? ' (private)' : '')
   }
+  meeting.tick()
   updateHud()
 }, 300)
 
@@ -1157,9 +1204,10 @@ function toast(text) {
 
 // Test hook (used by the automated browser test)
 window.__campus = {
-  me, others, maps, decor, board, logos, cleanProfile,
+  me, others, maps, decor, board, logos, meeting, cleanProfile,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
   },
+  view: () => ({zoom, baseZoom, cam: {...cam}}),
   teleport: (m, x, y) => teleport(m, x, y), area: () => ({...area, close: undefined, connected: !!room, peers: room ? Object.keys(room.getPeers()).length : 0})}
