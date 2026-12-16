@@ -3,5 +3,6 @@
 // To add a style: copy tuscan.js, change the drawings, list it here and add
 // a theme that uses it.
 import tuscan from './tuscan.js'
+import glass from './glass.js'
 
-export const STYLES = {tuscan}
+export const STYLES = {tuscan, glass}
