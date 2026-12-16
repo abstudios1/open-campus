@@ -104,3 +104,10 @@
   .wb-btn { padding: 0 9px; }
   .wb-sub { display: none; }
 }
+
+/* the toolbar button shows its name on wide screens, only the icon on small ones */
+#toolbar #btn-board { gap: 7px; padding: 0 14px; }
+@media (max-width: 800px) {
+  #toolbar #btn-board { padding: 0; justify-content: center; }
+  #toolbar #btn-board span { display: none; }
+}
