@@ -1488,6 +1488,7 @@ window.__campus = {
     sending: [...outgoing].map(([id, s]) => ({id, live: !!s.cam?.getAudioTracks().some(t => t.readyState === 'live' && t.enabled)})),
     hearing: [...remoteMedia].map(([id, m]) => ({id, sid: m.cam?.id, live: !!m.cam?.getAudioTracks().some(t => t.readyState === 'live')}))
   }),
+  iceServers: userId => peerConn(others.get(userId)?.peerId)?.getConfiguration().iceServers,
   dropConnection: userId => peerConn(others.get(userId)?.peerId)?.close(),
   killMic: () => { // like a phone call taking the microphone: every copy of it stops
     for (const s of outgoing.values()) s.cam?.getAudioTracks().forEach(t => t.stop())
