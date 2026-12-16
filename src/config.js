@@ -41,16 +41,36 @@ export default {
     'wss://relay.fundstr.me', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social'
   ],
 
-  // Optional TURN servers, for people behind strict company firewalls where a
-  // direct peer-to-peer connection fails. Free tiers exist (see README).
+  // ---- Relay servers (TURN) -----------------------------------------------
+  // When two people can't connect directly (phones on mobile data, strict
+  // office Wi-Fi) a relay server passes the call between them. It only carries
+  // the encrypted call and can't listen in. See src/turn.js.
+  //
+  // 1. A fixed list with a login.
   // Example: [{urls: 'turn:your.turn.server:3478', username: 'u', credential: 'p'}]
   turnServers: [],
 
-  // Optional: an address that hands out fresh TURN logins (a JSON list of
-  // iceServers), e.g. Metered's free Open Relay:
+  // 2. An address that hands out fresh logins (a JSON list of iceServers),
+  // e.g. your own free Metered account:
   // 'https://YOUR-APP.metered.live/api/v1/turn/credentials?apiKey=YOUR_KEY'
-  // Any provider that answers with such a list works. ?turn=off turns it off.
+  // Any provider that answers with such a list works.
   turnCredentialsUrl: '',
+
+  // 3. Logins made in the browser from a shared secret (coturn's
+  // use-auth-secret scheme). The default is the free public Open Relay run by
+  // Metered (https://www.metered.ca/tools/openrelay/): no account and no cost,
+  // but it is shared with everyone and comes without any guarantee, so it can
+  // be slow or down at times. Used only when number 2 is empty. For your own
+  // coturn server put its urls and secret here; null turns it off.
+  turnSharedSecret: {
+    urls: [
+      'turn:staticauth.openrelay.metered.ca:80',
+      'turn:staticauth.openrelay.metered.ca:443?transport=tcp',
+      'turns:staticauth.openrelay.metered.ca:443?transport=tcp'
+    ],
+    secret: 'openrelayprojectsecret',
+    hours: 24
+  },
 
   // Free public servers ("Nostr relays") that keep the shared team attendance
   // record. Leave [] to use the built-in list, or put your own relay first.

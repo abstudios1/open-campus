@@ -23,6 +23,14 @@ jobs:
       - run: npm run build
       - name: Install a test browser
         run: |
-          npm i --no-save playwright
+          npm i --no-save playwright node-turn
           npx playwright install --with-deps chromium
       - run: npm test
+      # The one test that uses the real internet: is the public relay server
+      # (TURN) carrying calls right now? It only reports; it never fails the run,
+      # because that server is free and shared and can be down at times.
+      - name: Live check of the relay server
+        if: always()
+        run: |
+          echo '### Live check of the relay server' >> "$GITHUB_STEP_SUMMARY"
+          node scripts/check-turn-live.cjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true

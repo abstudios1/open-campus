@@ -96,7 +96,8 @@ you.
 | `maxDirectPeers` | 8 | Direct connections per browser in a crowded place (4–32). `0` = everyone connects to everyone (only for small teams). |
 | `districtSize` | 12 | Buildings per plaza before districts are created. |
 | `relayUrls` | free public relays | Your own "matchmaking" relays (see Stage 2). |
-| `turnServers` | none | Helps people behind strict firewalls connect. |
+| `turnSharedSecret` | Metered's free public Open Relay | Relay server (TURN) that carries calls when people can't connect directly (mobile data, strict firewalls). Free and shared, no guarantee. |
+| `turnCredentialsUrl`, `turnServers` | none | Your own relay account or server, steadier than the public one. |
 
 ## The growth path
 
@@ -113,9 +114,11 @@ rate-limit you; some company networks block direct connections.
 
 ### Stage 2: more reliable (about $0–$20 a month)
 
-1. **A TURN server** so everyone can connect, even behind strict firewalls.
-   Cloudflare's TURN includes 1,000 GB a month free, then $0.05 per GB.
-   Add it to `turnServers`.
+1. **Your own TURN server** so everyone can connect, even behind strict
+   firewalls, without relying on the free public relay. Metered's free account
+   includes 20 GB a month (put its address in `turnCredentialsUrl`);
+   Cloudflare's TURN includes 1,000 GB a month free, then $0.05 per GB, but
+   needs a small server to hand out its short-lived logins.
 2. **Your own relay** for matchmaking, so you don't depend on volunteers:
    run `scripts/relay.mjs` (or any Nostr relay) on a small cloud server and list
    it in `relayUrls`.

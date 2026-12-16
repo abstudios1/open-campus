@@ -23,41 +23,9 @@
 // replace this file: main.js only uses the small `room` API below
 // (makeUserState, makeAction, addStream, onPeerJoin, ...).
 
-const MAX_COPIES = 500
+import {turnServers} from './turn.js'
 
-// TURN logins from config.turnCredentialsUrl, fetched once and refreshed every
-// 6 hours. If the address can't be reached, calls still try to connect
-// directly, as without TURN.
-const TURN_KEY = 'oc-turn'
-let turnCache = null
-async function turnServers(config) {
-  const fixed = config.turnServers || []
-  const q = new URLSearchParams(location.search)
-  const url = q.get('turnurl') || config.turnCredentialsUrl // ?turnurl= for testing
-  if (!url || q.get('turn') === 'off') return fixed
-  const fresh = c => c && Date.now() - c.at < 6 * 3600e3 && Array.isArray(c.list)
-  if (!fresh(turnCache)) {
-    try { turnCache = JSON.parse(sessionStorage.getItem(TURN_KEY)) } catch {}
-  }
-  if (!fresh(turnCache)) {
-    try {
-      const ctl = new AbortController()
-      const t = setTimeout(() => ctl.abort(), 5000)
-      const res = await fetch(url, {signal: ctl.signal, cache: 'no-store'})
-      clearTimeout(t)
-      const body = await res.json()
-      const list = (Array.isArray(body) ? body : body?.iceServers || [])
-        .filter(s => s && s.urls && /^turns?:/.test([].concat(s.urls)[0]))
-      if (!list.length) throw new Error('no TURN servers in the answer')
-      turnCache = {at: Date.now(), list}
-      try { sessionStorage.setItem(TURN_KEY, JSON.stringify(turnCache)) } catch {}
-    } catch (err) {
-      console.warn('[network] could not get TURN logins', err?.message || err)
-      return fixed
-    }
-  }
-  return [...fixed, ...turnCache.list]
-}
+const MAX_COPIES = 500
 
 let trystero = null
 async function lib(relayUrl) {
@@ -94,7 +62,9 @@ export async function joinArea({config, campusId, areaId, copy, relayUrl, capaci
     // maxDirectPeers: 0 turns scale() off (everyone connects to everyone)
     ...(!mesh && config.maxDirectPeers !== 0 ? {use: [scale({maxDirectPeers: config.maxDirectPeers || 8})]} : {}),
     ...(config.campusPassword ? {password: config.campusPassword} : {}),
-    ...(turn.length ? {turnConfig: turn} : {})
+    ...(turn.length ? {turnConfig: turn} : {}),
+    // ?ice=relay sends every call through the relay server only (to test it)
+    ...(new URLSearchParams(location.search).get('ice') === 'relay' ? {rtcConfig: {iceTransportPolicy: 'relay'}} : {})
   }
   const relayConfig = relayUrl
     ? {urls: [relayUrl]}

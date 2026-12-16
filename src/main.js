@@ -6,6 +6,7 @@ import {isAvatarId, isSkin, DEFAULT_AVATAR} from './avatars.js'
 import {createAvatarPicker} from './avatar-picker.js'
 import {watchForUpdates} from './update-check.js'
 import {joinArea} from './net.js'
+import {turnServers} from './turn.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
 import {zoneTitle} from './decor-items.js'
@@ -1488,7 +1489,8 @@ window.__campus = {
     sending: [...outgoing].map(([id, s]) => ({id, live: !!s.cam?.getAudioTracks().some(t => t.readyState === 'live' && t.enabled)})),
     hearing: [...remoteMedia].map(([id, m]) => ({id, sid: m.cam?.id, live: !!m.cam?.getAudioTracks().some(t => t.readyState === 'live')}))
   }),
-  iceServers: userId => peerConn(others.get(userId)?.peerId)?.getConfiguration().iceServers,
+  conn: userId => peerConn(others.get(userId)?.peerId), // the RTCPeerConnection to someone
+  turn: () => turnServers(config), // the relay servers the app would use now
   dropConnection: userId => peerConn(others.get(userId)?.peerId)?.close(),
   killMic: () => { // like a phone call taking the microphone: every copy of it stops
     for (const s of outgoing.values()) s.cam?.getAudioTracks().forEach(t => t.stop())

@@ -19,6 +19,8 @@ import {SAVE_RELAYS} from '../src/relays.js'
 import {defaultRelayUrls} from '@trystero-p2p/nostr'
 import {getRelays} from '@trystero-p2p/core'
 import {generateSecretKey, finalizeEvent} from 'nostr-tools/pure'
+import {secretLogin} from '../src/turn.js'
+import {probeTurn} from './turn-probe.mjs'
 const PEER_RELAYS = config.relayUrls?.length ? config.relayUrls : getRelays({appId: config.appId}, defaultRelayUrls, 5, true)
 const ATTENDANCE_RELAYS = config.attendanceRelays?.length ? config.attendanceRelays : SAVE_RELAYS
 // Alert when fewer than this many still answer.
@@ -124,8 +126,28 @@ async function checkSpares() {
   notes.push(`Spare servers that also pass (can replace a failing one): ${ok.length ? ok.map(u => u.replace('wss://', '')).join(', ') : 'none'}.`)
 }
 
+// The relay server (TURN) that carries a call when two people can't connect
+// directly. A real test: ask each address for a relay route with the same
+// login the app makes. One working address is enough for calls to get through.
+async function checkTurn() {
+  const ss = config.turnSharedSecret
+  if (!ss?.secret || !ss.urls?.length) return
+  const login = await secretLogin(ss.secret, 1)
+  const results = await Promise.all(ss.urls.map(async u => {
+    let r = await probeTurn(u, login)
+    if (!r.ok) r = await probeTurn(u, login)
+    return [u, r]
+  }))
+  const up = results.filter(r => r[1].ok)
+  const down = results.filter(r => !r[1].ok).map(r => `${r[0]} (${r[1].error})`)
+  const line = `Relay server for calls that cannot connect directly: ${up.length} of ${results.length} addresses gave a relay route` + (down.length ? ` (failing: ${down.join('; ')})` : '') + '.'
+  if (!up.length) problems.push(`${line} People on mobile data or strict office Wi-Fi may not hear each other until it is back.`)
+  else notes.push(line)
+}
+
 await Promise.all([
   checkSpares(),
+  checkTurn(),
   checkSite(),
   checkPublish(),
   checkRelays(PEER_RELAYS, 24242, MIN_PEER_RELAYS, 'Public servers people use to find each other', 'people may fail to see or hear each other.'),
