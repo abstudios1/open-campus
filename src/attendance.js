@@ -168,6 +168,7 @@ function toggle() {
   logTeam('me', cur ? 'out' : 'in', now)
   state.shared.set(publicStatus())
   refreshAll()
+  dispatchEvent(new CustomEvent('oc:attendance', {detail: cur ? 'out' : 'in'}))
 }
 
 /** Short status text for the People list, e.g. " · 🟢 In since 09:02". */
