@@ -1,8 +1,8 @@
+import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
 import {paintMap, drawAvatar, TILE} from './render.js'
 import {joinCampus} from './net.js'
-import {createChat} from './chat.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
