@@ -295,3 +295,12 @@ form select { appearance: none; -webkit-appearance: none; padding-right: 38px; c
   #toolbar #emote-pop .emote { display: grid; }
 }
 #toolbar { z-index: 4; }
+
+/* Phones: the side panel (chat, people, attendance) covers the map instead of
+   squeezing it, so the toolbar keeps its normal place and size; messages
+   ("Checked in…") show above the toolbar so they never cover a panel's title. */
+@media (max-width: 600px) {
+  #app:not(.panel-closed) { --side: 0px; }
+  #side { left: 8px; right: 8px; top: 8px; bottom: 124px; width: auto; z-index: 5; }
+  #toast { top: auto; bottom: 136px; max-width: calc(100% - 24px); }
+}
