@@ -1,7 +1,7 @@
 import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
-import {paintMap, drawAvatar, drawThoughts, TILE, PIXEL} from './render.js'
+import {paintMap, drawAvatar, drawThoughts, STEP_MS, TILE, PIXEL} from './render.js'
 import {isAvatarId, isSkin, DEFAULT_AVATAR} from './avatars.js'
 import {createAvatarPicker} from './avatar-picker.js'
 import {watchForUpdates} from './update-check.js'
@@ -30,7 +30,6 @@ const painted = {}
 const getPainted = id => (painted[id] ||= paintMap(maps[id], () => delete painted[id])) // repaint when logos load
 
 const COLORS = ['#4f6bff', '#f08a3c', '#22a874', '#e5487a', '#8b5cf6', '#0ea5c6', '#eab308', '#ef4444', '#64748b', '#14b8a6']
-const STEP_MS = 140
 const R = config.proximityRadius
 
 const prefs = JSON.parse(localStorage.getItem('oc-prefs') || '{}')
@@ -705,7 +704,9 @@ function stepTo(target, now) {
   me.moving = true
   me.from = [me.x, me.y]
   me.to = target
-  me.t0 = now
+  // keep walking smoothly: the next step starts when the last one ended,
+  // not at the next screen frame, so the speed doesn't depend on frame rate
+  me.t0 = me.endAt && now - me.endAt < 40 ? me.endAt : now
   me.x = target[0]
   me.y = target[1]
 }
@@ -829,26 +830,30 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 
+let lastFrame = 0
 function draw(now) {
   // local movement
   if (me.moving) {
     const t = Math.min(1, (now - me.t0) / STEP_MS)
     me.rx = me.from[0] + (me.to[0] - me.from[0]) * t
     me.ry = me.from[1] + (me.to[1] - me.from[1]) * t
-    if (t >= 1) arrive()
+    if (t >= 1) { me.endAt = me.t0 + STEP_MS; arrive() }
   }
   if (!me.moving) tryStep(now)
   if (!me.moving) settle()
 
-  // remote smoothing
+  // remote smoothing: others glide at walking speed (a bit faster, to catch up),
+  // measured in real time so it looks the same on 60 Hz and 120 Hz screens
+  const dt = Math.min(100, now - (lastFrame || now))
+  lastFrame = now
   for (const o of others.values()) {
     if (!visible(o)) continue
     const dx = o.x - o.rx
     const dy = o.y - o.ry
     const d = Math.hypot(dx, dy)
-    if (d > 4) { o.rx = o.x; o.ry = o.y }
+    if (d > 6) { o.rx = o.x; o.ry = o.y }
     else if (d > 0.001) {
-      const s = Math.min(d, 16 / 1000 * (1000 / STEP_MS) * 1.15)
+      const s = Math.min(d, (dt / STEP_MS) * 1.15)
       o.rx += (dx / d) * s
       o.ry += (dy / d) * s
     }
