@@ -41,6 +41,10 @@ library). The site itself is a handful of static files you can host for free.
   sees each line and each other's pointer live. Inside a room the board belongs to that room
   (a private room's board only goes to the people inside); elsewhere it belongs to the place.
   Kept peer to peer in each person's browser for 30 days, no server. Test: `npm run test:whiteboard`.
+- **Dominoes for 2 to 4 players** ("Americano": score when the open ends add up to a multiple of 5,
+  spinner, first to 151): walk up to the games table (office lounge) and press X, or More → Play dominoes.
+  Invite up to 3 people in the same place or let them Join a free seat; others can watch.
+  The host's browser deals and checks moves, peer to peer, no server. Test: `npm run test:dominoes`.
 - Invite link (brings friends to the same place), multiple separate campuses (`?campus=name`), optional campus password
 - **Built to grow**: companies are grouped into districts automatically, every place is its own
   small room, and full places open a parallel copy. Reconnects by itself after network drops.
@@ -91,6 +95,7 @@ Then share the link. Everyone who opens it lands in the same campus.
 | Add or redraw a decoration object, change placement rules | `src/decor-items.js` (`ITEMS`) |
 | Change an office's built-in decorations | `decor` list of that layout in `src/layouts.js` |
 | Who may decorate (everyone / company members / nobody) | `decorating` in `src/config.js` |
+| Dominoes rules (target score, hand size) | `src/dominoes-game.js`; table and tile colours: LOOK in `src/dominoes.js` |
 | Whiteboard tools, colours, limits | top of `src/whiteboard.js`; its look: variables at the top of `src/whiteboard.css` |
 | Change colours, buttons, side panel | `src/style.css`, `index.html` |
 | Change behaviour (movement speed, video rules) | `src/main.js` (`STEP_MS`, `computeNear()`, etc.) |
