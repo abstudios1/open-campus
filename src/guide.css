@@ -1,0 +1,103 @@
+/* Clear toolbar (names under every icon), the More menu, the Help button
+   and the first-time guide. See src/guide.js. */
+
+/* ---------- toolbar: icon with its name underneath ---------- */
+#toolbar { gap: 4px; padding: 6px 8px; border-radius: 22px; align-items: stretch; }
+#toolbar .tb { width: auto; min-width: 62px; height: 58px; padding: 6px 8px 5px; border-radius: 14px;
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: transparent; color: #3a3656; box-shadow: none; }
+#toolbar .tb .ic { width: 21px; height: 21px; }
+#toolbar .tb .lbl { display: block; font-size: 11.5px; font-weight: 600; line-height: 1; letter-spacing: -.005em; white-space: nowrap; }
+#toolbar .tb:hover { background: #f1eff9; }
+/* on = soft blue, off = red: the name says which */
+#toolbar .tb.on { background: var(--accent-soft); color: var(--accent-text); box-shadow: none; }
+#toolbar .tb.on:hover { background: #e2e5ff; }
+#toolbar .tb.off { background: #ffecec; color: #d43a40; box-shadow: none; }
+#toolbar .tb.off:hover { background: #ffe0e1; }
+#toolbar .tb.active { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1.5px #cdd2ff; }
+#toolbar #btn-board.tb { padding: 6px 8px 5px; gap: 4px; }
+#toolbar #btn-board.tb.active { background: var(--accent); color: #fff; box-shadow: none; }
+#toolbar .tb.leave { color: var(--danger); background: transparent; }
+#toolbar .tb.leave:hover { background: var(--danger); color: #fff; }
+#toolbar .sep { align-self: center; height: 34px; margin: 0 4px; }
+#toolbar #react-wrap { display: inline-flex; }
+#toolbar #btn-attend { height: auto; align-self: center; height: 44px; padding: 0 16px; margin: 0 4px; border-radius: 14px; font-size: 13.5px; }
+#panel-unread { top: 2px; right: 8px; }
+#btn-more { position: relative; }
+#btn-more.has-active::after { content: ""; position: absolute; top: 7px; right: 16px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px #fff; }
+/* pop-ups that open above the toolbar sit a little higher now it is taller */
+#thought-box { bottom: 92px; }
+#decor-panel, #logo-panel { bottom: 96px; }
+#wb-panel { bottom: 92px; }
+.wb-invite { bottom: 94px; }
+
+/* ---------- More menu ---------- */
+#more-menu { position: absolute; z-index: 7; width: 260px; padding: 6px; background: var(--surface); border-radius: 16px;
+  border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(60,40,110,.18); display: flex; flex-direction: column; gap: 2px;
+  animation: drop .18s var(--ease) both; }
+#more-menu button { width: 100%; height: auto; display: flex; align-items: center; gap: 12px; padding: 9px 10px; border: 0; border-radius: 11px;
+  background: none; color: var(--text); text-align: left; box-shadow: none; transform: none; }
+#more-menu button:hover { background: var(--surface-2); }
+#more-menu button .ic { width: 20px; height: 20px; flex: none; color: #5b5876; }
+#more-menu button.active { background: var(--accent-soft); }
+#more-menu button.active .ic { color: var(--accent-text); }
+#more-menu .mi-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#more-menu .mi-name { font-weight: 600; font-size: 14px; }
+#more-menu .mi-hint { font-size: 12px; color: var(--muted); }
+
+/* ---------- Help button (top left) ---------- */
+#hud-top .help-btn { pointer-events: auto; display: inline-flex; align-items: center; gap: 7px; height: 42px; padding: 0 15px 0 12px;
+  border: 0; border-radius: 14px; background: rgba(255,255,255,.96); color: var(--accent-text); font-weight: 650; font-size: 14px;
+  box-shadow: 0 6px 24px rgba(60,40,110,.12); border: 1px solid rgba(255,255,255,.9); }
+#hud-top .help-btn:hover { background: #fff; color: var(--accent); }
+#hud-top .help-btn .ic { width: 19px; height: 19px; }
+
+/* ---------- the guide ---------- */
+#guide { position: absolute; inset: 0; z-index: 20; }
+#guide .g-shade { position: absolute; inset: 0; background: rgba(24,20,48,.5); }
+#guide .g-spot { position: absolute; border-radius: 18px; pointer-events: none; transition: all .3s var(--ease);
+  box-shadow: 0 0 0 9999px rgba(24,20,48,.5), 0 0 0 3px #fff, 0 0 0 7px rgba(123,140,255,.65); }
+#guide:not(.centred) .g-shade { background: transparent; }
+#guide .g-card { position: absolute; width: min(380px, calc(100% - 24px)); background: var(--surface); border-radius: 20px; padding: 20px 20px 16px;
+  box-shadow: 0 24px 60px rgba(24,20,48,.3); transition: left .3s var(--ease), top .3s var(--ease); }
+#guide.centred .g-card { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); width: min(460px, calc(100% - 24px)); padding: 26px 26px 18px; }
+#guide .g-card::after { content: ""; position: absolute; left: var(--arrow, 50%); width: 14px; height: 14px; background: var(--surface);
+  transform: translateX(-50%) rotate(45deg); border-radius: 3px; }
+#guide .g-card[data-side="above"]::after { bottom: -6px; }
+#guide .g-card[data-side="below"]::after { top: -6px; }
+#guide.centred .g-card::after { display: none; }
+#guide .g-step { font-size: 12px; font-weight: 650; color: var(--accent-text); letter-spacing: .02em; }
+#guide h3 { margin: 4px 0 8px; font-size: 19px; font-weight: 750; letter-spacing: -.015em; color: var(--text); }
+#guide.centred h3 { font-size: 22px; }
+#guide .g-text { margin: 0; font-size: 14.5px; line-height: 1.55; color: #44485f; }
+#guide .g-text b { color: var(--text); }
+#guide .g-foot { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
+#guide .g-dots { display: flex; gap: 5px; flex: 1; }
+#guide .g-dots i { width: 6px; height: 6px; border-radius: 3px; background: #dcdcec; transition: width .2s, background .2s; }
+#guide .g-dots i.on { width: 18px; background: var(--accent); }
+#guide .g-foot button { border: 0; height: 38px; padding: 0 16px; border-radius: 12px; font-weight: 650; font-size: 14px; }
+#guide .g-skip { background: none; color: var(--muted); }
+#guide .g-skip:hover { color: var(--text); }
+#guide .g-back { background: var(--surface-2); color: var(--text); }
+#guide .g-back:hover { background: var(--surface-3); }
+#guide .g-next { background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(91,108,255,.3); }
+#guide .g-next:hover { background: #4d5ef0; }
+
+/* ---------- small screens: icons only, names hidden ---------- */
+#toolbar.tight { gap: 2px; padding: 5px 6px; }
+#toolbar.tight .tb { min-width: 50px; padding: 6px 5px 5px; }
+#toolbar.tight .tb .lbl { font-size: 10.5px; }
+#toolbar.tight #btn-attend { padding: 0 12px; margin: 0 2px; }
+#toolbar.tight .sep { margin: 0 2px; }
+#toolbar.compact .tb { min-width: 44px; height: 46px; padding: 0; }
+#toolbar.compact .tb .lbl { display: none; }
+#toolbar.compact #btn-attend { height: 40px; }
+#app:has(#toolbar.compact) #thought-box { bottom: 80px; }
+#toolbar.wrap { flex-wrap: wrap; justify-content: center; white-space: normal; width: calc(100% - var(--side) - 16px); bottom: 8px; }
+#toolbar.wrap .sep { display: none; }
+#app:has(#toolbar.wrap) #thought-box { bottom: 128px; }
+@media (max-width: 900px) {
+  #hud-top .help-btn span { display: none; }
+  #hud-top .help-btn { padding: 0 11px; }
+}
