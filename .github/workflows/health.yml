@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
   # Also runs when the monitor itself is changed, as a test.
   pull_request:
-    paths: ['scripts/health-check.mjs', '.github/workflows/health.yml', 'src/relays.js', 'src/config.js']
+    paths: ['scripts/health-check.mjs', 'scripts/turn-probe.mjs', '.github/workflows/health.yml', 'src/relays.js', 'src/config.js', 'src/turn.js']
 permissions:
   contents: read
   actions: read

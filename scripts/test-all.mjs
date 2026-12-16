@@ -13,6 +13,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const helpers = [
   spawn('node', [here + 'relay.mjs'], {stdio: 'ignore'}),
   spawn('node', [here + 'nostr-relay.mjs'], {stdio: 'ignore'}),
+  spawn('node', [here + 'turn-server.mjs'], {stdio: 'ignore'}), // only if node-turn is installed
   spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort', '--base', '/'], {stdio: 'ignore'})
 ]
 const stop = () => helpers.forEach(h => { try { h.kill() } catch {} })

@@ -100,7 +100,7 @@ Then share the link. Everyone who opens it lands in the same campus.
 | Change colours, buttons, side panel | `src/style.css`, `index.html` |
 | Change behaviour (movement speed, video rules) | `src/main.js` (`STEP_MS`, `computeNear()`, etc.) |
 | Change chat (limits, emoji, reactions) | `src/chat.js` (top of file), look in `src/chat.css` |
-| Change how peers connect (relays, TURN) | `src/net.js`, `turnServers` / `relayUrls` in `src/config.js` |
+| Change how peers connect (relays, TURN) | `src/net.js`, `src/turn.js`; `relayUrls`, `turnServers`, `turnCredentialsUrl`, `turnSharedSecret` in `src/config.js` |
 | Change how many people fit in a place, video limits, buildings per plaza | `areaCapacity`, `maxVideoPeers`, `districtSize` in `src/config.js` (see [SCALING.md](SCALING.md)) |
 
 **Important:** before you share your link, keep `appId` in `src/config.js` unique to
@@ -126,16 +126,26 @@ Optional WhatsApp alerts: get a free key from CallMeBot (https://www.callmebot.c
 
 ## Automated tests
 
-`npm run build && npm test` builds the site, starts local test relays and runs every test in `scripts/test-*.cjs` (needs Playwright: `npx playwright install chromium`). `TESTS=decor,sit npm test` runs only some. GitHub runs them on every pull request (`.github/workflows/tests.yml`), so features built side by side are checked together before they go live. A new feature should add its own `scripts/test-<name>.cjs`; it is picked up automatically.
+`npm run build && npm test` builds the site, starts local test relays and runs every test in `scripts/test-*.cjs` (needs Playwright: `npx playwright install chromium`). For the relay-only call test also `npm i --no-save node-turn` (skipped without it). `TESTS=decor,sit npm test` runs only some. GitHub runs them on every pull request (`.github/workflows/tests.yml`), so features built side by side are checked together before they go live. A new feature should add its own `scripts/test-<name>.cjs`; it is picked up automatically.
 
 ## Good to know (limits of the free, serverless design)
 
 - **Group size.** Each person connects directly to the others, so it is best for
   small to medium teams (roughly up to 20–30 online at once). Video only flows
   between people standing near each other, which keeps it light.
-- **Strict firewalls.** Some corporate networks block direct connections. If someone
-  can see people move but gets no video, add a TURN server in `turnServers`
-  (free tiers exist, e.g. Metered's Open Relay, or self-host coturn).
+- **Strict networks.** Phones on mobile data and some office networks block
+  direct connections, so people there may not hear each other. The fix is a
+  relay server (TURN): it passes the call along when a direct connection fails,
+  and since the call is encrypted it cannot listen in. None is set up out of
+  the box, because every free one needs an account (Metered: 20 GB a month
+  free; Cloudflare: 1,000 GB a month free). Put yours in `src/config.js`:
+  `turnCredentialsUrl` (an account's logins address), `turnServers` (a fixed
+  login) or `turnSharedSecret` (your own coturn server). The site health
+  monitor then checks it every 30 minutes and every pull request runs a live
+  check (`node scripts/check-turn-live.cjs`). Add `?ice=relay` to the page
+  address to send every call through the relay (a way to test it) or
+  `?turn=off` to switch it off. To try one login by hand:
+  `node scripts/turn-probe.mjs turn:host:port USERNAME PASSWORD`.
 - **Nothing is stored on a server.** No accounts, no database. Recent public
   messages are kept in each browser (and passed to newcomers by someone online);
   private messages and files go only to the person they are for and are gone

@@ -6,6 +6,7 @@ import {isAvatarId, isSkin, DEFAULT_AVATAR} from './avatars.js'
 import {createAvatarPicker} from './avatar-picker.js'
 import {watchForUpdates} from './update-check.js'
 import {joinArea} from './net.js'
+import {turnServers} from './turn.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
 import {zoneTitle} from './decor-items.js'
@@ -428,13 +429,19 @@ function setStatus(text, bad) {
   statusEl.style.background = bad ? 'rgba(180,40,40,.9)' : 'rgba(20,24,40,.85)'
 }
 
-let turnHintShown = false
+// 'peer-connect-failed': both sides tried and the call connection still failed.
+// The usual cause is a network that blocks direct calls (mobile data, strict
+// office Wi-Fi), which only a relay server gets around (see src/turn.js). Say
+// so once, in plain words, with something the person can try.
+let blockedHintShown = false
 function netError(err) {
   console.warn('[network]', err.code, err.message)
   if (err.code === 'relay-failed') setStatus('Connection to the meeting service is unstable. Retrying…', true)
-  if (err.code === 'peer-connect-failed' && !err.turnConfigured && !turnHintShown) {
-    turnHintShown = true
-    toast('Could not reach someone directly (strict firewall). A TURN server fixes this: see README.')
+  if (err.code === 'peer-connect-failed' && !blockedHintShown) {
+    blockedHintShown = true
+    const text = 'Could not connect the call with someone here. If you cannot hear them, your network may be blocking calls: try another Wi-Fi or mobile data.'
+    toast(text, 8000)
+    sysMsg(text)
   }
 }
 
@@ -1525,11 +1532,11 @@ $('#btn-leave').onclick = async () => {
 }
 
 let toastTimer
-function toast(text) {
+function toast(text, ms = 2500) {
   $('#toast').textContent = text
   $('#toast').hidden = false
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => ($('#toast').hidden = true), 2500)
+  toastTimer = setTimeout(() => ($('#toast').hidden = true), ms)
 }
 
 // Test hook (used by the automated browser test)
@@ -1549,7 +1556,8 @@ window.__campus = {
     sending: [...outgoing].map(([id, s]) => ({id, live: !!s.cam?.getAudioTracks().some(t => t.readyState === 'live' && t.enabled)})),
     hearing: [...remoteMedia].map(([id, m]) => ({id, sid: m.cam?.id, live: !!m.cam?.getAudioTracks().some(t => t.readyState === 'live')}))
   }),
-  iceServers: userId => peerConn(others.get(userId)?.peerId)?.getConfiguration().iceServers,
+  conn: userId => peerConn(others.get(userId)?.peerId), // the RTCPeerConnection to someone
+  turn: () => turnServers(config), // the relay servers the app would use now
   dropConnection: userId => peerConn(others.get(userId)?.peerId)?.close(),
   killMic: () => { // like a phone call taking the microphone: every copy of it stops
     for (const s of outgoing.values()) s.cam?.getAudioTracks().forEach(t => t.stop())
