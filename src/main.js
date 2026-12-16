@@ -4,6 +4,7 @@ import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
 import {paintMap, drawAvatar, drawThoughts, TILE, PIXEL} from './render.js'
 import {isAvatarId, isSkin, DEFAULT_AVATAR} from './avatars.js'
 import {createAvatarPicker} from './avatar-picker.js'
+import {watchForUpdates} from './update-check.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
@@ -106,6 +107,7 @@ function savePrefs() {
 // More menu. A change is saved for next time and shared with everyone.
 const avatarPicker = createAvatarPicker({me, onChange: () => { savePrefs(); profState?.set(profile()) }})
 avatarPicker.mount($('#avatar-choice'))
+watchForUpdates()
 $('#in-name').addEventListener('input', e => { me.name = e.target.value.trim().slice(0, 24); avatarPicker.refresh() })
 
 async function getMedia() {
@@ -924,6 +926,8 @@ canvas.addEventListener('click', e => {
   const [x, y] = tileAt(e)
   if (decor.click(x, y)) return
   if (board.click(x, y)) return
+  // clicking your own character opens the avatar picker
+  if (!me.sit && !me.path.length && x === me.x && (y === me.y || y === me.y - 1)) { avatarPicker.open(); return }
   const map = maps[me.map]
   me.pendingSeat = null
   // clicking a seat walks you there and sits you down
