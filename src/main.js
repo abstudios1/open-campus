@@ -1,11 +1,12 @@
 import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
-import {paintMap, drawAvatar, TILE} from './render.js'
+import {paintMap, drawAvatar, drawThoughts, TILE} from './render.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
 import {createLogos} from './logo.js'
+import {initThought, cleanThought} from './thought.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -289,7 +290,7 @@ function wireRoom(rm) {
     if (!v) return
     const o = upsert(userId)
     const isNew = !o.name
-    Object.assign(o, {name: v.name, color: v.color, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen})
+    Object.assign(o, {name: v.name, color: v.color, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
     if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId); decor.peerReady(userId); logos.peerReady(userId) }
     refreshPeople()
     renderTiles()
@@ -337,7 +338,7 @@ function cleanProfile(v) {
   if (!v || typeof v !== 'object') return null
   return {
     name: str(v.name, 24).trim() || 'Guest', color: isColor(v.color) ? v.color : '#888888',
-    company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen
+    company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen, thought: cleanThought(v.thought)
   }
 }
 
@@ -413,7 +414,7 @@ addEventListener('unhandledrejection', e => reportError(e.reason))
 function profile() {
   return {
     name: me.name, color: me.color, company: me.company,
-    mic: micOn && hasAudio(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream
+    mic: micOn && hasAudio(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream, thought: me.thought || ''
   }
 }
 
@@ -618,6 +619,9 @@ addEventListener('keydown', e => {
     e.preventDefault()
     showTab('chat')
     chat.focus()
+  } else if (e.key === 't' || e.key === 'T') {
+    e.preventDefault()
+    thought.open()
   } else if (e.key === 'm' || e.key === 'M') $('#btn-mic').click()
   else if (e.key === 'v' || e.key === 'V') $('#btn-cam').click()
 })
@@ -769,13 +773,17 @@ function draw(now) {
   const meA = {...me, micOff: !(micOn && hasAudio()), name: me.name}
   list.push(meA)
   list.sort((a, b) => a.ry - b.ry)
+  const shown = []
   for (const a of list) {
     // skip avatars that are off screen (matters in a crowded plaza)
     const ax = a.rx * TILE
     const ay = a.ry * TILE
     if (ax < cam.x - 2 * TILE || ax > cam.x + vw + 2 * TILE || ay < cam.y - 2 * TILE || ay > cam.y + vh + 2 * TILE) continue
     drawAvatar(ctx, a, now, {self: a === meA, near: a.near})
+    shown.push(a)
   }
+  // thought bubbles on top of everyone; yours always in front
+  drawThoughts(ctx, [...shown.filter(a => a !== meA), ...shown.filter(a => a === meA)])
   decor.drawOverlay(ctx, map)
 }
 
@@ -924,6 +932,8 @@ document.querySelectorAll('.emote').forEach(b => (b.onclick = () => {
   me.emoteAt = performance.now()
   emoteAction?.send(me.emote)
 }))
+
+const thought = initThought({me, toast, onChange: () => profState?.set(profile())})
 
 $('#btn-away').onclick = () => {
   me.away = !me.away
