@@ -52,10 +52,14 @@ export default {
   //   color   brand colour (roof, carpets)
   //   layout  'large' or 'small' (see src/layouts.js), or give your own
   //           `layout: {grid: [...], zones: [...]}` to draw a custom office
+  //   logo    optional: picture shown on a sign above the building. Put the
+  //           image in public/logos/ and write 'logos/<file name>', or paste
+  //           a web link ('https://...'). Without one, the sign shows the
+  //           company's initials.
   // -------------------------------------------------------------------------
   companies: [
     {id: 'hq', name: 'Main Office', color: '#4f6bff', layout: 'large'},
-    {id: 'northwind', name: 'Northwind Labs', color: '#f08a3c', layout: 'small'},
+    {id: 'northwind', name: 'Northwind Labs', color: '#f08a3c', layout: 'small', logo: 'logos/northwind.svg'},
     {id: 'cowork', name: 'Coworking Hub', color: '#22a874', layout: 'small'}
   ]
 }
