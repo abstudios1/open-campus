@@ -127,66 +127,50 @@ async function checkSpares() {
 }
 
 // The relay server (TURN) that carries a call when two people can't connect
-// directly. A real test: ask each address for a relay route with the same
-// login the app makes. One working address is enough for calls to get through.
-async function checkTurn() {
+// directly. A real test: ask each address for a relay route with the login the
+// app would use (worked out the same way as src/turn.js does). One working
+// address is enough for calls to get through.
+const turnUrls = s => [].concat(s?.urls || []).filter(u => /^turns?:/i.test(u))
+async function relayAddresses() {
+  const list = [] // {url, login}
+  for (const s of config.turnServers || []) for (const url of turnUrls(s)) list.push({url, login: s})
+  let got = 0
+  if (config.turnCredentialsUrl) {
+    try {
+      const body = await (await get(config.turnCredentialsUrl)).json()
+      for (const s of Array.isArray(body) ? body : body?.iceServers || []) for (const url of turnUrls(s)) { list.push({url, login: s}); got++ }
+      if (!got) throw new Error('it answered without any relay server')
+    } catch (e) {
+      problems.push(`The address that hands out relay logins is not working: ${e.name === 'AbortError' ? 'it took too long to answer' : e.message}. Calls that need the relay may fail.`)
+    }
+  }
   const ss = config.turnSharedSecret
-  if (!ss?.secret || !ss.urls?.length) return
-  const login = await secretLogin(ss.secret, 1)
-  const results = await Promise.all(ss.urls.map(async u => {
-    let r = await probeTurn(u, login)
-    if (!r.ok) r = await probeTurn(u, login)
-    return [u, r]
+  if (!got && ss?.secret && ss.urls?.length) {
+    const login = await secretLogin(ss.secret, 1)
+    for (const url of turnUrls(ss)) list.push({url, login})
+  }
+  return list
+}
+async function checkTurn() {
+  const list = await relayAddresses()
+  if (!list.length) return notes.push('No relay server is set up: calls connect directly only, which some mobile and office networks block (see "Strict networks" in the README).')
+  const results = await Promise.all(list.map(async ({url, login}) => {
+    let r = await probeTurn(url, login)
+    if (!r.ok) r = await probeTurn(url, login)
+    return [url, r]
   }))
   const up = results.filter(r => r[1].ok)
   const down = results.filter(r => !r[1].ok).map(r => `${r[0]} (${r[1].error})`)
   const line = `Relay server for calls that cannot connect directly: ${up.length} of ${results.length} addresses gave a relay route` + (down.length ? ` (failing: ${down.join('; ')})` : '') + '.'
   if (up.length) return notes.push(line)
   // Nothing answered: is it the relay, or the network this check runs on?
-  const why = await diagnose(ss.urls)
+  const why = await diagnose(list.map(x => x.url))
   const detail = ` Details: ${why.lines.join('; ')}.`
   if (why.networkOk) problems.push(`${line} People on mobile data or strict office Wi-Fi may not hear each other until it is back.${detail}`)
   else notes.push(`${line} The network this check runs on was failing too, so this says nothing about the relay.${detail}`)
 }
 
-// TEMPORARY experiment (removed before merge): which relay hosts answer from here, and how?
-async function experiment() {
-  const {stunPing} = await import('./turn-probe.mjs')
-  const {lookup} = await import('node:dns/promises')
-  const net = await import('node:net')
-  const hmac = await secretLogin('openrelayprojectsecret', 1)
-  const tcp = (host, port) => new Promise(resolve => {
-    const t0 = Date.now()
-    const sock = net.connect({host, port})
-    const done = r => { sock.destroy(); resolve(`${r} ${Date.now() - t0}ms`) }
-    sock.once('connect', () => done('CONNECTED'))
-    sock.once('error', e => done('error ' + e.code))
-    setTimeout(done, 6000, 'timeout')
-  })
-  const out = []
-  const targets = [
-    ['staticauth.openrelay.metered.ca', [80, 443]], ['global.relay.metered.ca', [80, 443]], ['standard.relay.metered.ca', [80, 443]],
-    ['relay.metered.ca', [80, 443]], ['stun.relay.metered.ca', [80, 443]], ['turn.cloudflare.com', [3478, 443]], ['freestun.net', [3478, 5350]], ['www.metered.ca', [443]]
-  ]
-  for (const [host, ports] of targets) {
-    let ip = ''
-    try { ip = (await lookup(host, {all: true})).map(a => a.address).join(',') } catch (e) { ip = 'not found ' + e.code }
-    const row = []
-    for (const port of ports) {
-      row.push(`tcp:${port} ${await tcp(host, port)}`)
-      for (const u of [`turn:${host}:${port}`, `turn:${host}:${port}?transport=tcp`]) {
-        const ping = await stunPing(u, 3000)
-        const h = await probeTurn(u, hmac, 4000)
-        row.push(`${u.replace('turn:' + host, '')} ping=${ping ? 'yes' : 'no'} allocate=${h.ok ? 'ROUTE ' + h.relayed : h.error}`)
-      }
-    }
-    out.push(`EXPERIMENT ${host} (${ip}): ${row.join(' | ')}`)
-  }
-  notes.push(...out)
-}
-
 await Promise.all([
-  experiment(),
   checkSpares(),
   checkTurn(),
   checkSite(),

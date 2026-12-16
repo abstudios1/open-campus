@@ -25,7 +25,7 @@
     "test:dominoes": "node scripts/test-dominoes.cjs",
     "test:voice": "node scripts/test-voice.cjs",
     "test:turn": "node scripts/test-turn.cjs",
-    "check:turn": "node scripts/turn-probe.mjs && node scripts/check-turn-live.cjs"
+    "check:turn": "node scripts/check-turn-live.cjs"
   },
   "dependencies": {
     "@trystero-p2p/ws-relay": "0.27.0",

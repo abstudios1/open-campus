@@ -422,13 +422,19 @@ function setStatus(text, bad) {
   statusEl.style.background = bad ? 'rgba(180,40,40,.9)' : 'rgba(20,24,40,.85)'
 }
 
-let turnHintShown = false
+// 'peer-connect-failed': both sides tried and the call connection still failed.
+// The usual cause is a network that blocks direct calls (mobile data, strict
+// office Wi-Fi), which only a relay server gets around (see src/turn.js). Say
+// so once, in plain words, with something the person can try.
+let blockedHintShown = false
 function netError(err) {
   console.warn('[network]', err.code, err.message)
   if (err.code === 'relay-failed') setStatus('Connection to the meeting service is unstable. Retrying…', true)
-  if (err.code === 'peer-connect-failed' && !err.turnConfigured && !turnHintShown) {
-    turnHintShown = true
-    toast('Could not reach someone directly (strict firewall). A TURN server fixes this: see README.')
+  if (err.code === 'peer-connect-failed' && !blockedHintShown) {
+    blockedHintShown = true
+    const text = 'Could not connect the call with someone here. If you cannot hear them, your network may be blocking calls: try another Wi-Fi or mobile data.'
+    toast(text, 8000)
+    sysMsg(text)
   }
 }
 
@@ -1465,11 +1471,11 @@ $('#btn-leave').onclick = async () => {
 }
 
 let toastTimer
-function toast(text) {
+function toast(text, ms = 2500) {
   $('#toast').textContent = text
   $('#toast').hidden = false
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => ($('#toast').hidden = true), 2500)
+  toastTimer = setTimeout(() => ($('#toast').hidden = true), ms)
 }
 
 // Test hook (used by the automated browser test)

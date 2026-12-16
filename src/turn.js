@@ -9,14 +9,15 @@
 //                       of iceServers), e.g. your own Metered account
 //   turnSharedSecret    {urls, secret, hours}: the login is made right here in
 //                       the browser from a shared secret. This is the "TURN
-//                       REST API" scheme that coturn (use-auth-secret) and
-//                       Metered's free public Open Relay understand, so it
-//                       needs no account and no server. Used when
-//                       turnCredentialsUrl is empty or gives nothing.
+//                       REST API" scheme of coturn (use-auth-secret), for a
+//                       relay you host yourself. Used when turnCredentialsUrl
+//                       is empty or gives nothing.
 //
 // Switches in the page address: ?turn=off (direct connections only),
-// ?turnurl=... (another logins address), ?turn=on (also use the relay while an
-// automated test drives the browser; tests normally stay off the internet).
+// ?ice=relay (relay only, see net.js). For tests: ?turnurl=... (another logins
+// address), ?turnsecret=secret@turn:host:port (a shared-secret relay), and
+// ?turn=on (use the relay from config.js even while an automated test drives
+// the browser; tests normally stay off the internet).
 
 const KEY = 'oc-turn'
 const FRESH_MS = 6 * 3600e3
@@ -64,16 +65,17 @@ export async function turnServers(config) {
   const q = new URLSearchParams(location.search)
   const mode = q.get('turn')
   if (mode === 'off') return []
-  const out = (config.turnServers || []).filter(isTurn)
-  const testUrl = q.get('turnurl')
-  // Automated tests stay off the internet unless they ask for the relay.
+  // Automated tests stay off the internet: they only get what they ask for in
+  // the page address, unless they say ?turn=on.
   const auto = navigator.webdriver && mode !== 'on'
-  if (auto && !testUrl) return out
-  const url = testUrl || config.turnCredentialsUrl
+  const testUrl = q.get('turnurl')
+  const testSecret = /^([^@]+)@(turns?:.+)$/i.exec(q.get('turnsecret') || '') // secret@turn:host:port
+  const out = auto ? [] : (config.turnServers || []).filter(isTurn)
+  const url = testUrl || (auto ? '' : config.turnCredentialsUrl)
   const got = url ? await fromUrl(url) : []
   out.push(...got)
-  const ss = config.turnSharedSecret
-  if (!got.length && !auto && ss?.secret && ss.urls?.length && globalThis.crypto?.subtle) {
+  const ss = testSecret ? {urls: [testSecret[2]], secret: testSecret[1]} : auto || got.length ? null : config.turnSharedSecret
+  if (ss?.secret && ss.urls?.length && globalThis.crypto?.subtle) {
     try {
       out.push({urls: ss.urls, ...(await secretLogin(ss.secret, ss.hours || 24))})
     } catch (err) {

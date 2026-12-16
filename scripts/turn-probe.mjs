@@ -1,7 +1,7 @@
 // A tiny TURN client, just enough to ask a relay server for a relay route the
 // way a browser does (an "Allocate" request with a login). Used by the health
 // check to see that the relay server answers and accepts the app's login.
-//   node scripts/turn-probe.mjs            checks the relay servers in src/config.js
+//   node scripts/turn-probe.mjs turn:host:port USERNAME PASSWORD
 import dgram from 'node:dgram'
 import net from 'node:net'
 import tls from 'node:tls'
@@ -184,19 +184,16 @@ export async function diagnose(urls) {
   return {networkOk: udp || tcp, lines}
 }
 
-// Run by hand: check the relay servers from src/config.js.
+// Run by hand: check a relay server.
+//   node scripts/turn-probe.mjs turn:host:port USERNAME PASSWORD
+//   node scripts/turn-probe.mjs turn:host:port --secret SHARED_SECRET
+// Without arguments, `node scripts/health-check.mjs` checks the ones in src/config.js.
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  const {default: config} = await import('../src/config.js')
-  const {secretLogin} = await import('../src/turn.js')
-  const ss = config.turnSharedSecret
-  if (!ss?.urls?.length) { console.log('No shared-secret relay server is set in src/config.js.'); process.exit(0) }
-  const login = await secretLogin(ss.secret, 1)
-  let bad = 0
-  for (const url of ss.urls) {
-    const r = await probeTurn(url, login)
-    console.log(`${r.ok ? 'PASS' : 'FAIL'} ${url} (${r.ms} ms) ${r.ok ? 'relay route ' + r.relayed : r.error}`)
-    if (!r.ok) bad++
-  }
-  if (bad === ss.urls.length) for (const line of (await diagnose(ss.urls)).lines) console.log('  ' + line)
-  process.exit(bad === ss.urls.length ? 1 : 0)
+  const [url, a, b] = process.argv.slice(2)
+  if (!url || !a || !b) { console.log('Usage: node scripts/turn-probe.mjs turn:host:port USERNAME PASSWORD   (or: --secret SHARED_SECRET)'); process.exit(2) }
+  const login = a === '--secret' ? await (await import('../src/turn.js')).secretLogin(b, 1) : {username: a, credential: b}
+  const r = await probeTurn(url, login)
+  console.log(`${r.ok ? 'PASS' : 'FAIL'} ${url} (${r.ms} ms) ${r.ok ? 'relay route ' + r.relayed : r.error}`)
+  if (!r.ok) for (const line of (await diagnose([url])).lines) console.log('  ' + line)
+  process.exit(r.ok ? 0 : 1)
 }

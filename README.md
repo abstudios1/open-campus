@@ -134,15 +134,18 @@ Optional WhatsApp alerts: get a free key from CallMeBot (https://www.callmebot.c
   small to medium teams (roughly up to 20–30 online at once). Video only flows
   between people standing near each other, which keeps it light.
 - **Strict networks.** Phones on mobile data and some office networks block
-  direct connections. A relay server (TURN) then carries the call; it only
-  passes the encrypted call along and cannot listen in. Out of the box the app
-  uses Metered's free public Open Relay (`turnSharedSecret` in `src/config.js`):
-  no account and no cost, but shared with everyone and without any guarantee.
-  For something steadier, use your own account or server (`turnCredentialsUrl`,
-  `turnServers`, or your own coturn secret). Add `?turn=off` to the page address
-  to switch the relay off, or `?ice=relay` to send every call through it (a way
-  to test it). `node scripts/turn-probe.mjs` and `node scripts/check-turn-live.cjs`
-  check the relay from your computer; the health monitor checks it every 30 minutes.
+  direct connections, so people there may not hear each other. The fix is a
+  relay server (TURN): it passes the call along when a direct connection fails,
+  and since the call is encrypted it cannot listen in. None is set up out of
+  the box, because every free one needs an account (Metered: 20 GB a month
+  free; Cloudflare: 1,000 GB a month free). Put yours in `src/config.js`:
+  `turnCredentialsUrl` (an account's logins address), `turnServers` (a fixed
+  login) or `turnSharedSecret` (your own coturn server). The site health
+  monitor then checks it every 30 minutes and every pull request runs a live
+  check (`node scripts/check-turn-live.cjs`). Add `?ice=relay` to the page
+  address to send every call through the relay (a way to test it) or
+  `?turn=off` to switch it off. To try one login by hand:
+  `node scripts/turn-probe.mjs turn:host:port USERNAME PASSWORD`.
 - **Nothing is stored on a server.** No accounts, no database. Recent public
   messages are kept in each browser (and passed to newcomers by someone online);
   private messages and files go only to the person they are for and are gone
