@@ -26,6 +26,15 @@ library). The site itself is a handful of static files you can host for free.
   10 MB) straight to people. Newcomers see recent public messages.
 - **Emotes** (wave, thumbs up, raise hand…), **away** mode, people list with
   "walk to" a colleague, click-to-walk, keyboard movement
+- **Decorations**: the plaza and offices come decorated (plants, rugs, art, lamps,
+  coffee corner, ping-pong, picnic tables…), and the **brush button** opens a
+  Decorate panel: place, move, recolour and remove about 45 hand-drawn objects, put
+  pictures and whiteboards on walls, change an office's floor or the plaza's season
+  (spring, summer, autumn, winter snow), and add **notice boards** (people read them
+  when they walk up), **signs** and **link kiosks** (press X next to one to open a
+  document or meeting link). Changes are shared live, kept after a reload and saved
+  on free public relays. Decorations are painted once into the map picture, so they
+  don't slow the app down.
 - Invite link (brings friends to the same place), multiple separate campuses (`?campus=name`), optional campus password
 - **Built to grow**: companies are grouped into districts automatically, every place is its own
   small room, and full places open a parallel copy. Reconnects by itself after network drops.
@@ -73,6 +82,9 @@ Then share the link. Everyone who opens it lands in the same campus.
 | Add a meeting room / private area | add a zone with `private: true` in the layout's `zones` |
 | Change the plaza (fountain, pavilion, café) | `buildPlaza()` in `src/world.js` |
 | Change how things look (floor, desks, trees, avatars) | `src/render.js` |
+| Add or redraw a decoration object, change placement rules | `src/decor-items.js` (`ITEMS`) |
+| Change an office's built-in decorations | `decor` list of that layout in `src/layouts.js` |
+| Who may decorate (everyone / company members / nobody) | `decorating` in `src/config.js` |
 | Change colours, buttons, side panel | `src/style.css`, `index.html` |
 | Change behaviour (movement speed, video rules) | `src/main.js` (`STEP_MS`, `computeNear()`, etc.) |
 | Change chat (limits, emoji, reactions) | `src/chat.js` (top of file), look in `src/chat.css` |

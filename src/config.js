@@ -43,6 +43,13 @@ export default {
   // record. Leave [] to use the built-in list, or put your own relay first.
   attendanceRelays: [],
 
+  // Who can decorate (the brush button in the toolbar): 'everyone', 'members'
+  // (people who picked that company in the lobby) or 'nobody'.
+  // Decorations are shared live and saved on the relays below (or, if empty,
+  // the attendance relays / the built-in list).
+  decorating: {offices: 'members', plaza: 'everyone'},
+  decorRelays: [],
+
   // -------------------------------------------------------------------------
   // Companies. Each one gets a building on the shared plaza and its own office
   // inside. Add a line here to add a company.

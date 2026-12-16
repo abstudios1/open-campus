@@ -1,5 +1,7 @@
 // Canvas drawing: each map is painted once to an off-screen canvas, then
 // avatars and labels are drawn on top every frame.
+import {drawDecor, THEMES, themeGroup} from './decor-items.js'
+
 export const TILE = 32
 
 function shade(hex, amt) {
@@ -32,7 +34,7 @@ export const PALETTE = {
   facade: '#fdfbf7', window: '#cdeaf8', door: '#d4a57c', doorInner: '#e2b890',
   label: '#5b6180', labelBg: 'rgba(255,255,255,.88)', privateLine: 'rgba(108,92,231,.5)'
 }
-const C = PALETTE
+let C = PALETTE // the palette in use (PALETTE plus the map's floor / season look)
 
 function drawTile(ctx, map, ch, x, y) {
   const px = x * TILE
@@ -311,8 +313,11 @@ export function paintMap(map, onChange) {
   c.width = map.w * TILE
   c.height = map.h * TILE
   const ctx = c.getContext('2d')
+  C = {...PALETTE, ...(THEMES[themeGroup(map)][map.theme]?.pal || {})}
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) drawTile(ctx, map, map.grid[y][x], x, y)
   for (const b of map.buildings || []) drawBuilding(ctx, b)
+  // decorations (decor-items.js): painted once here, so they cost nothing per frame
+  if (map.decor?.length) drawDecor(ctx, map, C)
   // zone labels
   ctx.font = '600 12px system-ui, sans-serif'
   ctx.textAlign = 'left'
@@ -334,6 +339,7 @@ export function paintMap(map, onChange) {
     ctx.fillStyle = C.label
     ctx.fillText(label, z.x * TILE + 13, z.y * TILE + 16.5)
   }
+  C = PALETTE
   return c
 }
 
