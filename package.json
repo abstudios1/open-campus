@@ -14,7 +14,10 @@
     "test:whiteboard": "node scripts/test-whiteboard.cjs",
     "test:thought": "node scripts/test-thought.cjs",
     "test:sit": "node scripts/test-sit.cjs",
+    "test:speed": "node scripts/test-speed.cjs",
     "test:avatars": "node scripts/test-avatars.cjs",
+    "test:zombies": "node scripts/test-zombies.cjs",
+    "test:meeting": "node scripts/test-meeting.cjs",
     "test:dominoes": "node scripts/test-dominoes.cjs"
   },
   "dependencies": {

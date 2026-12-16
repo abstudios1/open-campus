@@ -783,7 +783,7 @@ export function cleanItem(raw) {
  * Replaces all decorations of a map with `list`, checking every object.
  * Objects that break a rule are left out. Returns the map's new list.
  */
-export function setDecor(map, list, theme) {
+export function setDecor(map, list, theme, rooms) {
   map.decor = []
   indexDecor(map)
   for (const raw of (Array.isArray(list) ? list : []).slice(0, MAX_ITEMS)) {
@@ -793,7 +793,98 @@ export function setDecor(map, list, theme) {
     indexDecor(map)
   }
   map.theme = THEMES[themeGroup(map)][theme] ? theme : defaultTheme(map)
+  setRooms(map, rooms)
   return map.decor
+}
+
+// ---------------------------------------------------------------------------
+//  Customisable rooms: zones marked `custom: true` in layouts.js (the private
+//  employee offices). Anyone may rename them, recolour their walls and floor
+//  and decorate inside them (config.decorating.rooms).
+//  map.rooms = {<original zone name>: {n: new name, f: floor, c: carpet colour, w: wall colour}}
+// ---------------------------------------------------------------------------
+export const ROOM_FLOORS = {
+  w: 'Wood', lw: 'Light oak', dw: 'Walnut', ',': 'Light tiles', '.': 'Grey carpet', '=': 'Coloured carpet'
+}
+export const CARPET_COLORS = ['#4f6bff', '#e07a3f', '#3fa77a', '#d9668f', '#8b5cf6', '#b08a5a', '#2f8f9d', '#c9a227']
+export const WALL_COLORS = [null, '#4f6f5a', '#9a5a45', '#5e4a78', '#8a7656', '#3a3d45', '#2f6f78', '#9a5f72', '#b9ae98']
+export const WALL_NAMES = ['Navy (default)', 'Sage', 'Terracotta', 'Plum', 'Sand', 'Charcoal', 'Teal', 'Rose', 'Stone']
+
+export const customRooms = map => (map.zones || []).filter(z => z.custom)
+
+// Is tile x, y part of room z (inside, or the wall right above it)?
+export function inRoom(z, x, y, wallToo) {
+  if (x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) return true
+  return !!wallToo && y === z.y - 1 && x >= z.x && x < z.x + z.w
+}
+export function itemInRoom(z, d) {
+  const it = ITEMS[d.k]
+  if (!it) return false
+  if (it.layer === 'wall') return inRoom(z, d.x, d.y, true)
+  for (let j = 0; j < it.h; j++) for (let i = 0; i < it.w; i++) if (!inRoom(z, d.x + i, d.y + j)) return false
+  return true
+}
+export const roomOfItem = (map, d) => customRooms(map).find(z => itemInRoom(z, d)) || null
+
+export function cleanRooms(map, raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const z of customRooms(map)) {
+    const r = raw[z.name]
+    if (!r || typeof r !== 'object') continue
+    const v = {}
+    const n = cleanText(r.n, 24)
+    if (n && n !== z.name) v.n = n
+    if (typeof r.f === 'string' && ROOM_FLOORS[r.f]) v.f = r.f
+    if (Number.isInteger(r.c) && r.c >= 0 && r.c < CARPET_COLORS.length) v.c = r.c
+    if (Number.isInteger(r.w) && r.w > 0 && r.w < WALL_COLORS.length) v.w = r.w
+    if (Object.keys(v).length) out[z.name] = v
+  }
+  return out
+}
+
+export function setRooms(map, raw) {
+  map.rooms = cleanRooms(map, raw)
+  for (const z of customRooms(map)) z.title = map.rooms[z.name]?.n || ''
+}
+
+// The name people see for a zone (zone.name itself stays fixed, so links to
+// a room, such as its whiteboard, keep working after a rename).
+export const zoneTitle = z => z.title || z.name
+
+function mixHex(a, b, t) {
+  const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+  const A = p(a)
+  const B = p(b)
+  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('')
+}
+
+const WOODS = {
+  lw: {wood: ['#c99a64', '#c39260', '#cfa36d'], woodSeam: '#94693f', woodGrain: '#b58552'},
+  dw: {wood: ['#6f4529', '#67401f', '#7a4d2e'], woodSeam: '#4a2c17', woodGrain: '#5e3a22'}
+}
+
+/**
+ * How to paint a floor or wall tile that belongs to a customised room:
+ * null for the normal look, otherwise {kind, px, color} (pixel.js palette
+ * changes, floor kind to draw, colour for a coloured carpet).
+ */
+export function roomLook(map, x, y, isWall) {
+  if (!map.rooms) return null
+  for (const z of customRooms(map)) {
+    const r = map.rooms[z.name]
+    if (!r) continue
+    if (isWall) {
+      if (!r.w) continue
+      if (x < z.x - 1 || x > z.x + z.w || y < z.y - 1 || y > z.y + z.h) continue
+      const b = WALL_COLORS[r.w]
+      return {px: {navy: b, navyL: mixHex(b, '#ffffff', 0.16), navyD: mixHex(b, '#000000', 0.32), navyHi: mixHex(b, '#ffffff', 0.36), face: mixHex(b, '#000000', 0.16)}}
+    }
+    if (!inRoom(z, x, y) || (!r.f && r.c == null)) continue
+    const f = r.f || (r.c != null ? '=' : null)
+    return {kind: f === 'lw' || f === 'dw' ? 'w' : f, px: WOODS[f] || {}, color: CARPET_COLORS[r.c ?? 0]}
+  }
+  return null
 }
 
 // Short form [k, x, y, c?] for writing default decorations by hand.

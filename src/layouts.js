@@ -8,7 +8,9 @@
 //   1  exit door back to the city (walk onto it to leave)
 //
 // zones: rectangles (in tiles). A zone with private: true is a room where
-// everyone inside hears each other and nobody outside hears them.
+// everyone inside hears each other and nobody outside hears them. A zone with
+// custom: true can be renamed, recoloured and decorated by anyone (the
+// employees' own offices); see `decorating.rooms` in config.js.
 //
 // decor: the built-in decorations, as [object, x, y, colour?, text?]. Objects
 // are listed in src/decor-items.js. People can rearrange them in the app with
@@ -52,10 +54,10 @@ export const LAYOUTS = {
       {name: 'Work Hall', x: 1, y: 8, w: 24, h: 8},
       {name: 'Print Room', x: 26, y: 8, w: 9, h: 4},
       {name: 'Reception', x: 25, y: 13, w: 10, h: 10},
-      {name: 'Office 1', x: 1, y: 17, w: 5, h: 6, private: true},
-      {name: 'Office 2', x: 7, y: 17, w: 5, h: 6, private: true},
-      {name: 'Office 3', x: 13, y: 17, w: 5, h: 6, private: true},
-      {name: 'Office 4', x: 19, y: 17, w: 5, h: 6, private: true}
+      {name: 'Office 1', x: 1, y: 17, w: 5, h: 6, private: true, custom: true},
+      {name: 'Office 2', x: 7, y: 17, w: 5, h: 6, private: true, custom: true},
+      {name: 'Office 3', x: 13, y: 17, w: 5, h: 6, private: true, custom: true},
+      {name: 'Office 4', x: 19, y: 17, w: 5, h: 6, private: true, custom: true}
     ],
     decor: [
       // CEO office
@@ -103,8 +105,8 @@ export const LAYOUTS = {
     ],
     zones: [
       {name: 'Meeting Room', x: 1, y: 1, w: 9, h: 5, private: true},
-      {name: 'Office 1', x: 11, y: 1, w: 6, h: 5, private: true},
-      {name: 'Office 2', x: 18, y: 1, w: 5, h: 5, private: true},
+      {name: 'Office 1', x: 11, y: 1, w: 6, h: 5, private: true, custom: true},
+      {name: 'Office 2', x: 18, y: 1, w: 5, h: 5, private: true, custom: true},
       {name: 'Kitchen', x: 16, y: 7, w: 7, h: 6}
     ],
     decor: [

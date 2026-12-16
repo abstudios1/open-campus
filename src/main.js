@@ -1,19 +1,22 @@
 import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
-import {paintMap, drawAvatar, drawThoughts, TILE, PIXEL} from './render.js'
+import {paintMap, drawAvatar, drawThoughts, STEP_MS, TILE, PIXEL} from './render.js'
 import {isAvatarId, isSkin, DEFAULT_AVATAR} from './avatars.js'
 import {createAvatarPicker} from './avatar-picker.js'
 import {watchForUpdates} from './update-check.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
+import {zoneTitle} from './decor-items.js'
 import {createWhiteboard} from './whiteboard.js'
 import {createDominoes} from './dominoes.js'
 import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
 import {initGuide} from './guide.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
+import {createMeeting} from './meeting.js'
+import {zombiesOn, drawZombie} from './zombies.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -31,7 +34,6 @@ const painted = {}
 const getPainted = id => (painted[id] ||= paintMap(maps[id], () => delete painted[id])) // repaint when logos load
 
 const COLORS = ['#4f6bff', '#f08a3c', '#22a874', '#e5487a', '#8b5cf6', '#0ea5c6', '#eab308', '#ef4444', '#64748b', '#14b8a6']
-const STEP_MS = 140
 const R = config.proximityRadius
 
 const prefs = JSON.parse(localStorage.getItem('oc-prefs') || '{}')
@@ -66,6 +68,11 @@ const decor = createDecor({
 const board = createWhiteboard({campusId, me, others, maps, toast: t => toast(t)})
 // Dominoes for two (dominoes.js)
 const dominoes = createDominoes({me, others, maps, toast: t => toast(t)})
+// Meeting rooms: room bar, meeting view, lock and knock (meeting.js)
+const meeting = createMeeting({
+  me, others, maps, board, toast: t => toast(t),
+  onWalk: path => { keys.length = 0; me.pendingSeat = null; me.path = path }
+})
 // Company logos uploaded in the app (logo.js): a new one repaints the plazas.
 const logos = createLogos({
   campusId, me,
@@ -268,6 +275,7 @@ function wireRoom(rm) {
   board.attach(rm)
   dominoes.attach(rm)
   logos.attach(rm)
+  meeting.attach(rm)
   if (chat) chat.attach(rm)
   else chat = createChat({room: rm, me, others, maps, campusId, showTab})
   if (attendanceReady) attachAttendance(rm)
@@ -296,6 +304,7 @@ function wireRoom(rm) {
     chat.peerLeft(userId)
     board.peerLeft(userId)
     dominoes.peerLeft(userId)
+    meeting.peerLeft(userId)
     refreshPeople()
     renderTiles()
   })
@@ -620,6 +629,7 @@ function renderTiles() {
       tiles.delete(k)
     }
   }
+  meeting.layout(tiles.size)
   updateVolumes()
 }
 
@@ -695,6 +705,12 @@ function tryStep(now) {
     standUp()
   }
   me.dir = dir
+  // a locked meeting room: knock instead of walking in
+  if (meeting.blocks(map, target[0], target[1])) {
+    me.path = []
+    posState?.set(p => ({...p, d: dir}))
+    return
+  }
   if (isBlocked(map, target[0], target[1])) {
     me.path = []
     // walking into a sofa, armchair or bench sits you on it
@@ -711,7 +727,9 @@ function stepTo(target, now) {
   me.moving = true
   me.from = [me.x, me.y]
   me.to = target
-  me.t0 = now
+  // keep walking smoothly: the next step starts when the last one ended,
+  // not at the next screen frame, so the speed doesn't depend on frame rate
+  me.t0 = me.endAt && now - me.endAt < 40 ? me.endAt : now
   me.x = target[0]
   me.y = target[1]
 }
@@ -817,16 +835,21 @@ function teleport(mapId, x, y) {
 // ---------------------------------------------------------------------------
 const canvas = $('#world')
 const ctx = canvas.getContext('2d')
-let zoom = 1.5
+let zoom = 1.5 // the zoom on screen right now
+let baseZoom = 1.5 // the normal zoom for this window size
 let cam = {x: 0, y: 0}
+// Walking into a meeting room zooms in on it (meeting.focus()); the change of
+// view glides over VIEW_MS instead of jumping.
+const VIEW_MS = 450
+let view = {key: '', t0: 0, zoom: 1.5, x: 0, y: 0}
 
 function resize() {
   const dpr = devicePixelRatio || 1
   canvas.width = canvas.clientWidth * dpr
   canvas.height = canvas.clientHeight * dpr
-  zoom = Math.max(0.8, Math.min(1.6, canvas.clientHeight / (22 * TILE)))
+  baseZoom = Math.max(0.8, Math.min(1.6, canvas.clientHeight / (22 * TILE)))
   // pixel art looks crisp only at whole-number scales on the screen
-  if (PIXEL) zoom = Math.max(1, Math.floor(dpr * zoom + 0.15)) / dpr
+  if (PIXEL) baseZoom = Math.max(1, Math.floor(dpr * baseZoom + 0.15)) / dpr
 }
 addEventListener('resize', resize)
 
@@ -835,26 +858,30 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 
+let lastFrame = 0
 function draw(now) {
   // local movement
   if (me.moving) {
     const t = Math.min(1, (now - me.t0) / STEP_MS)
     me.rx = me.from[0] + (me.to[0] - me.from[0]) * t
     me.ry = me.from[1] + (me.to[1] - me.from[1]) * t
-    if (t >= 1) arrive()
+    if (t >= 1) { me.endAt = me.t0 + STEP_MS; arrive() }
   }
   if (!me.moving) tryStep(now)
   if (!me.moving) settle()
 
-  // remote smoothing
+  // remote smoothing: others glide at walking speed (a bit faster, to catch up),
+  // measured in real time so it looks the same on 60 Hz and 120 Hz screens
+  const dt = Math.min(100, now - (lastFrame || now))
+  lastFrame = now
   for (const o of others.values()) {
     if (!visible(o)) continue
     const dx = o.x - o.rx
     const dy = o.y - o.ry
     const d = Math.hypot(dx, dy)
-    if (d > 4) { o.rx = o.x; o.ry = o.y }
+    if (d > 6) { o.rx = o.x; o.ry = o.y }
     else if (d > 0.001) {
-      const s = Math.min(d, 16 / 1000 * (1000 / STEP_MS) * 1.15)
+      const s = Math.min(d, (dt / STEP_MS) * 1.15)
       o.rx += (dx / d) * s
       o.ry += (dy / d) * s
     }
@@ -863,19 +890,47 @@ function draw(now) {
 
   const map = maps[me.map]
   const dpr = devicePixelRatio || 1
-  const vw = canvas.width / dpr / zoom
-  const vh = canvas.height / dpr / zoom
   const mw = map.w * TILE
   const mh = map.h * TILE
-  // leave room for the video strip (top) and toolbar (bottom)
-  const padTop = 40 / zoom
-  const padBottom = 110 / zoom
-  const tx = mw <= vw ? (mw - vw) / 2 : Math.max(0, Math.min(mw - vw, me.rx * TILE + TILE / 2 - vw / 2))
-  const ty = mh + padTop + padBottom <= vh
-    ? (mh - vh) / 2 + (padBottom - padTop) / 2
-    : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
+  const focus = meeting.focus()
+  let tz, tx, ty
+  if (focus) {
+    // fit the whole meeting room into the free part of the screen
+    const z = focus.zone
+    const pad = TILE * 0.75
+    tz = Math.min(focus.w / (z.w * TILE + pad * 2), focus.h / (z.h * TILE + pad * 2), 4)
+    tz = PIXEL ? Math.max(1, Math.floor(dpr * tz)) / dpr : Math.max(0.6, tz)
+    tx = (z.x + z.w / 2) * TILE - (focus.x + focus.w / 2) / tz
+    ty = (z.y + z.h / 2) * TILE - (focus.y + focus.h / 2) / tz
+  } else {
+    tz = baseZoom
+    const vw = canvas.width / dpr / tz
+    const vh = canvas.height / dpr / tz
+    // leave room for the video strip (top) and toolbar (bottom)
+    const padTop = 40 / tz
+    const padBottom = 110 / tz
+    // while the Decorate panel is open on the left, keep the map out from under it
+    const padLeft = decor.isActive() ? Math.min(324, canvas.clientWidth * 0.4) / tz : 0
+    const aw = vw - padLeft
+    tx = mw <= aw ? (mw - aw) / 2 - padLeft : Math.max(-padLeft, Math.min(mw - vw, me.rx * TILE + TILE / 2 - aw / 2 - padLeft))
+    ty = mh + padTop + padBottom <= vh
+      ? (mh - vh) / 2 + (padBottom - padTop) / 2
+      : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
+  }
+  // glide between the normal view and the zoomed-in room
+  const key = focus ? me.map + '#' + focus.zone.name : ''
+  if (key !== view.key) view = {key, t0: now, zoom, x: cam.x, y: cam.y}
+  const t = Math.min(1, (now - view.t0) / VIEW_MS)
+  if (t < 1) {
+    const e = 1 - Math.pow(1 - t, 3)
+    zoom = view.zoom + (tz - view.zoom) * e
+    tx = view.x + (tx - view.x) * e
+    ty = view.y + (ty - view.y) * e
+  } else zoom = tz
   const k = dpr * zoom
   cam = {x: Math.round(tx * k) / k, y: Math.round(ty * k) / k}
+  const vw = canvas.width / dpr / zoom
+  const vh = canvas.height / dpr / zoom
 
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = PIXEL ? (map.kind === 'plaza' ? '#4f8a3d' : '#151a26') : map.kind === 'plaza' ? '#c3e4b1' : '#e7e3ef'
@@ -904,6 +959,8 @@ function draw(now) {
   const list = [...others.values()].filter(o => visible(o) && o.map === me.map)
   const meA = {...me, micOff: !(micOn && hasAudio()), name: me.name}
   list.push(meA)
+  // wandering zombies (zombies.js): drawn in the same row order as people
+  for (const z of zombiesOn(map)) list.push({rx: z.rx, ry: z.ry, zombie: z})
   list.sort((a, b) => a.ry - b.ry)
   const shown = []
   for (const a of list) {
@@ -911,6 +968,7 @@ function draw(now) {
     const ax = a.rx * TILE
     const ay = a.ry * TILE
     if (ax < cam.x - 2 * TILE || ax > cam.x + vw + 2 * TILE || ay < cam.y - 2 * TILE || ay > cam.y + vh + 2 * TILE) continue
+    if (a.zombie) { drawZombie(ctx, a.zombie, TILE); continue }
     drawAvatar(ctx, a, now, {self: a === meA, near: a.near})
     shown.push(a)
   }
@@ -919,6 +977,7 @@ function draw(now) {
   decor.drawOverlay(ctx, map)
   board.drawOverlay(ctx, map, TILE)
   dominoes.drawOverlay(ctx, map, TILE)
+  meeting.drawOverlay(ctx, map, TILE)
 }
 
 canvas.addEventListener('mousedown', () => document.activeElement?.blur())
@@ -986,8 +1045,10 @@ setInterval(() => {
   if (z !== lastZone) {
     lastZone = z
     $('#zone-pill').hidden = !z
-    if (z) $('#zone-pill').textContent = (z.private ? '🔒 ' : '') + z.name + (z.private ? ' (private)' : '')
+    if (z) $('#zone-pill').textContent = (z.private ? '🔒 ' : '') + zoneTitle(z) + (z.private ? ' (private)' : '')
+    decor.zoneChanged()
   }
+  meeting.tick()
   updateHud()
 }, 300)
 
@@ -1166,8 +1227,10 @@ function toast(text) {
 // Test hook (used by the automated browser test)
 window.__campus = {
   me, others, maps, decor, board, dominoes, logos, cleanProfile,
+  me, others, maps, decor, board, logos, meeting, cleanProfile, zombiesOn,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
   },
+  view: () => ({zoom, baseZoom, cam: {...cam}}),
   teleport: (m, x, y) => teleport(m, x, y), area: () => ({...area, close: undefined, connected: !!room, peers: room ? Object.keys(room.getPeers()).length : 0})}
