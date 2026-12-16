@@ -96,7 +96,9 @@ async function waitFor(fn, ms = 15000) {
   check(await waitFor(async () => (await ph.locator('#tab-people .person', {hasText: 'Sara'}).count()) === 1), 'Sara is listed once, not twice')
 
   // faces as bubbles
-  await go(d2, 'plaza', 21, 20)
+  // Omar stands right next to the phone (it landed on a random free spot near Sara)
+  const pm = await ph.evaluate(() => [window.__campus.me.x, window.__campus.me.y])
+  await go(d2, 'plaza', pm[0], pm[1] + 1)
   check(await waitFor(() => ph.evaluate(() => document.querySelectorAll('#videos .vtile:not(.self)').length >= 2), 20000), 'the phone gets both faces')
   await ph.click('#btn-panel') // close the panel (Chat tab first) …
   if (await ph.isVisible('#side')) await ph.click('#btn-panel')
