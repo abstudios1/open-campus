@@ -4,6 +4,7 @@ import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
 import {paintMap, drawAvatar, TILE} from './render.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
+import {createDecor} from './decor.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -15,7 +16,8 @@ const inviteCopy = Number(params.get('copy')) || 0 // …and at the copy your fr
 const CAPACITY = Math.max(2, Math.min(config.areaCapacity || 40, Number(params.get('cap')) || Infinity))
 const MAX_VIDEO = Math.max(1, config.maxVideoPeers || 10)
 
-const maps = buildWorld(config)
+const worldHooks = {}
+const maps = buildWorld(config, worldHooks)
 const painted = {}
 const getPainted = id => (painted[id] ||= paintMap(maps[id], () => delete painted[id])) // repaint when logos load
 
@@ -40,6 +42,14 @@ const me = {
 }
 const others = new Map() // userId -> avatar
 const remoteMedia = new Map() // userId -> {cam, screen}
+
+// Decorations: built-in ones plus whatever people placed (decor.js). Changing
+// them only marks the cached map picture for redrawing.
+const decor = createDecor({
+  maps, hooks: worldHooks, campusId, me,
+  toast: t => toast(t),
+  onRepaint: id => { delete painted[id] }
+})
 
 // ---------------------------------------------------------------------------
 // Lobby
@@ -151,6 +161,7 @@ async function enter() {
   sysMsg(`Welcome to ${config.campusName}! Walk close to someone to talk.`)
   setInterval(() => { try { computeNear() } catch (e) { reportError(e) } }, 200)
   requestAnimationFrame(frame)
+  decor.startCloud()
 }
 
 // ---------------------------------------------------------------------------
@@ -216,6 +227,7 @@ function wireRoom(rm) {
   emoteAction = rm.makeAction('emote')
   rm.getSelf().then(s => { if (live()) me.id = s.userId }).catch(() => {})
   // chat and check-in/out are created once and re-attached to each new place
+  decor.attach(rm)
   if (chat) chat.attach(rm)
   else chat = createChat({room: rm, me, others, maps, campusId, showTab})
   if (attendanceReady) attachAttendance(rm)
@@ -268,7 +280,7 @@ function wireRoom(rm) {
     const o = upsert(userId)
     const isNew = !o.name
     Object.assign(o, {name: v.name, color: v.color, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen})
-    if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId) }
+    if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId); decor.peerReady(userId) }
     refreshPeople()
     renderTiles()
   }, {replay: true})
@@ -586,6 +598,7 @@ addEventListener('keydown', e => {
     if (e.key === 'Escape') document.activeElement.blur()
     return
   }
+  if (decor.keydown(e)) { e.preventDefault(); return }
   const dir = KEYMAP[e.key]
   if (dir) {
     e.preventDefault()
@@ -654,7 +667,7 @@ function teleport(mapId, x, y) {
   me.y = me.ry = y
   me.path = []
   keys.length = 0
-  if (changedArea) enterArea(mapId)
+  if (changedArea) { decor.placeChanged(); enterArea(mapId) }
   else posState?.set({m: me.map, x, y, d: 'down'})
   updateHud()
   refreshPeople()
@@ -753,13 +766,20 @@ function draw(now) {
     if (ax < cam.x - 2 * TILE || ax > cam.x + vw + 2 * TILE || ay < cam.y - 2 * TILE || ay > cam.y + vh + 2 * TILE) continue
     drawAvatar(ctx, a, now, {self: a === meA, near: a.near})
   }
+  decor.drawOverlay(ctx, map)
 }
 
 canvas.addEventListener('mousedown', () => document.activeElement?.blur())
-canvas.addEventListener('click', e => {
+function tileAt(e) {
   const r = canvas.getBoundingClientRect()
-  const x = Math.floor(((e.clientX - r.left) / zoom + cam.x) / TILE)
-  const y = Math.floor(((e.clientY - r.top) / zoom + cam.y) / TILE)
+  return [Math.floor(((e.clientX - r.left) / zoom + cam.x) / TILE), Math.floor(((e.clientY - r.top) / zoom + cam.y) / TILE)]
+}
+canvas.addEventListener('mousemove', e => { if (decor.isActive()) decor.hover(...tileAt(e)) })
+canvas.addEventListener('mouseleave', () => decor.hover(null))
+canvas.addEventListener('contextmenu', e => { if (decor.contextmenu(...tileAt(e))) e.preventDefault() })
+canvas.addEventListener('click', e => {
+  const [x, y] = tileAt(e)
+  if (decor.click(x, y)) return
   const path = findPath(maps[me.map], me.x, me.y, x, y)
   if (path) { me.path = path; keys.length = 0 }
 })
@@ -936,4 +956,10 @@ function toast(text) {
 }
 
 // Test hook (used by the automated browser test)
-window.__campus = {me, others, maps, teleport: (m, x, y) => teleport(m, x, y), area: () => ({...area, close: undefined, connected: !!room, peers: room ? Object.keys(room.getPeers()).length : 0})}
+window.__campus = {
+  me, others, maps, decor,
+  screenOf: (x, y) => {
+    const r = canvas.getBoundingClientRect()
+    return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
+  },
+  teleport: (m, x, y) => teleport(m, x, y), area: () => ({...area, close: undefined, connected: !!room, peers: room ? Object.keys(room.getPeers()).length : 0})}
