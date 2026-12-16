@@ -40,7 +40,7 @@ export const SEAT_ITEMS = {
   bench: {dir: 'down', dy: -4}
 }
 
-const FLOOR = new Set(['.', '='])
+const FLOOR = new Set(['.', '=', 'w', ',']) // carpet, company carpet, wood, tiles
 const TABLES = new Set(['T'])
 const TABLE_ITEMS = new Set(['roundtable', 'umbrella', 'picnic', 'coffeetable', 'pingpong'])
 

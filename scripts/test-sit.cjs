@@ -39,8 +39,8 @@ async function waitFor(fn, ms = 15000) {
 
   const a = await join('Ana')
   const b = await join('Ben')
-  await a.evaluate(() => window.__campus.teleport('hq', 5, 5))
-  await b.evaluate(() => window.__campus.teleport('hq', 8, 9))
+  await a.evaluate(() => window.__campus.teleport('hq', 4, 10))
+  await b.evaluate(() => window.__campus.teleport('hq', 8, 13))
   await waitFor(async () => (await b.evaluate(() => [...window.__campus.others.values()].some(o => o.name === 'Ana' && o.map === 'hq'))))
   await sleep(500)
 
@@ -51,15 +51,15 @@ async function waitFor(fn, ms = 15000) {
   check(await waitFor(async () => (await seatOf(b, 'Ana'))?.kind === 'desk'), 'Ben sees Ana seated')
 
   // 2. one person per seat
-  await clickTile(b, 4, 5)
+  await clickTile(b, 3, 10)
   await sleep(2500)
   const bp = await pos(b)
-  check(!(await mySeat(b)) || !(bp.x === 4 && bp.y === 5), 'Ben cannot sit on Ana\'s chair')
+  check(!(await mySeat(b)) || !(bp.x === 3 && bp.y === 10), 'Ben cannot sit on Ana\'s chair')
 
   // 3. Ben clicks a free desk chair and sits there
-  await clickTile(b, 7, 5)
-  check(await waitFor(async () => { const s = await mySeat(b); return s && s.x === 7 && s.y === 5 }), 'Ben clicks a free chair and sits on it')
-  check(await waitFor(async () => (await seatOf(a, 'Ben'))?.x === 7), 'Ana sees Ben seated')
+  await clickTile(b, 6, 10)
+  check(await waitFor(async () => { const s = await mySeat(b); return s && s.x === 6 && s.y === 10 }), 'Ben clicks a free chair and sits on it')
+  check(await waitFor(async () => (await seatOf(a, 'Ben'))?.x === 6), 'Ana sees Ben seated')
 
   if (process.env.SHOTS) { await sleep(1200); await b.screenshot({path: `${process.env.SHOTS}/desks.png`}) }
   // 4. moving stands you up
@@ -68,17 +68,17 @@ async function waitFor(fn, ms = 15000) {
   check(await waitFor(async () => !(await seatOf(b, 'Ana'))), 'Ben sees Ana standing')
 
   // 5. walking into a sofa sits you on it
-  await a.evaluate(() => window.__campus.teleport('hq', 3, 14))
+  await a.evaluate(() => window.__campus.teleport('hq', 31, 14))
   await sleep(400)
   await tap(a, 'ArrowUp')
   check(await waitFor(async () => (await mySeat(a))?.kind === 'sofa'), 'Ana walks into the sofa and sits on it')
   const ap = await pos(a)
-  check(ap.x === 3 && ap.y === 13 && (await mySeat(a))?.dir === 'down', 'Ana is on the sofa, facing the room')
+  check(ap.x === 31 && ap.y === 13 && (await mySeat(a))?.dir === 'down', 'Ana is on the sofa, facing the room')
   check(await waitFor(async () => (await seatOf(b, 'Ana'))?.kind === 'sofa'), 'Ben sees Ana on the sofa')
   if (process.env.SHOTS) {
-    await b.evaluate(() => window.__campus.teleport('hq', 5, 15))
+    await b.evaluate(() => window.__campus.teleport('hq', 34, 14))
     await sleep(1200)
-    await clickTile(b, 4, 13)
+    await clickTile(b, 32, 13)
     await waitFor(async () => (await mySeat(b))?.kind === 'sofa')
     await sleep(1500)
     await a.screenshot({path: `${process.env.SHOTS}/sofa.png`})
@@ -86,7 +86,7 @@ async function waitFor(fn, ms = 15000) {
   // 6. getting off the sofa lands you next to it
   await sleep(300)
   await tap(a, 'ArrowDown')
-  check(await waitFor(async () => { const p = await pos(a); return !(await mySeat(a)) && p.x === 3 && p.y === 14 }), 'Ana gets off the sofa onto the carpet')
+  check(await waitFor(async () => { const p = await pos(a); return !(await mySeat(a)) && p.x === 31 && p.y === 14 }), 'Ana gets off the sofa onto the floor')
 
   check(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''))
   await browser.close()

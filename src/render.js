@@ -5,8 +5,17 @@
 // (walls and furniture show a front side and a soft shadow). Everything is
 // drawn with code, no image files, so nothing extra has to download.
 import {drawDecor, THEMES, themeGroup} from './decor-items.js'
+import config from './config.js'
+import * as PX from './pixel.js'
 import {resolveLook} from './avatars.js'
-import {drawCharacter} from './avatar-art.js'
+import {drawCharacter} from './avatar-art.js' // the illustrated look's people
+
+// 'pixel' (default): detailed pixel art (pixel.js). 'illustrated': the soft
+// drawn look below. Set `artStyle` in config.js.
+export const PIXEL = (config.artStyle || 'pixel') === 'pixel'
+PX.registerNewItems()
+PX.setLookResolver(resolveLook)
+if (PIXEL) PX.usePixelDecor()
 
 export const TILE = 32
 
@@ -561,6 +570,14 @@ function drawBuilding(ctx, b) {
   rr(ctx, x + w - 40, y + 11, 26, 18, 3)
   ctx.fillStyle = '#d5d8e3'
   circ(ctx, x + w - 27, y + 20, 6)
+  drawSign(ctx, b, roofH)
+}
+
+function drawSign(ctx, b, roofH) {
+  const T = TILE
+  const x = b.x * T
+  const y = b.y * T
+  const w = b.w * T
   // the name sign on the roof edge, with the logo in a circle
   ctx.font = '700 13px Inter, system-ui, sans-serif'
   const name = b.name
@@ -670,6 +687,7 @@ function paintScale(map) {
 
 // `onChange` is called if the map should be painted again (a logo finished loading).
 export function paintMap(map, onChange) {
+  if (PIXEL) return paintPixel(map, onChange)
   let waiting = 0
   for (const b of map.buildings || []) {
     const url = logoOf(b)
@@ -722,6 +740,120 @@ export function paintMap(map, onChange) {
   return c
 }
 
+// ---------------------------------------------------------------- pixel look
+// The map is painted at 1 picture pixel per world pixel (small and fast) and
+// shown with crisp pixels. Text (signs, room names) is drawn on top every
+// frame by `overlay`, so it stays sharp at any zoom.
+const OUT_FLOOR = {a: 'road', z: 'road', Z: 'road', r: 'pave', O: 'pave', b: 'pave', T: 'pave', K: 'pave', f: 'pave', p: 'pave', B: 'pave'}
+function paintPixel(map, onChange) {
+  let waiting = 0
+  for (const b of map.buildings || []) {
+    const url = logoOf(b)
+    if (url && !loadLogo(url).done) {
+      waiting++
+      loadLogo(url, () => { if (--waiting === 0 && onChange) onChange() })
+    }
+  }
+  const c = document.createElement('canvas')
+  c.width = map.w * TILE
+  c.height = map.h * TILE
+  const ctx = c.getContext('2d')
+  ctx.imageSmoothingEnabled = false
+  const theme = THEMES[themeGroup(map)][map.theme]
+  PX.usePalette({...PX.PX, ...(theme?.px || {})})
+  C = {...PALETTE, ...(theme?.pal || {})}
+  const g = map.grid
+  const plaza = map.kind === 'plaza'
+  // ground
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+    const ch = g[y][x]
+    if (plaza) {
+      const f = OUT_FLOOR[ch]
+      if (f === 'road') PX.road(ctx, map, ch, x, y)
+      else if (f === 'pave') PX.paving(ctx, map, x, y)
+      else PX.grass(ctx, x, y)
+      continue
+    }
+    if (ch === '#' || ch === 'W') continue
+    if (ch === 'O') { PX.exitDoor(ctx, map, x, y); continue }
+    PX.floor(ctx, map, PX.floorAt(map, x, y), x, y)
+    if (ch === 'd') PX.doorway(ctx, map, x, y)
+  }
+  for (const b of map.buildings || []) PX.building(ctx, b, map)
+  for (const p of map.plots || []) PX.plot(ctx, p)
+  // walls and objects, row by row so nearer things overlap farther ones
+  for (let y = 0; y < map.h; y++) {
+    if (!plaza) for (let x = 0; x < map.w; x++) {
+      const ch = g[y][x]
+      if (ch === '#' || ch === 'W') PX.wall(ctx, map, x, y, ch === 'W')
+    }
+    for (let x = 0; x < map.w; x++) {
+      const px = x * TILE
+      const py = y * TILE
+      switch (g[y][x]) {
+        case 'D': PX.desk(ctx, map, x, y); break
+        case 'T': PX.table(ctx, map, x, y); break
+        case 'S': PX.sofa(ctx, map, x, y); break
+        case 'K': PX.counter(ctx, map, x, y); break
+        case 'P': PX.plant(ctx, px + 16, py + 30, true); break
+        case 't': PX.tree(ctx, px + 16, py + 30, (x + y) % 3 === 0 ? 1 : 0); break
+        case 'h': PX.hedge(ctx, map, x, y); break
+        case 'b': PX.bench(ctx, px, py); break
+        case 'f': PX.fountain(ctx, map, x, y); break
+      }
+    }
+  }
+  if (map.decor?.length) drawDecor(ctx, map, C)
+  PX.usePalette(PX.PX)
+  C = PALETTE
+  c.scale = 1
+  c.pixel = true
+  c.overlay = octx => overlay(octx, map)
+  return c
+}
+
+function overlay(ctx, map) {
+  for (const b of map.buildings || []) drawSign(ctx, b, 28)
+  for (const p of map.plots || []) {
+    const cx = (p.x + p.w / 2) * TILE - 20
+    const cy = (p.y + p.h / 2) * TILE - 8
+    ctx.font = '700 11px Inter, system-ui, sans-serif'
+    const t = 'AVAILABLE · ready for a new company'
+    const tw = ctx.measureText(t).width + 20
+    ctx.fillStyle = 'rgba(27,33,49,.88)'
+    rr(ctx, cx - tw / 2, cy - 11, tw, 22, 11)
+    ctx.fillStyle = '#7fe3f5'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(t, cx, cy + 0.5)
+  }
+  for (const z of map.zones) {
+    if (z.private) {
+      ctx.strokeStyle = 'rgba(127,211,234,.5)'
+      ctx.setLineDash([6, 5])
+      ctx.lineWidth = 1.5
+      ctx.strokeRect(z.x * TILE + 3, z.y * TILE + 3, z.w * TILE - 6, z.h * TILE - 6)
+      ctx.setLineDash([])
+    }
+    ctx.font = '600 11px Inter, system-ui, sans-serif'
+    const tw = ctx.measureText(z.name).width + (z.private ? 30 : 18)
+    const lx = z.x * TILE + 7
+    const ly = z.y * TILE + 7
+    ctx.fillStyle = 'rgba(27,33,49,.82)'
+    rr(ctx, lx, ly, tw, 20, 6)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    if (z.private) {
+      const keep = C
+      C = {...C, label: '#ffffff'}
+      lock(ctx, lx + 10, ly + 10)
+      C = keep
+    }
+    ctx.fillStyle = '#ffffff'
+    ctx.fillText(z.name, lx + (z.private ? 20 : 9), ly + 10.5)
+  }
+}
+
 function lock(ctx, cx, cy) {
   ctx.fillStyle = C.label
   rr(ctx, cx - 4, cy - 1, 8, 6, 1.5)
@@ -757,7 +889,64 @@ export function lookOf(name) {
 
 const EMOTE_MS = 3500
 
+function drawPixelAvatar(ctx, a, now, opts) {
+  const cx = Math.round(a.rx * TILE + TILE / 2)
+  const by = Math.round(a.ry * TILE + TILE - 2) // feet
+  if (!a.sit && (opts.near || opts.self)) {
+    ctx.strokeStyle = opts.near ? 'rgba(34,192,122,.95)' : 'rgba(127,211,234,.9)'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.ellipse(cx, by - 1, 13, 5, 0, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  if (!a.sit) {
+    ctx.fillStyle = 'rgba(20,25,40,.25)'
+    ell(ctx, cx, by - 1, 10, 3.5)
+  }
+  ctx.globalAlpha = a.away ? 0.6 : 1
+  PX.person(ctx, a, cx, by, now / 140)
+  ctx.globalAlpha = 1
+  if (opts.noTag) return // picker previews
+  nameTag(ctx, a, now, opts, cx, by - TAG_LIFT + 2)
+}
+
+// name tag: a dark pill (yours is blue) with a status dot; then the emote
+function nameTag(ctx, a, now, opts, cx, tagY) {
+  ctx.font = '600 10.5px Inter, system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const label = a.name + (a.away ? ' · away' : '')
+  const tw = ctx.measureText(label).width + 22 + (a.micOff ? 12 : 0)
+  ctx.fillStyle = opts.self ? '#5b6cff' : 'rgba(27,33,49,.86)'
+  rr(ctx, cx - tw / 2, tagY, tw, 17, 5)
+  ctx.fillStyle = a.away ? '#f5b84a' : '#22c07a'
+  circ(ctx, cx - tw / 2 + 8, tagY + 8.5, 3)
+  ctx.fillStyle = '#fff'
+  ctx.fillText(label, cx + 3 - (a.micOff ? 6 : 0), tagY + 9)
+  if (a.micOff) micOff(ctx, cx + tw / 2 - 11, tagY + 8.5, opts.self ? '#fff' : '#ff8a8d')
+  const above = a.thought ? drawThought(ctx, a.thought, cx, tagY - 2, true).top : tagY
+  if (a.emote && now - a.emoteAt < EMOTE_MS) {
+    const t = (now - a.emoteAt) / EMOTE_MS
+    ctx.globalAlpha = t > 0.8 ? (1 - t) * 5 : 1
+    const ey = above - 18 - t * 8
+    ctx.fillStyle = '#fff'
+    circ(ctx, cx, ey, 14)
+    ctx.beginPath()
+    ctx.moveTo(cx - 4, ey + 11)
+    ctx.lineTo(cx, ey + 18)
+    ctx.lineTo(cx + 4, ey + 11)
+    ctx.fill()
+    ctx.font = '17px system-ui, sans-serif'
+    ctx.fillText(a.emote, cx, ey + 1)
+    ctx.globalAlpha = 1
+  }
+}
+
+// Height of the name tag above the feet (thought bubbles sit on top of it).
+export const TAG_LIFT = PIXEL ? 52 : 67
+
 export function drawAvatar(ctx, a, now, opts = {}) {
+  if (PIXEL) return drawPixelAvatar(ctx, a, now, opts)
   const cx = a.rx * TILE + TILE / 2
   // seated (see seats.js): a.sit.dy nudges the person onto the cushion
   const sit = a.sit || null
@@ -894,7 +1083,7 @@ export function drawThoughts(ctx, list) {
   for (const a of list) {
     if (!a.thought) continue
     const x = a.rx * TILE + TILE / 2
-    const bottom = a.ry * TILE + TILE - 69 // just above the name tag (see drawAvatar)
+    const bottom = a.ry * TILE + TILE - TAG_LIFT - 2 // just above the name tag (see drawAvatar)
     let lift = 0
     for (let i = 0; i < 6; i++) {
       const p = hits(drawThought(ctx, a.thought, x, bottom, true, lift))

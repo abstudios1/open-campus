@@ -7,9 +7,12 @@ import {BLOCKED, setDecor, expand} from './decor-items.js'
 export {BLOCKED}
 
 const BUILDING_W = 13
-const BUILDING_H = 6
+const BUILDING_H = 8 // tall towers: the front shows many floors
 const COL_STEP = 17 // building + sidewalk + 2-lane road + sidewalk
-const ROW_STEP = 10
+const ROW_STEP = 12
+const COLS = 4 // towers per street
+const MIN_PLOTS = 8 // a plaza always shows at least this many plots (empty ones are "available")
+const TOP = 4 // rows above the first street of towers (room for their tops)
 
 // Small deterministic random generator, so every visitor sees the same trees.
 function rng(seed) {
@@ -27,11 +30,10 @@ function fill(grid, x, y, w, h, ch) {
 
 // Where building number `i` (of `n` on one plaza) stands, and its door.
 function slot(n, i) {
-  const cols = Math.max(3, Math.min(n, 4))
-  const col = i % cols
-  const row = Math.floor(i / cols)
+  const col = i % COLS
+  const row = Math.floor(i / COLS)
   const x0 = 4 + col * COL_STEP
-  const y0 = 2 + row * ROW_STEP
+  const y0 = TOP + row * ROW_STEP
   const doorX = x0 + Math.floor(BUILDING_W / 2)
   const doorY = y0 + BUILDING_H - 1
   return {x0, y0, doorX, doorY, outside: {x: doorX, y: doorY + 1}}
@@ -42,10 +44,10 @@ function slot(n, i) {
 // big campus, whole districts (door -> that district's own plaza).
 function buildPlaza(cfg, node) {
   const items = node.items
-  const cols = Math.max(3, Math.min(items.length, 4))
-  const rows = Math.max(1, Math.ceil(items.length / cols))
+  const cols = COLS
+  const rows = Math.max(Math.ceil(MIN_PLOTS / cols), Math.ceil(items.length / cols))
   const W = cols * COL_STEP + 4
-  const commonsTop = 2 + rows * ROW_STEP
+  const commonsTop = TOP + rows * ROW_STEP
   const H = commonsTop + 21 // commons park + the ring road round it
   const g = blankGrid(W, H, 'g')
   const portals = []
@@ -62,7 +64,7 @@ function buildPlaza(cfg, node) {
   const roadsX = [] // left column of each 2-lane north-south road
   for (let c = 0; c <= cols; c++) roadsX.push(1 + c * COL_STEP)
   const roadsY = [] // top row of each 2-lane east-west road
-  for (let r = 0; r < rows; r++) roadsY.push(2 + r * ROW_STEP + BUILDING_H + 1)
+  for (let r = 0; r < rows; r++) roadsY.push(TOP + r * ROW_STEP + BUILDING_H + 1)
   const cityBottom = commonsTop - 1 // last sidewalk row above the commons
   // sidewalks: everything between the border and the commons starts as paving
   fill(g, 1, 1, W - 2, cityBottom, 'r')
@@ -75,12 +77,14 @@ function buildPlaza(cfg, node) {
   }
   const midX = Math.floor(W / 2)
 
-  // empty blocks become small pocket parks
+  // empty blocks are plots ready for the next company to move in
   const emptyBlocks = []
+  const plots = []
   for (let i = items.length; i < cols * rows; i++) {
     const s = slot(cols * rows, i)
     fill(g, s.x0, s.y0, BUILDING_W, BUILDING_H, 'g')
     emptyBlocks.push(s)
+    plots.push({x: s.x0, y: s.y0, w: BUILDING_W, h: BUILDING_H, n: i + 1})
   }
 
   items.forEach((it, i) => {
@@ -148,7 +152,7 @@ function buildPlaza(cfg, node) {
   const put = (k, x, y, c, t) => decor.push({k, x, y, ...(c ? {c} : {}), ...(t ? {t} : {})})
   // street lamps on the sidewalks, parked cars, pocket parks
   for (let r = 0; r < rows; r++) {
-    const y0 = 2 + r * ROW_STEP
+    const y0 = TOP + r * ROW_STEP
     for (let c = 0; c < cols; c++) {
       const x0 = 4 + c * COL_STEP
       put('lamppost', x0 + 1, y0 + BUILDING_H)
@@ -160,13 +164,8 @@ function buildPlaza(cfg, node) {
   }
   roadsX.slice(1, -1).forEach((x, i) => put('carv', x + (i % 2), 3 + (i * 4) % 3, 2 + (i % 6)))
   for (const s of emptyBlocks) {
-    put('tree', s.x0 + 1, s.y0 + 1)
-    put('tree', s.x0 + 11, s.y0 + 1)
-    put('tree', s.x0 + 6, s.y0 + 3)
-    put('bench', s.x0 + 3, s.y0 + 4)
-    put('bench', s.x0 + 9, s.y0 + 4)
-    put('flowerbed', s.x0 + 5, s.y0 + 1, 4)
-    put('flowerbed', s.x0 + 7, s.y0 + 1, 1)
+    put('tree', s.x0, s.y0 + BUILDING_H - 1)
+    put('tree', s.x0 + BUILDING_W - 1, s.y0 + BUILDING_H - 1)
   }
   // fountain square: flower pots in the corners, a notice board and a sign
   put('flowers', midX - 7, cy + 2, 4)
@@ -225,6 +224,7 @@ function buildPlaza(cfg, node) {
     h: H,
     portals,
     buildings,
+    plots,
     zones: [
       {name: 'Meeting Pavilion', x: pvX, y: cy + 2, w: 10, h: 7, private: true},
       {name: 'Café Terrace', x: cfX, y: cy + 2, w: 11, h: 8},
