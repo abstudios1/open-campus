@@ -33,12 +33,12 @@ export default {
   // Optional: your own Nostr relays for finding peers (more reliable than the
   // free public ones once you have many users). Example: ['wss://relay.example.com']
   // Set from the health monitor's real send-and-receive test (2026-12-16):
-  // Trystero's 4 working picks for this appId (one, relay.dwadziesciajeden.pl,
-  // failed) plus 2 large, well-run relays. Keep most of this list the same
+  // 3 of Trystero's picks for this appId (relay.dwadziesciajeden.pl and
+  // relay.nostr.com failed) plus 3 large, well-run relays that passed. Keep most of this list the same
   // when you change it, so people on old and new versions still meet.
   relayUrls: [
-    'wss://relay.nostr.com', 'wss://nostr.liberty.fans', 'wss://nostr.data.haus',
-    'wss://relay.fundstr.me', 'wss://relay.primal.net', 'wss://relay.nostr.net'
+    'wss://nostr.liberty.fans', 'wss://nostr.data.haus',
+    'wss://relay.fundstr.me', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social'
   ],
 
   // Optional TURN servers, for people behind strict company firewalls where a
