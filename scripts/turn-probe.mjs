@@ -143,6 +143,47 @@ export async function probeTurn(url, {username, credential}, timeoutMs = 8000) {
   }
 }
 
+// A plain "are you there?" (STUN Binding) that needs no login. Relay servers
+// answer it too, so it tells "can't reach the server" from "login refused".
+export async function stunPing(url, timeoutMs = 5000) {
+  let conn
+  try {
+    conn = await open(parseTurnUrl(url), timeoutMs)
+    const res = await conn.request(0x0001, [])
+    return res.type === 0x0101
+  } catch { return false } finally { conn?.close() }
+}
+
+// Why did every relay address fail? Looks up each server name and checks that
+// this computer can reach a well-known public STUN server at all, so a network
+// problem here isn't mistaken for a broken relay. Resolves with
+// {networkOk, lines: [plain sentences]}.
+export async function diagnose(urls) {
+  const lines = []
+  const hosts = [...new Set(urls.map(u => parseTurnUrl(u).host))]
+  for (const host of hosts) {
+    try {
+      const found = await lookup(host, {all: true})
+      lines.push(`${host} is at ${found.map(a => a.address).join(', ')}`)
+    } catch (err) {
+      lines.push(`the name ${host} was not found (${err.code || err.message})`)
+    }
+    const reach = []
+    for (const u of urls.filter(u => parseTurnUrl(u).host === host)) reach.push(`${u.replace(/^turns?:[^:]+:/, '').replace('?transport=', ' ')}${/^turns:/.test(u) ? ' tls' : ''}: ${(await stunPing(u)) ? 'reachable' : 'no answer'}`)
+    lines.push(`plain reachability of ${host} (no login) on ${reach.join('; ')}`)
+  }
+  const udp = await stunPing('turn:stun.cloudflare.com:3478') || await stunPing('turn:stun.l.google.com:19302')
+  const tcp = await new Promise(resolve => {
+    const sock = net.connect({host: 'github.com', port: 443})
+    const done = ok => { sock.destroy(); resolve(ok) }
+    sock.once('connect', () => done(true))
+    sock.once('error', () => done(false))
+    setTimeout(done, 5000, false)
+  })
+  lines.push(`this computer's own network: UDP ${udp ? 'works' : 'is blocked or failing'}, TCP ${tcp ? 'works' : 'is blocked or failing'} (tested against well-known public servers)`)
+  return {networkOk: udp || tcp, lines}
+}
+
 // Run by hand: check the relay servers from src/config.js.
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const {default: config} = await import('../src/config.js')
@@ -156,5 +197,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     console.log(`${r.ok ? 'PASS' : 'FAIL'} ${url} (${r.ms} ms) ${r.ok ? 'relay route ' + r.relayed : r.error}`)
     if (!r.ok) bad++
   }
+  if (bad === ss.urls.length) for (const line of (await diagnose(ss.urls)).lines) console.log('  ' + line)
   process.exit(bad === ss.urls.length ? 1 : 0)
 }

@@ -20,7 +20,7 @@ import {defaultRelayUrls} from '@trystero-p2p/nostr'
 import {getRelays} from '@trystero-p2p/core'
 import {generateSecretKey, finalizeEvent} from 'nostr-tools/pure'
 import {secretLogin} from '../src/turn.js'
-import {probeTurn} from './turn-probe.mjs'
+import {probeTurn, diagnose} from './turn-probe.mjs'
 const PEER_RELAYS = config.relayUrls?.length ? config.relayUrls : getRelays({appId: config.appId}, defaultRelayUrls, 5, true)
 const ATTENDANCE_RELAYS = config.attendanceRelays?.length ? config.attendanceRelays : SAVE_RELAYS
 // Alert when fewer than this many still answer.
@@ -141,8 +141,12 @@ async function checkTurn() {
   const up = results.filter(r => r[1].ok)
   const down = results.filter(r => !r[1].ok).map(r => `${r[0]} (${r[1].error})`)
   const line = `Relay server for calls that cannot connect directly: ${up.length} of ${results.length} addresses gave a relay route` + (down.length ? ` (failing: ${down.join('; ')})` : '') + '.'
-  if (!up.length) problems.push(`${line} People on mobile data or strict office Wi-Fi may not hear each other until it is back.`)
-  else notes.push(line)
+  if (up.length) return notes.push(line)
+  // Nothing answered: is it the relay, or the network this check runs on?
+  const why = await diagnose(ss.urls)
+  const detail = ` Details: ${why.lines.join('; ')}.`
+  if (why.networkOk) problems.push(`${line} People on mobile data or strict office Wi-Fi may not hear each other until it is back.${detail}`)
+  else notes.push(`${line} The network this check runs on was failing too, so this says nothing about the relay.${detail}`)
 }
 
 await Promise.all([
