@@ -112,6 +112,8 @@ function addLabel(b) {
 function moreItem(b, spec) {
   if (b.dataset.inMenu) return
   b.dataset.inMenu = '1'
+  // the menu shows its own name + hint: drop a button's own text label
+  for (const t of [...b.children]) if (t.tagName === 'SPAN' && !t.className) t.remove()
   const name = el('span', 'mi-name')
   const hint = el('span', 'mi-hint', spec.hint)
   const text = el('span', 'mi-text')
