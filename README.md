@@ -120,9 +120,13 @@ Every row of a layout must be the same width; the app tells you which row is off
 
 ## Health monitor (automatic alerts)
 
-`.github/workflows/health.yml` runs `scripts/health-check.mjs` every 30 minutes, free on GitHub. It checks that the live site loads, that the latest publish succeeded, and that enough of the free public servers (for finding people and for the attendance record) are answering. If something is wrong it opens an issue called **Site health alert** assigned to the repository owner, so GitHub sends you an email; when things recover it adds an "all clear" note and closes the issue. Run it by hand from the **Actions** tab, or locally with `node scripts/health-check.mjs`.
+`.github/workflows/health.yml` runs `scripts/health-check.mjs` every 30 minutes, free on GitHub. It checks that the live site loads, that the latest publish succeeded, and that enough of the free public servers the app really uses (for finding people, and for the attendance record, decorations and logos) pass a real send-and-receive test. It also lists spare servers that work, in case one needs replacing (`relayUrls` in `src/config.js`). If something is wrong it opens an issue called **Site health alert** assigned to the repository owner, so GitHub sends you an email; when things recover it adds an "all clear" note and closes the issue. Run it by hand from the **Actions** tab, or locally with `node scripts/health-check.mjs`.
 
 Optional WhatsApp alerts: get a free key from CallMeBot (https://www.callmebot.com), then add two repository secrets, `WHATSAPP_PHONE` (with country code) and `WHATSAPP_APIKEY`.
+
+## Automated tests
+
+`npm run build && npm test` builds the site, starts local test relays and runs every test in `scripts/test-*.cjs` (needs Playwright: `npx playwright install chromium`). `TESTS=decor,sit npm test` runs only some. GitHub runs them on every pull request (`.github/workflows/tests.yml`), so features built side by side are checked together before they go live. A new feature should add its own `scripts/test-<name>.cjs`; it is picked up automatically.
 
 ## Good to know (limits of the free, serverless design)
 
