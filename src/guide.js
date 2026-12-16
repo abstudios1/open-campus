@@ -40,6 +40,7 @@ const ORDER = [
 
 // Buttons that live in the "More" menu, with the name shown there.
 const MORE = [
+  {id: 'btn-avatar', label: 'Change my avatar', hint: 'Pick a character and skin tone'},
   {id: 'btn-decor', label: 'Decorate this place', hint: 'Add plants, furniture and more'},
   {id: 'btn-logo', label: 'Company logo', hint: 'Put your logo on your building'},
   {id: 'btn-away', label: b => (b.classList.contains('active') ? "I'm back" : 'Set me as away'),
@@ -63,7 +64,7 @@ const STEPS = [
   {at: ['btn-thought'], title: 'Thought bubble',
     text: 'Show a short note above your head, like “In focus mode” or “Back at 3pm”, so people know what you are up to.'},
   {at: ['btn-more'], title: 'More',
-    text: '<b>Decorate this place</b>, upload your <b>company logo</b>, or <b>set yourself as away</b>.'},
+    text: '<b>Change my avatar</b> (pick a character), <b>decorate this place</b>, upload your <b>company logo</b>, or <b>set yourself as away</b>.'},
   {at: ['btn-help'], title: 'That’s it!',
     text: 'Press <b>Help</b> any time to see this guide again. <b>Leave</b> (the red button) takes you out of the office.'},
 ]
@@ -128,7 +129,7 @@ export function initGuide() {
   // "More" button and its menu
   const more = el('button', 'round', ICON.more)
   more.id = 'btn-more'
-  more.title = 'More: decorate, company logo, away'
+  more.title = 'More: avatar, decorate, company logo, away'
   more.setAttribute('aria-haspopup', 'menu')
   const menu = el('div')
   menu.id = 'more-menu'

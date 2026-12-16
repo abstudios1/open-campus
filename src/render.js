@@ -5,6 +5,8 @@
 // (walls and furniture show a front side and a soft shadow). Everything is
 // drawn with code, no image files, so nothing extra has to download.
 import {drawDecor, THEMES, themeGroup} from './decor-items.js'
+import {resolveLook} from './avatars.js'
+import {drawCharacter} from './avatar-art.js'
 
 export const TILE = 32
 
@@ -756,14 +758,11 @@ export function lookOf(name) {
 const EMOTE_MS = 3500
 
 export function drawAvatar(ctx, a, now, opts = {}) {
-  const s = 0.8
   const cx = a.rx * TILE + TILE / 2
   // seated (see seats.js): a.sit.dy nudges the person onto the cushion
   const sit = a.sit || null
   const by = a.ry * TILE + TILE - 3 + (sit ? sit.dy || 0 : 0) // feet
   const L = lookOf(a.name)
-  const walk = a.moving && !sit ? Math.sin(now / 75) : 0
-  const bob = a.moving && !sit ? Math.abs(walk) * 1.5 : 0
   // "in conversation" ring on the ground
   if (opts.near) {
     ctx.strokeStyle = 'rgba(34,192,122,.9)'
@@ -782,67 +781,11 @@ export function drawAvatar(ctx, a, now, opts = {}) {
   ctx.fillStyle = 'rgba(50,35,70,.2)'
   if (!sit) ell(ctx, cx, by, 11, 4)
   ctx.globalAlpha = a.away ? 0.6 : 1
-  ctx.fillStyle = '#3a3550'
-  if (!sit) {
-    // legs (they swing while walking)
-    rr(ctx, cx - 6 * s, by - 11 * s + walk * 1.5, 5 * s, 11 * s - walk * 1.5, 2.5)
-    rr(ctx, cx + 1 * s, by - 11 * s - walk * 1.5, 5 * s, 11 * s + walk * 1.5, 2.5)
-  } else if (a.dir === 'down') {
-    // seated, facing us: knees and feet in front of the seat
-    rr(ctx, cx - 7 * s, by - 8 * s, 6 * s, 8 * s, 2.5)
-    rr(ctx, cx + 1 * s, by - 8 * s, 6 * s, 8 * s, 2.5)
-    ctx.fillStyle = '#2a2638'
-    rr(ctx, cx - 7.5 * s, by - 2 * s, 7 * s, 3.5 * s, 1.5)
-    rr(ctx, cx + 0.5 * s, by - 2 * s, 7 * s, 3.5 * s, 1.5)
-  } else if (a.dir === 'left' || a.dir === 'right') {
-    // seated, side on: thighs stick out sideways
-    const k = a.dir === 'left' ? -1 : 1
-    rr(ctx, cx + (k < 0 ? -12 : 2) * s, by - 10 * s, 10 * s, 5.5 * s, 2.5)
-    rr(ctx, cx + (k < 0 ? -12 : 7) * s, by - 10 * s, 5 * s, 10 * s, 2.5)
-  } // facing away: the legs are hidden under the desk or table
-  const top = by - (sit ? 25 : 30) * s - bob
-  // body
-  ctx.fillStyle = a.color
-  rr(ctx, cx - 11 * s, top, 22 * s, 20 * s, 8 * s)
-  ctx.fillStyle = shade(a.color, -0.15)
-  rr(ctx, cx - 11 * s, top + 13 * s, 22 * s, 7 * s, [0, 0, 6 * s, 6 * s])
-  // arms
-  ctx.fillStyle = shade(a.color, -0.08)
-  rr(ctx, cx - 14 * s, top + 3 * s - walk, 5 * s, 13 * s, 2.5)
-  rr(ctx, cx + 9 * s, top + 3 * s + walk, 5 * s, 13 * s, 2.5)
-  ctx.fillStyle = L.skin
-  circ(ctx, cx - 11.5 * s, top + 16 * s - walk, 2.6 * s)
-  circ(ctx, cx + 11.5 * s, top + 16 * s + walk, 2.6 * s)
-  // head
-  const hy = top - 10 * s
-  const hr = 13 * s
-  const back = a.dir === 'up'
-  const side = a.dir === 'left' ? -1 : a.dir === 'right' ? 1 : 0
-  ctx.fillStyle = L.hair
-  if (L.style === 'long') rr(ctx, cx - hr - 1, hy - 3 * s, hr * 2 + 2, 22 * s, 7 * s)
-  if (L.style === 'bob') rr(ctx, cx - hr - 1.5, hy - 4 * s, hr * 2 + 3, 15 * s, 7 * s)
-  ctx.fillStyle = L.skin
-  circ(ctx, cx, hy, hr)
-  ctx.fillStyle = L.hair
-  if (back) circ(ctx, cx, hy, hr + 0.5)
-  else {
-    ctx.beginPath()
-    ctx.arc(cx, hy - 1.5 * s, hr + 0.5, Math.PI * 1.03, Math.PI * 1.97)
-    ctx.fill()
-    ell(ctx, cx - side * 3 * s, hy - 6.5 * s, hr * 0.95, 6.5 * s)
-  }
-  if (L.style === 'bun') circ(ctx, cx, hy - hr - 2 * s, 5.5 * s)
-  if (L.style === 'curly') for (let i = -2; i <= 2; i++) circ(ctx, cx + i * 5 * s, hy - hr + 2 * s - (2 - Math.abs(i)) * 1.5 * s, 4.5 * s)
-  if (!back) {
-    const off = side * 3.5 * s
-    ctx.fillStyle = '#2c2a3a'
-    ell(ctx, cx - 4.5 * s + off, hy + 2 * s, 1.8 * s, 2.4 * s)
-    ell(ctx, cx + 4.5 * s + off, hy + 2 * s, 1.8 * s, 2.4 * s)
-    ctx.fillStyle = 'rgba(255,120,120,.28)'
-    circ(ctx, cx - 8.5 * s + off, hy + 6.5 * s, 2.6 * s)
-    circ(ctx, cx + 8.5 * s + off, hy + 6.5 * s, 2.6 * s)
-  }
+  // the person's chosen character (avatars.js), drawn by avatar-art.js
+  const {hy: headY, hr, lift} = drawCharacter(ctx, a, resolveLook(a, L), cx, by, now)
+  const hy = headY + lift // name tag stays at the same height when flying
   ctx.globalAlpha = 1
+  if (opts.noTag) return // picker previews
   // name tag: a white pill (yours is blue), with a status dot
   const tagY = hy - hr - 22
   ctx.font = '600 10.5px Inter, system-ui, sans-serif'

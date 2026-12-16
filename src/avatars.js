@@ -1,0 +1,89 @@
+// ---------------------------------------------------------------------------
+//  The characters people can choose from.
+//
+//  This file is only data, so new characters (or new art for old ones) can be
+//  added without touching the picker, saving, or sharing code:
+//
+//    id      stable name sent to other people; never rename an existing one
+//    name    shown in the picker
+//    look    how the character is drawn (see the fields below)
+//
+//  `look` fields (shared with the pixel-art drawing in the redesign; any
+//  field left out is filled from the person's name and chosen skin tone by
+//  resolveLook below):
+//    skin, hair  colours
+//    style    short | long | bun | curly | bob | spiky | bald
+//    outfit   suit | blazer | thobe | abaya | cape | gi | fedora | chef | coat |
+//             spacesuit | wizard | robot | casual | sporty
+//    shirt    main clothes colour (left out = the person's own colour)
+//    pants    trousers colour
+//    collar   true = white shirt collar shows
+//  Extra details (drawing code may use or ignore them):
+//    accent   second clothes colour (belt, trim, cape, emblem)
+//    tie, hat, hatColor, hatColor2, beard, moustache, glasses ('shades'),
+//    fly (true = floats), extra ('stethoscope' | 'antenna' | 'pearls' | 'pinstripe' | 'star')
+// ---------------------------------------------------------------------------
+
+export const SKIN_TONES = ['#f6d3b8', '#ecc19c', '#d9a07b', '#b9825e', '#8a5a3c', '#5e3b26']
+
+export const AVATARS = [
+  {id: 'casual', name: 'Casual', look: {outfit: 'casual', pants: '#3d4a6b'}},
+  {id: 'business-m', name: 'Businessman',
+    look: {outfit: 'suit', hair: '#2b2118', style: 'short', shirt: '#263555', pants: '#1f2b45', collar: true, tie: '#c8323c'}},
+  {id: 'business-f', name: 'Businesswoman',
+    look: {outfit: 'blazer', hair: '#4a3020', style: 'bob', shirt: '#3b3f4a', pants: '#2e3139', collar: true, extra: 'pearls'}},
+  {id: 'saudi-m', name: 'Saudi man',
+    look: {outfit: 'thobe', hair: '#1c1c1c', style: 'short', shirt: '#fbfbf7', pants: '#fbfbf7',
+      hat: 'ghutra', hatColor: '#ffffff', hatColor2: '#d0242f', beard: '#1c1c1c'}},
+  {id: 'saudi-f', name: 'Saudi woman',
+    look: {outfit: 'abaya', hair: '#1d1d24', style: 'long', shirt: '#17171c', pants: '#17171c', accent: '#c9a54a',
+      hat: 'hijab', hatColor: '#1d1d24'}},
+  {id: 'hero', name: 'Flying hero',
+    look: {outfit: 'cape', hair: '#2b2118', style: 'spiky', shirt: '#2f6fe0', pants: '#2f6fe0', accent: '#d8343a', fly: true, extra: 'star'}},
+  {id: 'master', name: 'Kung fu master',
+    look: {outfit: 'gi', hair: '#f4f4f4', style: 'bald', shirt: '#f0e4c8', pants: '#3a2f28', accent: '#c8412c', beard: '#f4f4f4'}},
+  {id: 'gangster', name: 'Gangster',
+    look: {outfit: 'fedora', hair: '#1c1c1c', style: 'short', shirt: '#2a2a30', pants: '#22222a', collar: true, tie: '#8e1b26',
+      hat: 'fedora', hatColor: '#1e1e22', hatColor2: '#8e1b26', glasses: 'shades', moustache: '#1c1c1c', extra: 'pinstripe'}},
+  {id: 'chef', name: 'Chef',
+    look: {outfit: 'chef', hair: '#6b3b20', style: 'short', shirt: '#ffffff', pants: '#2e2e36', hat: 'chef', moustache: '#6b3b20'}},
+  {id: 'doctor', name: 'Doctor',
+    look: {outfit: 'coat', hair: '#2b2118', style: 'long', shirt: '#ffffff', pants: '#5fb6c9', accent: '#5fb6c9', extra: 'stethoscope'}},
+  {id: 'astronaut', name: 'Astronaut',
+    look: {outfit: 'spacesuit', hair: '#4a3020', style: 'short', shirt: '#eef1f6', pants: '#dfe3ea', accent: '#f08a3c', hat: 'helmet'}},
+  {id: 'wizard', name: 'Wizard',
+    look: {outfit: 'wizard', hair: '#d9d9e0', style: 'bald', shirt: '#5a3fa8', pants: '#3d2a78', accent: '#f2c94c',
+      hat: 'wizard', hatColor: '#5a3fa8', hatColor2: '#f2c94c', beard: '#d9d9e0'}},
+  {id: 'robot', name: 'Robot',
+    look: {outfit: 'robot', skin: '#b8c4d6', hair: '#9fb0c8', style: 'bald', shirt: '#9fb0c8', pants: '#7d8ca6', accent: '#46d0e8', extra: 'antenna'}},
+  {id: 'sporty', name: 'Sporty',
+    look: {outfit: 'sporty', hair: '#2b2118', style: 'curly', shirt: '#22c07a', pants: '#1f2b45', hat: 'headband', hatColor: '#ffffff'}},
+]
+
+export const DEFAULT_AVATAR = 'casual'
+
+const byId = new Map(AVATARS.map(a => [a.id, a]))
+// The avatar for an id; unknown or missing ids get the default, so people on
+// an older or newer version of the app still see something sensible.
+export function avatarById(id) {
+  return byId.get(id) || byId.get(DEFAULT_AVATAR)
+}
+export const isAvatarId = id => typeof id === 'string' && byId.has(id)
+export const isSkin = n => Number.isInteger(n) && n >= 0 && n < SKIN_TONES.length
+
+// A complete look for one person: their avatar's look, with anything it
+// leaves out taken from `base` (the look picked from their name), their chosen
+// skin tone (person.skin, an index into SKIN_TONES) and their colour.
+const cache = new Map()
+export function resolveLook(person, base = {}) {
+  const key = `${person.avatar}|${person.skin}|${person.color}|${base.skin}|${base.hair}|${base.style}`
+  let l = cache.get(key)
+  if (!l) {
+    const look = avatarById(person.avatar).look
+    l = {...base, shirt: person.color, ...look}
+    if (!look.skin && isSkin(person.skin)) l.skin = SKIN_TONES[person.skin]
+    if (cache.size > 500) cache.clear()
+    cache.set(key, l)
+  }
+  return l
+}
