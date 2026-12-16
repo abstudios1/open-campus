@@ -93,6 +93,12 @@ K  counter     P  plant          d  inner doorway
 
 Every row of a layout must be the same width; the app tells you which row is off.
 
+## Health monitor (automatic alerts)
+
+`.github/workflows/health.yml` runs `scripts/health-check.mjs` every 30 minutes, free on GitHub. It checks that the live site loads, that the latest publish succeeded, and that enough of the free public servers (for finding people and for the attendance record) are answering. If something is wrong it opens an issue called **Site health alert** assigned to the repository owner, so GitHub sends you an email; when things recover it adds an "all clear" note and closes the issue. Run it by hand from the **Actions** tab, or locally with `node scripts/health-check.mjs`.
+
+Optional WhatsApp alerts: get a free key from CallMeBot (https://www.callmebot.com), then add two repository secrets, `WHATSAPP_PHONE` (with country code) and `WHATSAPP_APIKEY`.
+
 ## Good to know (limits of the free, serverless design)
 
 - **Group size.** Each person connects directly to the others, so it is best for
