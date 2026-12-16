@@ -394,12 +394,85 @@ export function drawAvatar(ctx, a, now, opts = {}) {
   rr(ctx, x - tw / 2, y - 31, tw, 16, 8)
   ctx.fillStyle = opts.self ? '#fff' : '#1f2335'
   ctx.fillText(label, x, y - 23)
+  // thought bubbles are drawn afterwards by drawThoughts(), on top of every avatar;
+  // here we only need their height so emotes float above them
+  const top = a.thought ? drawThought(ctx, a.thought, x, y - 33, true).top : y - 33
   // emote bubble
   if (a.emote && now - a.emoteAt < EMOTE_MS) {
     const t = (now - a.emoteAt) / EMOTE_MS
     ctx.globalAlpha = t > 0.8 ? (1 - t) * 5 : 1
     ctx.font = '22px system-ui, sans-serif'
-    ctx.fillText(a.emote, x, y - 46 - t * 8)
+    ctx.fillText(a.emote, x, top - 13 - t * 8)
     ctx.globalAlpha = 1
+  }
+}
+
+// Thought bubble: a rounded card with two small "thinking" dots under it.
+// bottom = y just above the name tag; lift = how much higher to float the card
+// (to dodge a neighbour's bubble). Returns the card's box {top, left, right, bottom}
+// (measureOnly: work that out without drawing).
+// Every colour and size lives here so a restyle only touches this function.
+const THOUGHT = {font: '500 11px system-ui, sans-serif', maxW: 120, lineH: 14, pad: 7, bg: 'rgba(255,255,255,.97)', line: 'rgba(31,35,53,.14)', text: '#1f2335'}
+export function drawThought(ctx, text, x, bottom, measureOnly, lift = 0) {
+  const T = THOUGHT
+  ctx.save()
+  ctx.font = T.font
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  // wrap into at most 2 lines, ending in an ellipsis if it does not fit
+  const lines = []
+  let cur = ''
+  for (const word of text.split(' ')) {
+    const next = cur ? cur + ' ' + word : word
+    if (ctx.measureText(next).width <= T.maxW || !cur) cur = next
+    else { lines.push(cur); cur = word }
+  }
+  if (cur) lines.push(cur)
+  if (lines.length > 2) { lines.length = 2; lines[1] += '…' }
+  for (let i = 0; i < lines.length; i++) {
+    while (ctx.measureText(lines[i]).width > T.maxW && lines[i].length > 1) lines[i] = lines[i].slice(0, -2) + '…'
+  }
+  const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + T.pad * 2
+  const h = lines.length * T.lineH + T.pad * 2 - 4
+  const by = bottom - 9 - h - lift
+  const box = {top: by, left: x - w / 2, right: x + w / 2, bottom: by + h}
+  if (measureOnly) { ctx.restore(); return box }
+  // dots
+  ctx.fillStyle = T.bg
+  ctx.strokeStyle = T.line
+  ctx.lineWidth = 1
+  for (const [dx, dy, r] of [[-4, -2.5, 2], [-1, -7, 3], ...(lift > 4 ? [[1, -7 - lift / 2, 3]] : [])]) {
+    ctx.beginPath(); ctx.arc(x + dx, bottom + dy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+  }
+  // card
+  ctx.shadowColor = 'rgba(31,35,53,.12)'
+  ctx.shadowBlur = 6
+  ctx.shadowOffsetY = 2
+  ctx.beginPath(); ctx.roundRect(x - w / 2, by, w, h, 9); ctx.fill()
+  ctx.shadowColor = 'transparent'
+  ctx.stroke()
+  ctx.fillStyle = T.text
+  lines.forEach((l, i) => ctx.fillText(l, x, by + T.pad - 2 + T.lineH * (i + 0.5)))
+  ctx.restore()
+  return box
+}
+
+// Draws every thought bubble after the avatars, so a bubble is never hidden
+// behind someone standing in front. `list` is in drawing order (yours last).
+// Bubbles that would cover each other are lifted so all stay readable.
+export function drawThoughts(ctx, list) {
+  const placed = []
+  const hits = b => placed.find(p => b.left < p.right + 2 && b.right > p.left - 2 && b.top < p.bottom + 2 && b.bottom > p.top - 2)
+  for (const a of list) {
+    if (!a.thought) continue
+    const x = a.rx * TILE + TILE / 2
+    const bottom = a.ry * TILE + TILE / 2 - 33
+    let lift = 0
+    for (let i = 0; i < 6; i++) {
+      const p = hits(drawThought(ctx, a.thought, x, bottom, true, lift))
+      if (!p) break
+      lift = Math.max(lift + 1, bottom - 7 - p.top) // sit just above the bubble in the way
+    }
+    placed.push(drawThought(ctx, a.thought, x, bottom, false, lift))
   }
 }
