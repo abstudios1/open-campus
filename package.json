@@ -16,7 +16,8 @@
     "test:sit": "node scripts/test-sit.cjs",
     "test:speed": "node scripts/test-speed.cjs",
     "test:avatars": "node scripts/test-avatars.cjs",
-    "test:zombies": "node scripts/test-zombies.cjs"
+    "test:zombies": "node scripts/test-zombies.cjs",
+    "test:meeting": "node scripts/test-meeting.cjs"
   },
   "dependencies": {
     "@trystero-p2p/ws-relay": "0.27.0",

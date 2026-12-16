@@ -630,8 +630,19 @@ export function createWhiteboard({campusId, me, others, maps, toast}) {
 
   // keep the board clear of the video tiles at the top
   const videos = document.querySelector('#videos')
+  // Docked: in a meeting room the board hangs on the left like a real
+  // whiteboard, with the room beside it (meeting.js), and arrow keys still walk.
+  let docked = false
+  function setDocked(on) {
+    if (docked === !!on) return
+    docked = !!on
+    panel.classList.toggle('docked', docked)
+    placePanel()
+    requestAnimationFrame(fitSheet)
+  }
   function placePanel() {
     if (!cur) return
+    if (docked) { panel.style.top = ''; return }
     const r = videos?.getBoundingClientRect()
     const appTop = document.querySelector('#app')?.getBoundingClientRect().top || 0
     const hasTiles = videos && videos.children.length && r.height
@@ -1058,6 +1069,7 @@ export function createWhiteboard({campusId, me, others, maps, toast}) {
 
   function keydown(e) {
     if (cur) {
+      if (docked && !editor && e.key.startsWith('Arrow')) return false // walk around the room
       const k = e.key.toLowerCase()
       if (e.key === 'Escape' || k === 'b') close()
       else if (!e.ctrlKey && !e.metaKey && (k === 'm' || k === 'v')) return false // mic / camera still work
@@ -1117,6 +1129,7 @@ export function createWhiteboard({campusId, me, others, maps, toast}) {
     open,
     close,
     isOpen: () => !!cur,
+    setDocked,
     placeChanged: close,
     // for the automated test
     _debug: () => ({key: cur?.key || null, objects: cur ? [...cur.objs.values()] : [], viewers: cur ? viewerIds(cur) : [], live: live.size, cursors: cursors.size})
