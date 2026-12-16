@@ -10,6 +10,10 @@ import * as PX from './pixel.js'
 import {resolveLook} from './avatars.js'
 import {drawCharacter} from './avatar-art.js' // the illustrated look's people
 
+// Time for one step of one tile, in ms. Walking speed: lower is faster.
+// (Was 140; made 1.5x faster on request.)
+export const STEP_MS = Math.round(140 / 1.5)
+
 // 'pixel' (default): detailed pixel art (pixel.js). 'illustrated': the soft
 // drawn look below. Set `artStyle` in config.js.
 export const PIXEL = (config.artStyle || 'pixel') === 'pixel'
@@ -948,7 +952,7 @@ function drawPixelAvatar(ctx, a, now, opts) {
     ell(ctx, cx, by - 1, 10, 3.5)
   }
   ctx.globalAlpha = a.away ? 0.6 : 1
-  PX.person(ctx, a, cx, by, now / 140)
+  PX.person(ctx, a, cx, by, now / STEP_MS)
   ctx.globalAlpha = 1
   if (opts.noTag) return // picker previews
   nameTag(ctx, a, now, opts, cx, by - TAG_LIFT + 2)
