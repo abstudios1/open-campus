@@ -44,9 +44,11 @@ need for camera access):
 
 1. **Netlify Drop** (fastest, no Git): go to https://app.netlify.com/drop and drag
    the `dist` folder onto the page. You get a link immediately.
-2. **GitHub Pages**: push this folder to a GitHub repository, then in the repo go to
-   *Settings → Pages → Source: GitHub Actions*. The included workflow
-   (`.github/workflows/deploy.yml`) rebuilds and publishes on every push.
+2. **GitHub Pages** (this is how the live site is hosted): push this folder to a public
+   GitHub repository. The included workflow (`.github/workflows/deploy.yml`) builds the
+   site and publishes it to the `gh-pages` branch on every push to `main`, served at
+   `https://<your-user>.github.io/<repo>/`. If Pages isn't on yet, set
+   *Settings → Pages → Source: Deploy from a branch → gh-pages*.
 3. **Cloudflare Pages** or **Vercel**: connect the repository, build command
    `npm run build`, output folder `dist`.
 
