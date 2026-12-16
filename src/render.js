@@ -7,6 +7,7 @@
 import {drawDecor, THEMES, themeGroup, roomLook, zoneTitle} from './decor-items.js'
 import config from './config.js'
 import * as PX from './pixel.js'
+import {STYLES as OFFICE_STYLES} from './styles/index.js'
 import {resolveLook} from './avatars.js'
 import {drawCharacter} from './avatar-art.js' // the illustrated look's people
 
@@ -810,6 +811,10 @@ function paintPixel(map, onChange) {
   const theme = THEMES[themeGroup(map)][map.theme]
   const basePal = {...PX.PX, ...(theme?.px || {})}
   PX.usePalette(basePal)
+  // an office style swaps the shapes too (src/styles/)
+  const style = theme?.style && OFFICE_STYLES[theme.style]
+  PX.useStyle(style)
+  const P = style ? {...PX, ...style} : PX
   C = {...PALETTE, ...(theme?.pal || {})}
   const g = map.grid
   const plaza = map.kind === 'plaza'
@@ -824,16 +829,16 @@ function paintPixel(map, onChange) {
       continue
     }
     if (ch === '#' || ch === 'W') continue
-    if (ch === 'O') { PX.exitDoor(ctx, map, x, y); continue }
+    if (ch === 'O') { P.exitDoor(ctx, map, x, y); continue }
     // a renamed / recoloured private office (decor-items.js, roomLook)
     const look = roomLook(map, x, y, false)
     if (look) {
       PX.usePalette({...basePal, ...look.px})
       const m = look.kind === '=' ? Object.assign(Object.create(map), {color: look.color}) : map
-      PX.floor(ctx, m, look.kind || PX.floorAt(map, x, y), x, y)
+      P.floor(ctx, m, look.kind || PX.floorAt(map, x, y), x, y)
       PX.usePalette(basePal)
-    } else PX.floor(ctx, map, PX.floorAt(map, x, y), x, y)
-    if (ch === 'd') PX.doorway(ctx, map, x, y)
+    } else P.floor(ctx, map, PX.floorAt(map, x, y), x, y)
+    if (ch === 'd') P.doorway(ctx, map, x, y)
   }
   for (const b of map.buildings || []) PX.building(ctx, b, map)
   for (const p of map.plots || []) PX.plot(ctx, p)
@@ -844,18 +849,18 @@ function paintPixel(map, onChange) {
       if (ch !== '#' && ch !== 'W') continue
       const look = roomLook(map, x, y, true)
       if (look) PX.usePalette({...basePal, ...look.px})
-      PX.wall(ctx, map, x, y, ch === 'W')
+      P.wall(ctx, map, x, y, ch === 'W')
       if (look) PX.usePalette(basePal)
     }
     for (let x = 0; x < map.w; x++) {
       const px = x * TILE
       const py = y * TILE
       switch (g[y][x]) {
-        case 'D': PX.desk(ctx, map, x, y); break
-        case 'T': PX.table(ctx, map, x, y); break
-        case 'S': PX.sofa(ctx, map, x, y); break
-        case 'K': PX.counter(ctx, map, x, y); break
-        case 'P': PX.plant(ctx, px + 16, py + 30, true); break
+        case 'D': P.desk(ctx, map, x, y); break
+        case 'T': P.table(ctx, map, x, y); break
+        case 'S': P.sofa(ctx, map, x, y); break
+        case 'K': P.counter(ctx, map, x, y); break
+        case 'P': P.plant(ctx, px + 16, py + 30, true); break
         case 't': PX.tree(ctx, px + 16, py + 30, (x + y) % 3 === 0 ? 1 : 0); break
         case 'h': PX.hedge(ctx, map, x, y); break
         case 'b': PX.bench(ctx, px, py); break
@@ -864,6 +869,7 @@ function paintPixel(map, onChange) {
     }
   }
   if (map.decor?.length) drawDecor(ctx, map, C)
+  PX.useStyle(null)
   PX.usePalette(PX.PX)
   C = PALETTE
   c.scale = 1

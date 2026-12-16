@@ -40,25 +40,32 @@ export const PX = {
 let C = PX
 export function usePalette(p) { C = p }
 
+// Office styles (src/styles/*.js) swap the SHAPES of walls, floors and
+// furniture, not just their colours. Set while one map is painted.
+let STYLE = null
+export function useStyle(s) { STYLE = s || null }
+export const currentStyle = () => STYLE
+export const pal = () => C
+
 // ---------------------------------------------------------------- helpers
 export function r(ctx, x, y, w, h, c) {
   ctx.fillStyle = c
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
 }
 // A pixel "ellipse": rows of rectangles, no blurry edges.
-function blob(ctx, cx, cy, rx, ry, c) {
+export function blob(ctx, cx, cy, rx, ry, c) {
   ctx.fillStyle = c
   for (let j = -ry; j <= ry; j++) {
     const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (j / (ry + 0.5)) ** 2)))
     ctx.fillRect(Math.round(cx - w), Math.round(cy + j), w * 2, 1)
   }
 }
-function hash(a, b) {
+export function hash(a, b) {
   let h = (a * 374761393 + b * 668265263) >>> 0
   h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0
   return (h & 0xffff) / 0xffff
 }
-function mix(a, b, t) {
+export function mix(a, b, t) {
   const p = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16))
   const A = p(a)
   const B = p(b)
@@ -70,6 +77,7 @@ export const hexOk = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '#4f6bff')
 // canvas, given a 1-pixel dark outline, and reused.
 const sprites = new Map()
 export function sprite(key, w, h, draw, outline = true) {
+  if (STYLE) key = STYLE.id + '|' + key
   let c = sprites.get(key)
   if (c) return c
   if (sprites.size > 600) sprites.clear()
@@ -107,10 +115,10 @@ function outlineCanvas(c, col) {
   }
   x.putImageData(img, 0, 0)
 }
-function put(ctx, s, x, y) {
+export function put(ctx, s, x, y) {
   ctx.drawImage(s, Math.round(x) - 1, Math.round(y) - 1)
 }
-function shadow(ctx, cx, cy, rx, ry = 2) {
+export function shadow(ctx, cx, cy, rx, ry = 2) {
   blob(ctx, cx, cy, rx, ry, 'rgba(20,25,40,.22)')
 }
 
@@ -945,7 +953,7 @@ export function person(ctx, a, cx, by, t) {
 // ---------------------------------------------------------------- decorations
 // Pixel versions of the decorations in decor-items.js (same names, same size).
 const D = {}
-const box = (ctx, x, y, w, h, fill) => { r(ctx, x, y, w, h, C.ol); r(ctx, x + 1, y + 1, w - 2, h - 2, fill) }
+export const box = (ctx, x, y, w, h, fill) => { r(ctx, x, y, w, h, C.ol); r(ctx, x + 1, y + 1, w - 2, h - 2, fill) }
 D.plant = (ctx, x, y) => plant(ctx, x + 16, y + 30)
 D.tallplant = (ctx, x, y) => plant(ctx, x + 16, y + 30, true)
 D.bookshelf = (ctx, x, y) => {
@@ -1236,16 +1244,18 @@ let applied = false
 export function registerNewItems() {
   for (const [k, it] of Object.entries(NEW_ITEMS)) {
     if (ITEMS[k]) continue
-    ITEMS[k] = Object.assign(it, {id: k, w: it.w || 1, h: it.h || 1, layer: 'obj', solid: true})
+    const fn = it.draw
+    ITEMS[k] = Object.assign(it, {id: k, w: it.w || 1, h: it.h || 1, layer: 'obj', solid: true,
+      draw: (...a) => (STYLE?.decor?.[k] || fn)(...a)})
   }
 }
 export function usePixelDecor() {
   if (applied) return
   applied = true
-  for (const [k, fn] of Object.entries(D)) {
-    const it = ITEMS[k]
-    if (!it) continue
-    it.drawSoft = it.draw
-    it.draw = fn
+  for (const [k, it] of Object.entries(ITEMS)) {
+    const fn = D[k] || it.draw
+    if (D[k]) it.drawSoft = it.draw
+    // an office style (src/styles/) may redraw any decoration
+    it.draw = (...a) => (STYLE?.decor?.[k] || fn)(...a)
   }
 }
