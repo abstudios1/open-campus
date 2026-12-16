@@ -203,6 +203,96 @@ Object.assign(HALL_ITEMS, {
     r(ctx, x + 12, y - 36, 9, 4, Sm); r(ctx, x + 13, y - 36, 5, 2, S)
   }}
 })
+// ---------------------------------------------------------------- room furniture
+const WOOD = {top: '#b07a4a', topL: '#c99262', front: '#7a4e2c', dark: '#4e301b', hi: '#ddb07f'}
+function rugDraw(w, h, c, c2, edge) {
+  return (ctx, x, y) => {
+    const W = w * 32
+    const H = h * 32
+    r(ctx, x + 4, y + 4, W - 8, H - 8, edge)
+    r(ctx, x + 6, y + 6, W - 12, H - 12, c2)
+    r(ctx, x + 9, y + 9, W - 18, H - 18, c)
+    for (let i = x + 14; i < x + W - 14; i += 8) { r(ctx, i, y + 11, 3, 1, c2); r(ctx, i + 4, y + H - 12, 3, 1, c2) }
+    for (let j = y + 14; j < y + H - 14; j += 8) { r(ctx, x + 11, j, 1, 3, c2); r(ctx, x + W - 12, j + 4, 1, 3, c2) }
+    for (let i = x + 6; i < x + W - 6; i += 4) { r(ctx, i, y + 2, 1, 2, c2); r(ctx, i, y + H - 4, 1, 2, c2) }
+  }
+}
+function bottles(ctx, x0, y0, W, rows, step, seed) {
+  const cols = ['#3fae6a', '#c8a03a', '#8e1b26', '#3a6ee8', '#e8e0c8', '#7a4fd0', '#d87a3a', '#9fd6ee']
+  for (let s = 0; s < rows; s++) {
+    const sy = y0 + s * step
+    let bx = x0 + 2
+    let i = 0
+    while (bx < x0 + W - 5) {
+      const kind = (i * 7 + s * 3 + seed) % 5
+      const c = cols[(i * 3 + s + seed) % cols.length]
+      if (kind === 0) { r(ctx, bx, sy + step - 9, 5, 6, '#f4f1ea'); r(ctx, bx + 5, sy + step - 8, 1, 3, '#f4f1ea') } // cup
+      else if (kind === 1) { r(ctx, bx, sy + step - 8, 6, 5, '#d8e8f0'); r(ctx, bx + 1, sy + step - 7, 4, 2, c) } // jar
+      else { const h = step - 5; r(ctx, bx + 1, sy + 3, 2, 3, c); r(ctx, bx, sy + 6, 4, h - 6, c); r(ctx, bx, sy + 6, 1, h - 6, 'rgba(255,255,255,.35)') }
+      bx += kind < 2 ? 8 : 6; i++
+    }
+    r(ctx, x0, sy + step - 3, W, 3, WOOD.top); r(ctx, x0, sy + step - 3, W, 1, WOOD.hi)
+  }
+}
+Object.assign(HALL_ITEMS, {
+  rugg: {name: 'Green rug', cat: 'decor', w: 5, h: 3, layer: 'floor', draw: rugDraw(5, 3, '#3f8f3f', '#2f6f30', '#24552a')},
+  rugb8: {name: 'Long brown rug', cat: 'decor', w: 8, h: 3, layer: 'floor', draw: rugDraw(8, 3, '#8a5a3a', '#6b4029', '#4a2b1a')},
+  rugp: {name: 'Plum rug', cat: 'decor', w: 5, h: 3, layer: 'floor', draw: rugDraw(5, 3, '#7a3a5a', '#5a2742', '#3e1a2e')},
+  mediadesk: {name: 'Media desk', cat: 'office', w: 2, draw(ctx, x, y) {
+    shadow(ctx, x + 32, y + 30, 28, 3)
+    ob(ctx, x + 3, y + 12, 58, 18, WOOD.front); r(ctx, x + 4, y + 13, 56, 5, WOOD.top); r(ctx, x + 4, y + 13, 56, 1, WOOD.hi)
+    r(ctx, x + 8, y + 20, 20, 8, WOOD.dark); r(ctx, x + 36, y + 20, 20, 8, WOOD.dark)
+    for (const mx of [10, 34]) { ob(ctx, x + mx, y - 6, 20, 15, '#1d2230'); r(ctx, x + mx + 2, y - 4, 16, 11, '#4fa9e6'); r(ctx, x + mx + 3, y - 3, 6, 3, '#a6dcff'); r(ctx, x + mx + 9, y + 9, 2, 4, '#3a3f52') }
+    r(ctx, x + 26, y + 6, 12, 6, '#2b2f3c'); r(ctx, x + 28, y + 7, 3, 2, '#7fe3a0')
+  }},
+  tallshelf: {name: 'Tall bookshelf', cat: 'furniture', draw(ctx, x, y) {
+    shadow(ctx, x + 16, y + 30, 15, 3)
+    ob(ctx, x + 1, y - 30, 30, 60, '#5a3520')
+    r(ctx, x + 3, y - 28, 26, 56, '#2a1a10')
+    const cols = ['#c8323c', '#3a6ee8', '#e8b04b', '#3fae6a', '#e8e0c8', '#7a4fd0', '#d87a3a', '#2b6b6b']
+    for (let s = 0; s < 4; s++) {
+      const sy = y - 28 + s * 14
+      let bx = x + 4
+      let i = 0
+      while (bx < x + 27) {
+        const bw = 2 + ((i + s + x) % 3)
+        const bh = 8 + ((i * 5 + s) % 4)
+        r(ctx, bx, sy + 12 - bh, bw, bh, cols[(i * 3 + s + (x >> 5)) % cols.length])
+        r(ctx, bx, sy + 12 - bh, 1, bh, 'rgba(255,255,255,.18)')
+        bx += bw + 1; i++
+      }
+      r(ctx, x + 3, sy + 12, 26, 2, '#8a5a35'); r(ctx, x + 3, sy + 12, 26, 1, '#b07a4a')
+    }
+    r(ctx, x + 1, y - 30, 30, 2, '#8a5a35')
+  }},
+  displaycase: {name: 'Display cabinet', cat: 'furniture', w: 2, draw(ctx, x, y) {
+    shadow(ctx, x + 32, y + 30, 30, 3)
+    ob(ctx, x + 1, y - 30, 62, 60, '#5a3520')
+    r(ctx, x + 3, y - 28, 58, 34, '#2a1a10')
+    bottles(ctx, x + 3, y - 28, 58, 3, 11, x >> 5)
+    r(ctx, x + 32, y - 28, 1, 34, '#5a3520')
+    r(ctx, x + 3, y - 28, 58, 34, 'rgba(170,220,255,.10)')
+    r(ctx, x + 2, y + 7, 60, 22, WOOD.front); r(ctx, x + 2, y + 6, 60, 2, WOOD.hi)
+    r(ctx, x + 31, y + 8, 1, 20, WOOD.dark); r(ctx, x + 26, y + 16, 3, 2, '#e3b54f'); r(ctx, x + 35, y + 16, 3, 2, '#e3b54f')
+  }},
+  coffeebar: {name: 'Coffee bar', cat: 'office', w: 2, draw(ctx, x, y) {
+    shadow(ctx, x + 32, y + 30, 30, 3)
+    ob(ctx, x + 1, y + 4, 62, 26, WOOD.front); r(ctx, x + 2, y + 5, 60, 7, '#e9e4d8'); r(ctx, x + 2, y + 5, 60, 1, '#ffffff')
+    for (let i = 8; i < 60; i += 13) r(ctx, x + i, y + 14, 9, 13, WOOD.dark)
+    ob(ctx, x + 6, y - 14, 18, 22, '#2b2f3c'); r(ctx, x + 8, y - 12, 14, 5, '#4a5066'); r(ctx, x + 12, y - 4, 6, 3, '#1b1f2a'); r(ctx, x + 13, y - 1, 4, 4, '#f4f1ea')
+    r(ctx, x + 10, y - 10, 2, 2, '#e8453c')
+    for (const i of [30, 38, 46]) { r(ctx, x + i, y + 1, 6, 6, '#f4f1ea'); r(ctx, x + i + 6, y + 2, 1, 3, '#f4f1ea') }
+    ob(ctx, x + 52, y - 4, 8, 11, '#3a6ee8')
+  }},
+  credenza: {name: 'Credenza', cat: 'furniture', w: 2, draw(ctx, x, y) {
+    shadow(ctx, x + 32, y + 30, 28, 3)
+    ob(ctx, x + 2, y + 8, 60, 22, WOOD.front); r(ctx, x + 3, y + 9, 58, 4, WOOD.top); r(ctx, x + 3, y + 9, 58, 1, WOOD.hi)
+    for (const i of [6, 26, 46]) { r(ctx, x + i, y + 15, 14, 12, WOOD.dark); r(ctx, x + i + 6, y + 20, 2, 2, '#e3b54f') }
+    blob(ctx, x + 14, y + 2, 7, 6, '#2f7d46'); blob(ctx, x + 13, y, 4, 3, '#46a35b'); r(ctx, x + 10, y + 5, 8, 5, '#c9ced8')
+    r(ctx, x + 38, y + 1, 4, 8, '#c8323c'); r(ctx, x + 42, y + 2, 3, 7, '#3a6ee8'); r(ctx, x + 45, y + 3, 3, 6, '#e8b04b')
+  }}
+})
+
 function stairs(ctx, x, y, left) {
   // wide stone steps climbing towards the back wall, with a low balustrade
   for (let k = 0; k < 6; k++) {

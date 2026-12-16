@@ -15,8 +15,9 @@ const wallAt = (map, x, y) => isWall(map.grid[y]?.[x])
 const K = {
   ol: '#141826',
   cap: '#2a2f42', capL: '#3a4058', capD: '#1b1f2d', capHi: '#4b5270',
-  face: ['#4a4f66', '#454a60', '#50556d'], faceJ: '#33374a', faceHi: '#5d6380', faceTop: '#6b7190', skirt: '#262a3a',
+  face: ['#5d6079', '#585b73', '#64677f'], faceJ: '#3f4257', faceHi: '#73768f', faceTop: '#8184a0', skirt: '#262a3a',
   slab: ['#e9dfcd', '#e4d9c5', '#ede4d3'], slabHi: '#f6f0e4', slabLo: '#cdbfa6', slabJ: '#bcae94', border: '#8d8172', borderHi: '#a89b89',
+  room: ['#d9b9a2', '#d4b39b'], roomLo: '#b8957c', roomJ: '#b48f77', roomHi: '#e8cdb9',
   purple: '#4b2f72', purpleL: '#5c3b89', purpleD: '#3a2459', purpleDot: '#7a58a8',
   gold: '#e3b54f', goldD: '#a87b2c', goldL: '#f6d98a',
   frame: '#2c3144', frameL: '#454b64',
@@ -60,8 +61,17 @@ function floor(ctx, map, kind, x, y) {
     r(ctx, px, py, T, T, K.purple)
     for (let j = 0; j < T; j += 8) for (let i = ((j >> 3) % 2) * 4; i < T; i += 8) { r(ctx, px + i + 1, py + j + 3, 3, 1, K.purpleL); r(ctx, px + i + 2, py + j + 2, 1, 3, K.purpleL) }
     for (let j = 6; j < T; j += 8) for (let i = 6; i < T; i += 8) r(ctx, px + i, py + j, 1, 1, K.purpleDot)
+  } else if (kind === 'w' || kind === '.') {
+    const z = map.zones?.find(z => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h)
+    if (z && /library/i.test(z.name)) { PX.floor(ctx, map, 'w', x, y); return }
+    // warm beige stone tiles, a tile each, softly lit
+    const c = K.room[(x + y) % 2]
+    r(ctx, px, py, T, T, c)
+    for (let i = 0; i < 4; i++) r(ctx, px + Math.floor(hash(x * 5 + i, y) * 26), py + Math.floor(hash(y * 3 + i, x) * 26), 4, 2, mix(c, K.roomLo, 0.4))
+    r(ctx, px, py, T, 1, K.roomJ); r(ctx, px, py, 1, T, K.roomJ)
+    r(ctx, px + 1, py + 1, T - 2, 1, K.roomHi); r(ctx, px + 1, py + 1, 1, T - 2, K.roomHi)
   } else {
-    PX.floor(ctx, map, kind === '.' ? 'w' : kind, x, y)
+    PX.floor(ctx, map, kind, x, y)
     return
   }
   if (wallAt(map, x, y - 1)) { r(ctx, px, py, T, 4, 'rgba(10,12,25,.30)'); r(ctx, px, py + 4, T, 3, 'rgba(10,12,25,.12)') }
@@ -294,7 +304,7 @@ function banner(ctx, map, x, y, i) {
   const top = s.top * T + CAP + 4
   const h = Math.min(78, (s.bot + 1) * T - top - 14)
   const cx = x * T + 16
-  const cloth = i % 2 ? '#7d1a24' : '#1c2238'
+  const cloth = i === 2 ? '#efe6d2' : i % 2 ? '#7d1a24' : '#1c2238'
   const accent = hexOk(map.color)
   r(ctx, cx - 16, top, 32, 3, K.goldD); r(ctx, cx - 17, top - 1, 3, 5, K.gold); r(ctx, cx + 14, top - 1, 3, 5, K.gold)
   r(ctx, cx - 13, top + 3, 26, h, K.ol)
@@ -367,6 +377,47 @@ function dart(ctx, map, x, y) {
   blob(ctx, cx, cy, 7, 7, '#e8d9b0'); blob(ctx, cx, cy, 4, 4, '#c8323c'); blob(ctx, cx, cy, 2, 2, '#1f8a56')
   r(ctx, cx + 3, cy - 5, 5, 1, '#ffd23f'); r(ctx, cx - 6, cy + 2, 5, 1, '#3a6ee8')
 }
+function landscape(ctx, map, x, y, w) {
+  const s = stack(map, x, y)
+  const top = s.top * T + CAP + 6
+  const bottom = (s.bot + 1) * T - 8
+  const x0 = x * T + 4
+  const W = w * T - 8
+  r(ctx, x0 - 3, top - 3, W + 6, bottom - top + 6, '#3a2418')
+  const H = bottom - top
+  for (let j = 0; j < H; j++) r(ctx, x0, top + j, W, 1, mix(K.skyT, K.skyB, j / H))
+  blob(ctx, x0 + W * 0.3, top + 8, 9, 3, '#ffffff'); blob(ctx, x0 + W * 0.7, top + 12, 7, 3, '#ffffff')
+  for (let i = 0; i < W; i++) {
+    const h1 = Math.round(H * 0.35 + Math.sin(i / 9) * 5)
+    const h2 = Math.round(H * 0.2 + Math.sin(i / 5 + 2) * 3)
+    r(ctx, x0 + i, top + H - h1, 1, h1, '#6f9a6a')
+    r(ctx, x0 + i, top + H - h2, 1, h2, '#3f7f45')
+  }
+  r(ctx, x0 + W / 2 - 1, top, 2, H, '#3a2418')
+}
+function bar(ctx, map, x, y, w) {
+  const s = stack(map, x, y)
+  const top = s.top * T + CAP + 6
+  const bottom = (s.bot + 1) * T - 6
+  r(ctx, x * T + 2, top - 2, w * T - 4, bottom - top + 2, '#2a1a10')
+  bottles(ctx, x * T + 4, top, w * T - 8, Math.max(2, Math.floor((bottom - top) / 13)), 13, x)
+}
+function bottles(ctx, x0, y0, W, rows, step, seed) {
+  const cols = ['#3fae6a', '#c8a03a', '#8e1b26', '#3a6ee8', '#e8e0c8', '#7a4fd0', '#d87a3a', '#9fd6ee']
+  for (let s = 0; s < rows; s++) {
+    const sy = y0 + s * step
+    let bx = x0 + 2
+    let i = 0
+    while (bx < x0 + W - 5) {
+      const kind = (i * 7 + s * 3 + seed) % 5
+      const c = cols[(i * 3 + s + seed) % cols.length]
+      if (kind === 0) r(ctx, bx, sy + step - 9, 5, 6, '#f4f1ea')
+      else { r(ctx, bx + 1, sy + 2, 2, 3, c); r(ctx, bx, sy + 5, 4, step - 8, c); r(ctx, bx, sy + 5, 1, step - 8, 'rgba(255,255,255,.35)') }
+      bx += 6; i++
+    }
+    r(ctx, x0, sy + step - 3, W, 3, '#b07a4a'); r(ctx, x0, sy + step - 3, W, 1, '#ddb07f')
+  }
+}
 function lamp(ctx, cx, cy) {
   const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 46)
   g.addColorStop(0, 'rgba(255,214,140,.55)'); g.addColorStop(0.35, 'rgba(255,200,120,.18)'); g.addColorStop(1, 'rgba(255,200,120,0)')
@@ -379,13 +430,16 @@ function after(ctx, map) {
   const g = map.grid
   let bi = 0
   for (const [k, x, y, w] of map.art || []) {
-    if (k === 'banner') banner(ctx, map, x, y, bi++)
+    if (k === 'banner') banner(ctx, map, x, y, (bi++) % 2)
     else if (k === 'screen') screenArt(ctx, map, x, y, w || 4)
     else if (k === 'silhouettes') silhouettes(ctx, map, x, y, w || 4)
     else if (k === 'shelves') shelves(ctx, map, x, y, w || 2)
     else if (k === 'dart') dart(ctx, map, x, y)
+    else if (k === 'landscape') landscape(ctx, map, x, y, w || 2)
+    else if (k === 'bar') bar(ctx, map, x, y, w || 2)
+    else if (k === 'bannerc') banner(ctx, map, x, y, 2)
   }
-  const used = new Set((map.art || []).flatMap(([k, x, y, w]) => Array.from({length: k === 'banner' || k === 'dart' ? 1 : (w || 2)}, (_, i) => x + i + ',' + y)))
+  const used = new Set((map.art || []).flatMap(([k, x, y, w]) => Array.from({length: k === 'banner' || k === 'bannerc' || k === 'dart' ? 1 : (w || 2)}, (_, i) => x + i + ',' + y)))
   // daylight pools under the big windows
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
     if (g[y][x] !== 'W' || isWall(g[y + 1]?.[x]) || g[y + 1]?.[x] == null) continue
@@ -420,6 +474,42 @@ function after(ctx, map) {
 }
 
 const decor = {
+  beanbag: (ctx, x, y, o) => {
+    const c = o?.tint || '#3fae6a'
+    shadow(ctx, x + 16, y + 29, 15, 3)
+    blob(ctx, x + 16, y + 20, 16, 12, K.ol)
+    blob(ctx, x + 16, y + 20, 15, 11, mix(c, '#000000', 0.25))
+    blob(ctx, x + 16, y + 18, 14, 10, c)
+    blob(ctx, x + 13, y + 14, 8, 5, mix(c, '#ffffff', 0.3))
+    blob(ctx, x + 18, y + 20, 7, 4, mix(c, '#000000', 0.15))
+    r(ctx, x + 9, y + 12, 3, 2, mix(c, '#ffffff', 0.55))
+  },
+  arcade: (ctx, x, y, o) => {
+    const c = o?.tint || '#3a6ee8'
+    shadow(ctx, x + 16, y + 30, 14, 3)
+    ob(ctx, x + 3, y - 26, 26, 56, '#1c1f2c')
+    r(ctx, x + 5, y - 24, 22, 8, c); r(ctx, x + 7, y - 22, 18, 4, mix(c, '#ffffff', 0.55))
+    r(ctx, x + 6, y - 14, 20, 17, '#0e1220')
+    r(ctx, x + 8, y - 12, 16, 13, '#2a3a8a')
+    r(ctx, x + 10, y - 9, 3, 3, '#ffd23f'); r(ctx, x + 16, y - 6, 4, 2, '#7fe3a0'); r(ctx, x + 20, y - 10, 2, 2, '#ff5d8f'); r(ctx, x + 9, y - 3, 14, 1, '#9fd6ee')
+    ob(ctx, x + 4, y + 3, 24, 8, mix(c, '#000000', 0.3))
+    r(ctx, x + 9, y + 4, 2, 4, '#2b2b2b'); blob(ctx, x + 10, y + 4, 2, 2, '#e8453c')
+    r(ctx, x + 16, y + 6, 2, 2, '#ffd23f'); r(ctx, x + 20, y + 6, 2, 2, '#7fe3a0'); r(ctx, x + 24, y + 6, 2, 2, '#3a6ee8')
+    r(ctx, x + 5, y + 11, 22, 18, mix(c, '#000000', 0.15)); r(ctx, x + 5, y + 11, 3, 18, mix(c, '#ffffff', 0.2))
+    r(ctx, x + 12, y + 18, 8, 6, '#141826'); r(ctx, x + 13, y + 20, 6, 1, '#e3b54f')
+  },
+  pooltable: (ctx, x, y) => {
+    shadow(ctx, x + 32, y + 31, 32, 3)
+    r(ctx, x + 5, y + 24, 4, 7, K.ol); r(ctx, x + 55, y + 24, 4, 7, K.ol)
+    ob(ctx, x, y - 4, 64, 30, '#5a3520')
+    r(ctx, x + 1, y - 3, 62, 3, '#8a5a35')
+    r(ctx, x + 5, y + 1, 54, 19, '#1f8a56')
+    r(ctx, x + 5, y + 1, 54, 2, '#16683f'); r(ctx, x + 5, y + 1, 2, 19, '#16683f')
+    for (const [a, b] of [[4, 0], [30, -1], [56, 0], [4, 18], [30, 19], [56, 18]]) r(ctx, x + a, y + b, 4, 4, K.ol)
+    for (const [a, b, c] of [[18, 10, '#ffffff'], [40, 8, '#e8453c'], [44, 11, '#ffd23f'], [40, 14, '#3a6ee8'], [47, 8, '#1c1c1c'], [47, 14, '#7a4fd0']]) { r(ctx, x + a, y + b, 3, 3, c); r(ctx, x + a, y + b, 1, 1, '#ffffff') }
+    r(ctx, x + 6, y + 11, 13, 1, '#d8b07a')
+    r(ctx, x, y + 21, 64, 5, '#3a2214')
+  },
   plant: (ctx, x, y) => plant(ctx, x + 16, y + 30),
   tallplant: (ctx, x, y) => plant(ctx, x + 16, y + 30, true)
 }
