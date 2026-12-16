@@ -50,6 +50,12 @@ export default {
   decorating: {offices: 'members', plaza: 'everyone'},
   decorRelays: [],
 
+  // Who can upload a company logo from inside the app (the picture button in
+  // the toolbar): 'members' (people who picked that company in the lobby),
+  // 'everyone', or 'nobody' (then only the `logo:` lines below are used).
+  // Uploaded logos are saved on the same free relays as the attendance record.
+  logoUpload: 'members',
+
   // -------------------------------------------------------------------------
   // Companies. Each one gets a building on the shared plaza and its own office
   // inside. Add a line here to add a company.
