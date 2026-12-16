@@ -11,6 +11,7 @@ import {createWhiteboard} from './whiteboard.js'
 import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
 import {initGuide} from './guide.js'
+import {seatAt, seatTaken, keepsSeat} from './seats.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -45,7 +46,8 @@ const me = {
   id: null, name: '', color: prefs.color || COLORS[0], company: '',
   avatar: isAvatarId(prefs.avatar) ? prefs.avatar : DEFAULT_AVATAR, skin: isSkin(prefs.skin) ? prefs.skin : null,
   map: 'plaza', x: 0, y: 0, rx: 0, ry: 0, dir: 'down',
-  moving: false, from: null, to: null, t0: 0, path: [], away: false, emote: null, emoteAt: 0
+  moving: false, from: null, to: null, t0: 0, path: [], away: false, emote: null, emoteAt: 0,
+  sit: null, pendingSeat: null // see seats.js
 }
 const others = new Map() // userId -> avatar
 const remoteMedia = new Map() // userId -> {cam, screen}
@@ -250,9 +252,9 @@ function leaveArea() {
 function wireRoom(rm) {
   const live = () => room === rm // ignore late events from an area we already left
 
-  posState = rm.makeUserState('pos', {m: me.map, x: me.x, y: me.y, d: me.dir})
+  posState = rm.makeUserState('pos', posValue())
   profState = rm.makeUserState('profile', profile())
-  posState.set({m: me.map, x: me.x, y: me.y, d: me.dir})
+  posState.set(posValue())
   profState.set(profile())
   emoteAction = rm.makeAction('emote')
   rm.getSelf().then(s => { if (live()) me.id = s.userId }).catch(() => {})
@@ -302,7 +304,13 @@ function wireRoom(rm) {
     o.x = v.x
     o.y = v.y
     o.dir = v.d
+    o.sit = v.s ? seatAt(maps[v.m], v.x, v.y) : null
     if (changedMap || o.rx == null) { o.rx = v.x; o.ry = v.y }
+    // two people sat down on the same seat at the same moment: one gives way
+    if (o.sit && me.sit && me.x === o.x && me.y === o.y && !keepsSeat(me.id, userId)) {
+      toast(`${o.name || 'Someone'} sat there first`)
+      leaveSeat(me.sit, me.dir)
+    }
     if (changedMap) refreshPeople()
   }, {replay: true})
 
@@ -354,7 +362,7 @@ function cleanPos(v) {
   const map = maps[me.map]
   if (!v || v.m !== me.map || !Number.isInteger(v.x) || !Number.isInteger(v.y)) return null
   if (v.x < 0 || v.y < 0 || v.x >= map.w || v.y >= map.h) return null
-  return {m: v.m, x: v.x, y: v.y, d: ['up', 'down', 'left', 'right'].includes(v.d) ? v.d : 'down'}
+  return {m: v.m, x: v.x, y: v.y, d: ['up', 'down', 'left', 'right'].includes(v.d) ? v.d : 'down', s: v.s === 1 ? 1 : 0}
 }
 function cleanProfile(v) {
   if (!v || typeof v !== 'object') return null
@@ -639,6 +647,7 @@ addEventListener('keydown', e => {
     e.preventDefault()
     if (!keys.includes(dir)) keys.push(dir)
     me.path = []
+    me.pendingSeat = null
   } else if (e.key === 'Enter') {
     e.preventDefault()
     showTab('chat')
@@ -666,26 +675,107 @@ function tryStep(now) {
     const dy = target[1] - me.y
     dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy > 0 ? 'down' : 'up'
   } else return
-  me.dir = dir
   const map = maps[me.map]
+  // moving while seated stands you up first
+  if (me.sit) {
+    const s = me.sit
+    if (isBlocked(map, target[0], target[1])) {
+      if (s.solid) leaveSeat(s, dir, now) // off the sofa to the nearest free side
+      else { standUp(); me.dir = dir; sendPos() }
+      return
+    }
+    standUp()
+  }
+  me.dir = dir
   if (isBlocked(map, target[0], target[1])) {
     me.path = []
+    // walking into a sofa, armchair or bench sits you on it
+    const seat = keys.length ? seatAt(map, target[0], target[1]) : null
+    if (seat?.solid && sitDown(seat, now)) return
     posState?.set(p => ({...p, d: dir}))
     return
   }
+  stepTo(target, now)
+  sendPos()
+}
+
+function stepTo(target, now) {
   me.moving = true
   me.from = [me.x, me.y]
   me.to = target
   me.t0 = now
   me.x = target[0]
   me.y = target[1]
-  posState?.set({m: me.map, x: me.x, y: me.y, d: dir})
 }
 
 function arrive() {
   me.moving = false
-  const p = portalAt(maps[me.map], me.x, me.y)
-  if (p) teleport(p.to, p.tx, p.ty)
+  const map = maps[me.map]
+  const p = portalAt(map, me.x, me.y)
+  if (p) { teleport(p.to, p.tx, p.ty); return }
+  me.settle = !me.sit
+}
+
+// Called every frame: once you have stopped walking (keys let go, path done),
+// sit down if you stopped on a chair or were on your way to a sofa you clicked.
+function settle() {
+  if (!me.settle || me.moving || keys.length || me.path.length) return
+  me.settle = false
+  const map = maps[me.map]
+  const here = seatAt(map, me.x, me.y)
+  const want = me.pendingSeat
+  me.pendingSeat = null
+  if (here && !here.solid) sitDown(here)
+  else if (want && Math.abs(want.x - me.x) + Math.abs(want.y - me.y) === 1) sitDown(want, performance.now())
+}
+
+// ---------------------------------------------------------------------------
+// Sitting (which places are seats is decided in seats.js)
+// ---------------------------------------------------------------------------
+function posValue() {
+  return {m: me.map, x: me.x, y: me.y, d: me.dir, ...(me.sit ? {s: 1} : {})}
+}
+function sendPos() { posState?.set(posValue()) }
+
+let sitHintShown = localStorage.getItem('oc-sit-hint')
+function sitDown(seat, now) {
+  const taken = seatTaken(others.values(), me.map, seat.x, seat.y)
+  if (taken) { toast(`${taken.name || 'Someone'} is sitting there`); return false }
+  if (seat.x !== me.x || seat.y !== me.y) stepTo([seat.x, seat.y], now ?? performance.now())
+  me.sit = seat
+  me.dir = seat.dir
+  me.path = []
+  sendPos()
+  if (!sitHintShown) {
+    sitHintShown = '1'
+    localStorage.setItem('oc-sit-hint', '1')
+    toast('You sat down. Move to stand up.')
+  }
+  return true
+}
+
+function standUp() {
+  me.sit = null
+}
+
+// Get off a seat you can't stand on (a sofa) onto a free tile next to it,
+// trying the way you pressed first.
+function leaveSeat(s, dir, now) {
+  standUp()
+  const map = maps[me.map]
+  const order = [dir, s.dir, 'down', 'left', 'right', 'up']
+  for (const d of order) {
+    const [dx, dy] = DELTA[d] || [0, 0]
+    const nx = s.x + dx
+    const ny = s.y + dy
+    if ((dx || dy) && !isBlocked(map, nx, ny) && !portalAt(map, nx, ny) && !seatAt(map, nx, ny)?.solid) {
+      me.dir = d
+      stepTo([nx, ny], now ?? performance.now())
+      sendPos()
+      return
+    }
+  }
+  sendPos()
 }
 
 function freeSpotNear(map, x, y) {
@@ -705,8 +795,10 @@ function teleport(mapId, x, y) {
   me.y = me.ry = y
   me.path = []
   keys.length = 0
+  standUp()
+  me.pendingSeat = null
   if (changedArea) { decor.placeChanged(); board.placeChanged(); enterArea(mapId) }
-  else posState?.set({m: me.map, x, y, d: 'down'})
+  else sendPos()
   updateHud()
   refreshPeople()
   computeNear()
@@ -742,6 +834,7 @@ function draw(now) {
     if (t >= 1) arrive()
   }
   if (!me.moving) tryStep(now)
+  if (!me.moving) settle()
 
   // remote smoothing
   for (const o of others.values()) {
@@ -825,7 +918,23 @@ canvas.addEventListener('click', e => {
   const [x, y] = tileAt(e)
   if (decor.click(x, y)) return
   if (board.click(x, y)) return
-  const path = findPath(maps[me.map], me.x, me.y, x, y)
+  const map = maps[me.map]
+  me.pendingSeat = null
+  // clicking a seat walks you there and sits you down
+  const seat = seatAt(map, x, y)
+  if (seat && !(seat.x === me.x && seat.y === me.y)) {
+    if (seat.solid) {
+      for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) {
+        const ax = x + dx
+        const ay = y + dy
+        if (ax === me.x && ay === me.y) { keys.length = 0; me.path = []; if (me.sit) standUp(); sitDown(seat); return }
+        const path = !portalAt(map, ax, ay) && findPath(map, me.x, me.y, ax, ay)
+        if (path) { me.path = path; me.pendingSeat = seat; keys.length = 0; return }
+      }
+      return
+    }
+  }
+  const path = findPath(map, me.x, me.y, x, y)
   if (path) { me.path = path; keys.length = 0 }
 })
 

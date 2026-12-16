@@ -759,7 +759,9 @@ const EMOTE_MS = 3500
 
 export function drawAvatar(ctx, a, now, opts = {}) {
   const cx = a.rx * TILE + TILE / 2
-  const by = a.ry * TILE + TILE - 3 // feet
+  // seated (see seats.js): a.sit.dy nudges the person onto the cushion
+  const sit = a.sit || null
+  const by = a.ry * TILE + TILE - 3 + (sit ? sit.dy || 0 : 0) // feet
   const L = lookOf(a.name)
   // "in conversation" ring on the ground
   if (opts.near) {
@@ -777,7 +779,7 @@ export function drawAvatar(ctx, a, now, opts = {}) {
   }
   // shadow
   ctx.fillStyle = 'rgba(50,35,70,.2)'
-  ell(ctx, cx, by, 11, 4)
+  if (!sit) ell(ctx, cx, by, 11, 4)
   ctx.globalAlpha = a.away ? 0.6 : 1
   // the person's chosen character (avatars.js), drawn by avatar-art.js
   const {hy: headY, hr, lift} = drawCharacter(ctx, a, resolveLook(a, L), cx, by, now)

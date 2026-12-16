@@ -26,12 +26,14 @@ const JACKET = new Set(['suit', 'blazer', 'fedora'])
 export function drawCharacter(ctx, a, L, cx, by, now) {
   const s = 0.8
   const o = L.outfit || 'casual'
-  const fly = !!L.fly
-  const walk = a.moving && !fly ? Math.sin(now / 75) : 0
+  const sit = a.sit || null // seated on a chair (seats.js)
+  const fly = !!L.fly && !sit
+  const walk = a.moving && !fly && !sit ? Math.sin(now / 75) : 0
   const lift = fly ? 9 + Math.sin(now / 320) * 2.5 : 0
-  const bob = a.moving && !fly ? Math.abs(walk) * 1.5 : 0
+  const bob = a.moving && !fly && !sit ? Math.abs(walk) * 1.5 : 0
   const feet = by - lift
-  const top = feet - 30 * s - bob
+  const top = feet - (sit ? 25 : 30) * s - bob
+  const long = LONG.has(o) && !sit
   const back = a.dir === 'up'
   const side = a.dir === 'left' ? -1 : a.dir === 'right' ? 1 : 0
   const shirt = hex(L.shirt)
@@ -41,7 +43,7 @@ export function drawCharacter(ctx, a, L, cx, by, now) {
   const robot = o === 'robot'
 
   // cape flows behind the body
-  if (o === 'cape') {
+  if (o === 'cape' && !sit) {
     ctx.fillStyle = shade(acc, back ? 0 : -0.2)
     const sway = Math.sin(now / 200) * (a.moving || fly ? 3 : 1)
     poly(ctx, [cx - 10 * s, top + 2 * s, cx + 10 * s, top + 2 * s, cx + 14 * s + sway, feet - 2, cx - 14 * s + sway, feet - 2])
@@ -49,7 +51,21 @@ export function drawCharacter(ctx, a, L, cx, by, now) {
 
   // legs and shoes (long clothes cover the legs)
   const shoes = o === 'robot' ? '#5d6a82' : o === 'spacesuit' ? '#cfd5df' : o === 'cape' ? acc : '#2a2630'
-  if (LONG.has(o)) {
+  if (sit) {
+    // seated: knees in front of the seat, or thighs to the side
+    ctx.fillStyle = LONG.has(o) ? shirt : pants
+    if (a.dir === 'down') {
+      rr(ctx, cx - 7 * s, feet - 8 * s, 6 * s, 8 * s, 2.5)
+      rr(ctx, cx + 1 * s, feet - 8 * s, 6 * s, 8 * s, 2.5)
+      ctx.fillStyle = shoes
+      rr(ctx, cx - 7.5 * s, feet - 2 * s, 7 * s, 3.5 * s, 1.5)
+      rr(ctx, cx + 0.5 * s, feet - 2 * s, 7 * s, 3.5 * s, 1.5)
+    } else if (a.dir === 'left' || a.dir === 'right') {
+      const k = a.dir === 'left' ? -1 : 1
+      rr(ctx, cx + (k < 0 ? -12 : 2) * s, feet - 10 * s, 10 * s, 5.5 * s, 2.5)
+      rr(ctx, cx + (k < 0 ? -12 : 7) * s, feet - 10 * s, 5 * s, 10 * s, 2.5)
+    } // facing away: legs hidden under the desk or table
+  } else if (long) {
     ctx.fillStyle = shoes
     ell(ctx, cx - 4 * s, feet - 1, 3.5 * s, 2)
     ell(ctx, cx + 4 * s, feet - 1, 3.5 * s, 2)
@@ -64,7 +80,7 @@ export function drawCharacter(ctx, a, L, cx, by, now) {
   }
 
   // body
-  if (LONG.has(o)) {
+  if (long) {
     ctx.fillStyle = shirt
     poly(ctx, [cx - 10 * s, top + 4 * s, cx + 10 * s, top + 4 * s, cx + 12 * s, feet - 2.5, cx - 12 * s, feet - 2.5])
     rr(ctx, cx - 11 * s, top, 22 * s, 14 * s, 8 * s)
