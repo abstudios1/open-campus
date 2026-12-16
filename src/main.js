@@ -1,3 +1,4 @@
+import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
 import {paintMap, drawAvatar, TILE} from './render.js'
@@ -22,7 +23,7 @@ let camOn = prefs.cam ?? true
 let localStream = null
 let screenStream = null
 let room = null
-let posState, profState, chatAction, emoteAction
+let posState, profState, emoteAction, chat
 
 const me = {
   id: null, name: '', color: prefs.color || COLORS[0], company: '',
@@ -132,8 +133,8 @@ async function enter() {
   profState = room.makeUserState('profile', profile())
   posState.set({m: me.map, x: me.x, y: me.y, d: me.dir})
   profState.set(profile())
-  chatAction = room.makeAction('chat')
   emoteAction = room.makeAction('emote')
+  chat = createChat({room, me, others, maps, campusId, showTab})
 
   room.onPeerJoin(({peerId, userId}) => {
     const o = upsert(userId)
@@ -147,6 +148,7 @@ async function enter() {
     others.delete(userId)
     remoteMedia.delete(userId)
     dropOutgoing(userId)
+    chat.peerLeft(userId)
     refreshPeople()
     renderTiles()
   })
@@ -169,7 +171,7 @@ async function enter() {
     const o = upsert(userId)
     const isNew = !o.name
     Object.assign(o, {name: v.name, color: v.color, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen})
-    if (isNew) sysMsg(`${o.name} is here`)
+    if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId) }
     refreshPeople()
     renderTiles()
   }, {replay: true})
@@ -182,14 +184,6 @@ async function enter() {
     stream.getTracks().forEach(t => { t.onunmute = renderTiles; t.onended = renderTiles })
     renderTiles()
   }, {replay: true})
-
-  chatAction.onMessage((data, {userId}) => {
-    const o = others.get(userId)
-    if (!o || typeof data?.text !== 'string') return
-    if (data.scope === 'map' && data.m !== me.map) return
-    if (data.scope === 'near' && !o.near) return
-    addMsg(o.name, o.color, data.text.slice(0, 500), data.scope, maps[data.m]?.name)
-  })
 
   emoteAction.onMessage((e, {userId}) => {
     const o = others.get(userId)
@@ -402,7 +396,7 @@ addEventListener('keydown', e => {
   } else if (e.key === 'Enter') {
     e.preventDefault()
     showTab('chat')
-    $('#chat-in').focus()
+    chat.focus()
   } else if (e.key === 'm' || e.key === 'M') $('#btn-mic').click()
   else if (e.key === 'v' || e.key === 'V') $('#btn-cam').click()
 })
@@ -628,6 +622,12 @@ function refreshPeople() {
       if (!p.self) {
         row.querySelector('.goto').textContent = p.map === me.map ? 'walk to' : ''
         row.onclick = () => walkTo(others.get(p.id))
+        const dm = document.createElement('button')
+        dm.className = 'dm-btn'
+        dm.textContent = '💬'
+        dm.title = 'Send a private message'
+        dm.onclick = e => { e.stopPropagation(); chat.openDM(p.id) }
+        row.append(dm)
       }
       g.append(row)
     }
@@ -639,53 +639,12 @@ function showTab(name) {
   document.querySelectorAll('#side nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name))
   $('#tab-people').hidden = name !== 'people'
   $('#tab-chat').hidden = name !== 'chat'
-  if (name === 'chat') { unread = 0; $('#unread').hidden = true }
+  if (name === 'chat') chat?.shown()
 }
 document.querySelectorAll('#side nav button').forEach(b => (b.onclick = () => showTab(b.dataset.tab)))
 
-let unread = 0
-const SCOPE_LABEL = {all: '', map: 'office', near: 'nearby'}
-function addMsg(name, color, text, scope, where) {
-  const el = document.createElement('div')
-  el.className = 'msg'
-  const b = document.createElement('b')
-  b.textContent = name
-  b.style.color = color
-  const tag = document.createElement('span')
-  tag.className = 'tag'
-  tag.textContent = SCOPE_LABEL[scope] ? `· ${SCOPE_LABEL[scope]}` : ''
-  const body = document.createElement('div')
-  body.textContent = text
-  el.append(b, tag, body)
-  pushMsg(el)
-  if ($('#tab-chat').hidden) {
-    unread++
-    $('#unread').textContent = unread
-    $('#unread').hidden = false
-  }
-}
 function sysMsg(text) {
-  const el = document.createElement('div')
-  el.className = 'msg sys'
-  el.textContent = text
-  pushMsg(el)
-}
-function pushMsg(el) {
-  const box = $('#messages')
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40
-  box.append(el)
-  while (box.children.length > 300) box.firstChild.remove()
-  if (atBottom) box.scrollTop = box.scrollHeight
-}
-
-$('#chat-form').onsubmit = e => {
-  e.preventDefault()
-  const text = $('#chat-in').value.trim()
-  if (!text) return
-  const scope = document.querySelector('input[name=scope]:checked').value
-  chatAction.send({text, scope, m: me.map})
-  addMsg(me.name, me.color, text, scope)
-  $('#chat-in').value = ''
+  chat?.sys(text)
 }
 
 // ---------------------------------------------------------------------------

@@ -19,7 +19,11 @@ library). The site itself is a handful of static files you can host for free.
   receive your camera/mic
 - **Private zones**: everyone inside a meeting room hears each other, nobody outside does
 - **Screen sharing** (click a shared screen to enlarge it)
-- **Text chat** to everyone, to your current office, or only to people nearby
+- **Text chat** to everyone, to your current office, or only to people nearby, plus
+  private **direct messages**, replies, emoji reactions, @mentions, editing and
+  deleting, unread counters, sound and desktop alerts, typing indicator, links and
+  image previews, **bold** / *italic* / `code`, and sending images or files (up to
+  10 MB) straight to people. Newcomers see recent public messages.
 - **Emotes** (wave, thumbs up, raise hand…), **away** mode, people list with
   "walk to" a colleague, click-to-walk, keyboard movement
 - Invite link, multiple separate campuses (`?campus=name`), optional campus password
@@ -66,7 +70,8 @@ Then share the link. Everyone who opens it lands in the same campus.
 | Change the plaza (fountain, pavilion, café) | `buildPlaza()` in `src/world.js` |
 | Change how things look (floor, desks, trees, avatars) | `src/render.js` |
 | Change colours, buttons, side panel | `src/style.css`, `index.html` |
-| Change behaviour (movement speed, chat, video rules) | `src/main.js` (`STEP_MS`, `computeNear()`, etc.) |
+| Change behaviour (movement speed, video rules) | `src/main.js` (`STEP_MS`, `computeNear()`, etc.) |
+| Change chat (limits, emoji, reactions) | `src/chat.js` (top of file), look in `src/chat.css` |
 | Change how peers connect (relays, TURN) | `src/net.js`, `turnServers` in `src/config.js` |
 
 **Important:** before you share your link, keep `appId` in `src/config.js` unique to
@@ -92,8 +97,10 @@ Every row of a layout must be the same width; the app tells you which row is off
 - **Strict firewalls.** Some corporate networks block direct connections. If someone
   can see people move but gets no video, add a TURN server in `turnServers`
   (free tiers exist, e.g. Metered's Open Relay, or self-host coturn).
-- **Nothing is stored.** No accounts, no database; chat history lives only in each
-  open browser tab. Doors are open to everyone on the campus, so use the campus
+- **Nothing is stored on a server.** No accounts, no database. Recent public
+  messages are kept in each browser (and passed to newcomers by someone online);
+  private messages and files go only to the person they are for and are gone
+  when the tab closes. Doors are open to everyone on the campus, so use the campus
   password for privacy, not office doors.
 - **Signaling.** Peers find each other through free public Nostr relays (only a
   short encrypted handshake goes through them; audio/video/chat is end-to-end

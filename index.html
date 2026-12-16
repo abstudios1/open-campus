@@ -55,15 +55,7 @@
         <button data-tab="chat">Chat <span id="unread" hidden></span></button>
       </nav>
       <div id="tab-people" class="tab"></div>
-      <div id="tab-chat" class="tab" hidden>
-        <div class="chat-scope">
-          <label><input type="radio" name="scope" value="all" checked /> Everyone</label>
-          <label><input type="radio" name="scope" value="map" /> This office</label>
-          <label><input type="radio" name="scope" value="near" /> Nearby</label>
-        </div>
-        <div id="messages"></div>
-        <form id="chat-form"><input id="chat-in" placeholder="Message… (Enter)" autocomplete="off" maxlength="500" /></form>
-      </div>
+      <div id="tab-chat" class="tab" hidden><!-- built by src/chat.js --></div>
     </aside>
     <div id="toolbar">
       <button id="btn-mic" class="round on" title="Mute / unmute (M)"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
