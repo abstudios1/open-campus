@@ -18,6 +18,7 @@
 
 import './meeting.css'
 import {isBlocked, zoneAt, portalAt} from './world.js'
+import {zoneTitle} from './decor-items.js'
 
 const KNOCK_WAIT = 30000 // how long a knock waits for an answer
 const ADMIT_FOR = 60000 // how long "let in" lets you through the door
@@ -253,7 +254,7 @@ export function createMeeting({me, others, maps, board, toast, onWalk}) {
     prompt.dataset.zone = zone.name
     prompt.innerHTML = `
       <div class="ico">${ICON.lock}</div>
-      <div class="txt"><b>${esc(zone.name)} is locked</b><span>People inside are in a meeting. Knock to ask to come in.</span></div>
+      <div class="txt"><b>${esc(zoneTitle(zone))} is locked</b><span>People inside are in a meeting. Knock to ask to come in.</span></div>
       <div class="btns"><button type="button" class="primary knock">${ICON.door}<span>Knock</span></button><button type="button" class="ghost no">Cancel</button></div>`
     prompt.hidden = false
     prompt.querySelector('.knock').onclick = () => knock(zone)
@@ -266,7 +267,7 @@ export function createMeeting({me, others, maps, board, toast, onWalk}) {
     send({t: 'knock', z: zone.name})
     prompt.innerHTML = `
       <div class="ico wait">${ICON.door}</div>
-      <div class="txt"><b>You knocked on ${esc(zone.name)}</b><span>Waiting for someone inside to let you in…</span></div>
+      <div class="txt"><b>You knocked on ${esc(zoneTitle(zone))}</b><span>Waiting for someone inside to let you in…</span></div>
       <div class="btns"><button type="button" class="ghost no">Cancel</button></div>`
     prompt.querySelector('.no').onclick = () => { knocking = null; hidePrompt() }
   }
@@ -347,7 +348,7 @@ export function createMeeting({me, others, maps, board, toast, onWalk}) {
     const locked = isLocked(room)
     bar.classList.toggle('locked', locked)
     bar.querySelector('.lk').innerHTML = locked ? ICON.lock : ICON.door
-    bar.querySelector('b').textContent = room.name
+    bar.querySelector('b').textContent = zoneTitle(room)
     bar.querySelector('.count').textContent = company ? '' : 'Only you so far'
     bar.querySelector('.faces').title = `${people.length} in this room`
     const faces = bar.querySelector('.faces')

@@ -1,19 +1,21 @@
 import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
-import {paintMap, drawAvatar, drawThoughts, TILE, PIXEL} from './render.js'
+import {paintMap, drawAvatar, drawThoughts, STEP_MS, TILE, PIXEL} from './render.js'
 import {isAvatarId, isSkin, DEFAULT_AVATAR} from './avatars.js'
 import {createAvatarPicker} from './avatar-picker.js'
 import {watchForUpdates} from './update-check.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
+import {zoneTitle} from './decor-items.js'
 import {createWhiteboard} from './whiteboard.js'
 import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
 import {initGuide} from './guide.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
 import {createMeeting} from './meeting.js'
+import {zombiesOn, drawZombie} from './zombies.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -31,7 +33,6 @@ const painted = {}
 const getPainted = id => (painted[id] ||= paintMap(maps[id], () => delete painted[id])) // repaint when logos load
 
 const COLORS = ['#4f6bff', '#f08a3c', '#22a874', '#e5487a', '#8b5cf6', '#0ea5c6', '#eab308', '#ef4444', '#64748b', '#14b8a6']
-const STEP_MS = 140
 const R = config.proximityRadius
 
 const prefs = JSON.parse(localStorage.getItem('oc-prefs') || '{}')
@@ -720,7 +721,9 @@ function stepTo(target, now) {
   me.moving = true
   me.from = [me.x, me.y]
   me.to = target
-  me.t0 = now
+  // keep walking smoothly: the next step starts when the last one ended,
+  // not at the next screen frame, so the speed doesn't depend on frame rate
+  me.t0 = me.endAt && now - me.endAt < 40 ? me.endAt : now
   me.x = target[0]
   me.y = target[1]
 }
@@ -849,26 +852,30 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 
+let lastFrame = 0
 function draw(now) {
   // local movement
   if (me.moving) {
     const t = Math.min(1, (now - me.t0) / STEP_MS)
     me.rx = me.from[0] + (me.to[0] - me.from[0]) * t
     me.ry = me.from[1] + (me.to[1] - me.from[1]) * t
-    if (t >= 1) arrive()
+    if (t >= 1) { me.endAt = me.t0 + STEP_MS; arrive() }
   }
   if (!me.moving) tryStep(now)
   if (!me.moving) settle()
 
-  // remote smoothing
+  // remote smoothing: others glide at walking speed (a bit faster, to catch up),
+  // measured in real time so it looks the same on 60 Hz and 120 Hz screens
+  const dt = Math.min(100, now - (lastFrame || now))
+  lastFrame = now
   for (const o of others.values()) {
     if (!visible(o)) continue
     const dx = o.x - o.rx
     const dy = o.y - o.ry
     const d = Math.hypot(dx, dy)
-    if (d > 4) { o.rx = o.x; o.ry = o.y }
+    if (d > 6) { o.rx = o.x; o.ry = o.y }
     else if (d > 0.001) {
-      const s = Math.min(d, 16 / 1000 * (1000 / STEP_MS) * 1.15)
+      const s = Math.min(d, (dt / STEP_MS) * 1.15)
       o.rx += (dx / d) * s
       o.ry += (dy / d) * s
     }
@@ -896,7 +903,10 @@ function draw(now) {
     // leave room for the video strip (top) and toolbar (bottom)
     const padTop = 40 / tz
     const padBottom = 110 / tz
-    tx = mw <= vw ? (mw - vw) / 2 : Math.max(0, Math.min(mw - vw, me.rx * TILE + TILE / 2 - vw / 2))
+    // while the Decorate panel is open on the left, keep the map out from under it
+    const padLeft = decor.isActive() ? Math.min(324, canvas.clientWidth * 0.4) / tz : 0
+    const aw = vw - padLeft
+    tx = mw <= aw ? (mw - aw) / 2 - padLeft : Math.max(-padLeft, Math.min(mw - vw, me.rx * TILE + TILE / 2 - aw / 2 - padLeft))
     ty = mh + padTop + padBottom <= vh
       ? (mh - vh) / 2 + (padBottom - padTop) / 2
       : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
@@ -943,6 +953,8 @@ function draw(now) {
   const list = [...others.values()].filter(o => visible(o) && o.map === me.map)
   const meA = {...me, micOff: !(micOn && hasAudio()), name: me.name}
   list.push(meA)
+  // wandering zombies (zombies.js): drawn in the same row order as people
+  for (const z of zombiesOn(map)) list.push({rx: z.rx, ry: z.ry, zombie: z})
   list.sort((a, b) => a.ry - b.ry)
   const shown = []
   for (const a of list) {
@@ -950,6 +962,7 @@ function draw(now) {
     const ax = a.rx * TILE
     const ay = a.ry * TILE
     if (ax < cam.x - 2 * TILE || ax > cam.x + vw + 2 * TILE || ay < cam.y - 2 * TILE || ay > cam.y + vh + 2 * TILE) continue
+    if (a.zombie) { drawZombie(ctx, a.zombie, TILE); continue }
     drawAvatar(ctx, a, now, {self: a === meA, near: a.near})
     shown.push(a)
   }
@@ -1024,7 +1037,8 @@ setInterval(() => {
   if (z !== lastZone) {
     lastZone = z
     $('#zone-pill').hidden = !z
-    if (z) $('#zone-pill').textContent = (z.private ? '🔒 ' : '') + z.name + (z.private ? ' (private)' : '')
+    if (z) $('#zone-pill').textContent = (z.private ? '🔒 ' : '') + zoneTitle(z) + (z.private ? ' (private)' : '')
+    decor.zoneChanged()
   }
   meeting.tick()
   updateHud()
@@ -1204,7 +1218,7 @@ function toast(text) {
 
 // Test hook (used by the automated browser test)
 window.__campus = {
-  me, others, maps, decor, board, logos, meeting, cleanProfile,
+  me, others, maps, decor, board, logos, meeting, cleanProfile, zombiesOn,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
