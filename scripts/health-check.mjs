@@ -149,7 +149,34 @@ async function checkTurn() {
   else notes.push(`${line} The network this check runs on was failing too, so this says nothing about the relay.${detail}`)
 }
 
+// TEMPORARY experiment (removed before merge): which Metered relay hosts answer from here?
+async function experiment() {
+  const {stunPing} = await import('./turn-probe.mjs')
+  const {lookup} = await import('node:dns/promises')
+  const hmac = await secretLogin('openrelayprojectsecret', 1)
+  const fixed = {username: 'openrelayproject', credential: 'openrelayproject'}
+  const out = []
+  for (const host of ['staticauth.openrelay.metered.ca', 'openrelay.metered.ca', 'global.relay.metered.ca', 'standard.relay.metered.ca', 'a.relay.metered.ca', 'relay.metered.ca']) {
+    let ip = 'not found'
+    try { ip = (await lookup(host, {all: true})).map(a => a.address).join(',') } catch (e) { ip = 'not found ' + e.code }
+    const row = []
+    for (const u of [`turn:${host}:80`, `turn:${host}:80?transport=tcp`, `turn:${host}:443`, `turn:${host}:443?transport=tcp`, `turns:${host}:443?transport=tcp`]) {
+      const ping = await stunPing(u, 4000)
+      let extra = ''
+      if (ping) {
+        const h = await probeTurn(u, hmac, 5000)
+        const f = await probeTurn(u, fixed, 5000)
+        extra = ` [secret login: ${h.ok ? 'ROUTE ' + h.relayed : h.error}] [old fixed login: ${f.ok ? 'ROUTE ' + f.relayed : f.error}]`
+      }
+      row.push(`${u.replace(host, '')} ${ping ? 'reachable' : 'no answer'}${extra}`)
+    }
+    out.push(`EXPERIMENT ${host} (${ip}): ${row.join(' | ')}`)
+  }
+  notes.push(...out)
+}
+
 await Promise.all([
+  experiment(),
   checkSpares(),
   checkTurn(),
   checkSite(),
