@@ -2,6 +2,8 @@ import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
 import {paintMap, drawAvatar, drawThoughts, TILE} from './render.js'
+import {isAvatarId, isSkin, DEFAULT_AVATAR} from './avatars.js'
+import {createAvatarPicker} from './avatar-picker.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
@@ -41,6 +43,7 @@ let posState, profState, emoteAction, chat
 
 const me = {
   id: null, name: '', color: prefs.color || COLORS[0], company: '',
+  avatar: isAvatarId(prefs.avatar) ? prefs.avatar : DEFAULT_AVATAR, skin: isSkin(prefs.skin) ? prefs.skin : null,
   map: 'plaza', x: 0, y: 0, rx: 0, ry: 0, dir: 'down',
   moving: false, from: null, to: null, t0: 0, path: [], away: false, emote: null, emoteAt: 0
 }
@@ -85,11 +88,23 @@ function drawSwatches() {
     b.type = 'button'
     b.style.background = c
     if (c === me.color) b.className = 'sel'
-    b.onclick = () => { me.color = c; drawSwatches() }
+    b.onclick = () => { me.color = c; drawSwatches(); avatarPicker?.refresh() }
     box.append(b)
   }
 }
 drawSwatches()
+
+function savePrefs() {
+  localStorage.setItem('oc-prefs', JSON.stringify({
+    name: me.name, color: me.color, company: me.company, avatar: me.avatar, skin: me.skin, mic: micOn, cam: camOn
+  }))
+}
+
+// Choose your character (avatars.js): on the join screen and later from the
+// More menu. A change is saved for next time and shared with everyone.
+const avatarPicker = createAvatarPicker({me, onChange: () => { savePrefs(); profState?.set(profile()) }})
+avatarPicker.mount($('#avatar-choice'))
+$('#in-name').addEventListener('input', e => { me.name = e.target.value.trim().slice(0, 24); avatarPicker.refresh() })
 
 async function getMedia() {
   const video = {width: {ideal: 320}, height: {ideal: 240}, frameRate: {ideal: 15}}
@@ -133,7 +148,7 @@ $('#join-form').onsubmit = async e => {
   e.preventDefault()
   me.name = $('#in-name').value.trim().slice(0, 24) || 'Guest'
   me.company = sel.value
-  localStorage.setItem('oc-prefs', JSON.stringify({name: me.name, color: me.color, company: me.company, mic: micOn, cam: camOn}))
+  savePrefs()
   $('#join-btn').disabled = true
   $('#join-btn').textContent = 'Joining…'
   try {
@@ -297,7 +312,7 @@ function wireRoom(rm) {
     if (!v) return
     const o = upsert(userId)
     const isNew = !o.name
-    Object.assign(o, {name: v.name, color: v.color, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
+    Object.assign(o, {name: v.name, color: v.color, avatar: v.avatar, skin: v.skin, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
     if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId); decor.peerReady(userId); logos.peerReady(userId) }
     refreshPeople()
     renderTiles()
@@ -345,6 +360,7 @@ function cleanProfile(v) {
   if (!v || typeof v !== 'object') return null
   return {
     name: str(v.name, 24).trim() || 'Guest', color: isColor(v.color) ? v.color : '#888888',
+    avatar: isAvatarId(v.avatar) ? v.avatar : DEFAULT_AVATAR, skin: isSkin(v.skin) ? v.skin : null,
     company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen, thought: cleanThought(v.thought)
   }
 }
@@ -420,7 +436,7 @@ addEventListener('unhandledrejection', e => reportError(e.reason))
 
 function profile() {
   return {
-    name: me.name, color: me.color, company: me.company,
+    name: me.name, color: me.color, avatar: me.avatar, skin: me.skin, company: me.company,
     mic: micOn && hasAudio(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream, thought: me.thought || ''
   }
 }
@@ -1022,7 +1038,7 @@ function toast(text) {
 
 // Test hook (used by the automated browser test)
 window.__campus = {
-  me, others, maps, decor, board, logos,
+  me, others, maps, decor, board, logos, cleanProfile,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
