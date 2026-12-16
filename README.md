@@ -26,7 +26,10 @@ library). The site itself is a handful of static files you can host for free.
   10 MB) straight to people. Newcomers see recent public messages.
 - **Emotes** (wave, thumbs up, raise hand…), **away** mode, people list with
   "walk to" a colleague, click-to-walk, keyboard movement
-- Invite link, multiple separate campuses (`?campus=name`), optional campus password
+- Invite link (brings friends to the same place), multiple separate campuses (`?campus=name`), optional campus password
+- **Built to grow**: companies are grouped into districts automatically, every place is its own
+  small room, and full places open a parallel copy. Reconnects by itself after network drops.
+  See **[SCALING.md](SCALING.md)** for how it works and the path to millions of users.
 
 ## Run it on your computer
 
@@ -72,7 +75,8 @@ Then share the link. Everyone who opens it lands in the same campus.
 | Change colours, buttons, side panel | `src/style.css`, `index.html` |
 | Change behaviour (movement speed, video rules) | `src/main.js` (`STEP_MS`, `computeNear()`, etc.) |
 | Change chat (limits, emoji, reactions) | `src/chat.js` (top of file), look in `src/chat.css` |
-| Change how peers connect (relays, TURN) | `src/net.js`, `turnServers` in `src/config.js` |
+| Change how peers connect (relays, TURN) | `src/net.js`, `turnServers` / `relayUrls` in `src/config.js` |
+| Change how many people fit in a place, video limits, buildings per plaza | `areaCapacity`, `maxVideoPeers`, `districtSize` in `src/config.js` (see [SCALING.md](SCALING.md)) |
 
 **Important:** before you share your link, keep `appId` in `src/config.js` unique to
 you (it already has a random one). Anyone using the same `appId` and campus name

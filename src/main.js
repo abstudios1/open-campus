@@ -2,13 +2,18 @@ import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
 import {paintMap, drawAvatar, TILE} from './render.js'
-import {joinCampus} from './net.js'
-import {initAttendance, attendanceLabel} from './attendance.js'
+import {joinArea} from './net.js'
+import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
 const campusId = (params.get('campus') || 'main').slice(0, 64)
 const relayUrl = params.get('relay') // optional self-hosted relay, e.g. ws://localhost:8787
+const inviteArea = params.get('area') // invite links can point at a place…
+const inviteCopy = Number(params.get('copy')) || 0 // …and at the copy your friends are in
+// How many people fit in one copy of an area. ?cap=N can lower it (for testing).
+const CAPACITY = Math.max(2, Math.min(config.areaCapacity || 40, Number(params.get('cap')) || Infinity))
+const MAX_VIDEO = Math.max(1, config.maxVideoPeers || 10)
 
 const maps = buildWorld(config)
 const painted = {}
@@ -23,7 +28,9 @@ let micOn = prefs.mic ?? true
 let camOn = prefs.cam ?? true
 let localStream = null
 let screenStream = null
-let room = null
+let room = null // network room of the area you are in (null while switching)
+let area = {id: null, copy: 0, close: null} // which area and copy you are connected to
+let areaToken = 0
 let posState, profState, emoteAction, chat
 
 const me = {
@@ -126,24 +133,109 @@ async function enter() {
   me.x = me.rx = spot.x
   me.y = me.ry = spot.y
 
-  room = await joinCampus({config, campusId, relayUrl})
-  const self = await room.getSelf()
-  me.id = self.userId
+  const first = inviteArea && maps[inviteArea] && inviteArea !== me.map ? inviteArea : null
+  if (first) {
+    const m = maps[first]
+    const spot = freeSpotNear(m, m.spawn.x, m.spawn.y)
+    Object.assign(me, {map: first, x: spot.x, y: spot.y, rx: spot.x, ry: spot.y})
+  }
+  inGame = true
+  await enterArea(me.map, {copy: inviteCopy})
 
-  posState = room.makeUserState('pos', {m: me.map, x: me.x, y: me.y, d: me.dir})
-  profState = room.makeUserState('profile', profile())
+  $('#lobby').hidden = true
+  $('#app').hidden = false
+  resize()
+  updateHud()
+  refreshPeople()
+  renderTiles()
+  sysMsg(`Welcome to ${config.campusName}! Walk close to someone to talk.`)
+  setInterval(() => { try { computeNear() } catch (e) { reportError(e) } }, 200)
+  requestAnimationFrame(frame)
+}
+
+// ---------------------------------------------------------------------------
+// Areas: every map (plaza, district, office) is its own network room, so you
+// only connect to the people in the same place as you. See net.js.
+// ---------------------------------------------------------------------------
+let inGame = false
+let attendanceReady = false
+
+async function enterArea(mapId, {copy = 0} = {}) {
+  const token = ++areaToken
+  leaveArea()
+  setStatus(copy > 1 ? `Joining ${maps[mapId].name} (copy ${copy})…` : `Connecting to ${maps[mapId].name}…`)
+  let joined
+  try {
+    joined = await joinArea({
+      config, campusId, relayUrl, areaId: mapId, copy, capacity: CAPACITY, mesh: params.has('mesh'),
+      onFull: n => {
+        if (token !== areaToken) return
+        toast(`${maps[mapId].name} is full, opening copy ${n + 1}`)
+        enterArea(mapId, {copy: n + 1})
+      },
+      onError: err => netError(err)
+    })
+  } catch (err) {
+    if (token !== areaToken) return
+    console.error(err)
+    setStatus('Could not connect. Retrying…', true)
+    retryTimer = setTimeout(() => token === areaToken && enterArea(mapId, {copy}), 4000)
+    return
+  }
+  if (token !== areaToken) { joined.close().catch(() => {}); return }
+  room = joined.room
+  area = {id: mapId, copy: joined.copy, close: joined.close}
+  wireRoom(room)
+  setStatus(null)
+  updateHud()
+  refreshPeople()
+  renderTiles()
+}
+
+let retryTimer
+function leaveArea() {
+  clearTimeout(retryTimer)
+  if (area.close) area.close().catch(() => {})
+  area = {id: null, copy: 0, close: null}
+  room = null
+  posState = profState = emoteAction = null
+  for (const id of [...others.keys()]) dropOutgoing(id)
+  others.clear()
+  remoteMedia.clear()
+  renderTiles()
+  refreshPeople()
+}
+
+function wireRoom(rm) {
+  const live = () => room === rm // ignore late events from an area we already left
+
+  posState = rm.makeUserState('pos', {m: me.map, x: me.x, y: me.y, d: me.dir})
+  profState = rm.makeUserState('profile', profile())
   posState.set({m: me.map, x: me.x, y: me.y, d: me.dir})
   profState.set(profile())
-  emoteAction = room.makeAction('emote')
-  chat = createChat({room, me, others, maps, campusId, showTab})
+  emoteAction = rm.makeAction('emote')
+  rm.getSelf().then(s => { if (live()) me.id = s.userId }).catch(() => {})
+  // chat and check-in/out are created once and re-attached to each new place
+  if (chat) chat.attach(rm)
+  else chat = createChat({room: rm, me, others, maps, campusId, showTab})
+  if (attendanceReady) attachAttendance(rm)
+  else {
+    attendanceReady = true
+    initAttendance({
+      room: rm, campusId, me, others, toast, sysMsg, onChange: refreshPeople,
+      companyName: id => config.companies.find(c => c.id === id)?.name || 'Guest'
+    })
+  }
 
-  room.onPeerJoin(({peerId, userId}) => {
+  rm.onPeerJoin(({peerId, userId}) => {
+    if (!live()) return
     const o = upsert(userId)
     o.peerId = peerId
     refreshPeople()
   }, {replay: true})
 
-  room.onPeerLeave(({userId}) => {
+  rm.onPeerLeave(({userId}) => {
+    if (!live()) return
     const o = others.get(userId)
     if (o) sysMsg(`${o.name} left`)
     others.delete(userId)
@@ -154,9 +246,11 @@ async function enter() {
     renderTiles()
   })
 
-  posState.onChange((v, {userId, self, removed}) => {
+  posState.onChange((raw, {userId, self, removed}) => {
+    if (!live()) return
     if (self) return
-    if (removed || !v) return
+    const v = !removed && cleanPos(raw)
+    if (!v) return
     const o = upsert(userId)
     const changedMap = o.map !== v.m
     o.map = v.m
@@ -167,8 +261,10 @@ async function enter() {
     if (changedMap) refreshPeople()
   }, {replay: true})
 
-  profState.onChange((v, {userId, self, removed}) => {
-    if (self || removed || !v) return
+  profState.onChange((raw, {userId, self, removed}) => {
+    if (!live()) return
+    const v = !self && !removed && cleanProfile(raw)
+    if (!v) return
     const o = upsert(userId)
     const isNew = !o.name
     Object.assign(o, {name: v.name, color: v.color, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen})
@@ -177,7 +273,8 @@ async function enter() {
     renderTiles()
   }, {replay: true})
 
-  room.onPeerStream((stream, {userId, metadata}) => {
+  rm.onPeerStream((stream, {userId, metadata}) => {
+    if (!live()) return
     const type = metadata?.type === 'screen' ? 'screen' : 'cam'
     const m = remoteMedia.get(userId) || {}
     m[type] = stream
@@ -187,25 +284,109 @@ async function enter() {
   }, {replay: true})
 
   emoteAction.onMessage((e, {userId}) => {
+    if (!live() || !allow(userId)) return
     const o = others.get(userId)
     if (o && typeof e === 'string' && e.length <= 4) { o.emote = e; o.emoteAt = performance.now() }
   })
 
-  initAttendance({
-    room, campusId, me, others, toast, sysMsg, onChange: refreshPeople,
-    companyName: id => config.companies.find(c => c.id === id)?.name || 'Guest'
-  })
-
-  $('#lobby').hidden = true
-  $('#app').hidden = false
-  resize()
-  updateHud()
-  refreshPeople()
-  renderTiles()
-  sysMsg(`Welcome to ${config.campusName}! Walk close to someone to talk.`)
-  setInterval(computeNear, 200)
-  requestAnimationFrame(frame)
 }
+
+// Flood protection: at most 8 chat messages / emotes per person per 5 seconds.
+const recent = new Map()
+function allow(userId) {
+  const now = Date.now()
+  const list = (recent.get(userId) || []).filter(t => now - t < 5000)
+  list.push(now)
+  recent.set(userId, list)
+  return list.length <= 8
+}
+
+// Everything that arrives from other browsers is checked before use, so one
+// broken or malicious client can't crash or confuse everyone else.
+const isColor = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
+const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '')
+function cleanPos(v) {
+  const map = maps[me.map]
+  if (!v || v.m !== me.map || !Number.isInteger(v.x) || !Number.isInteger(v.y)) return null
+  if (v.x < 0 || v.y < 0 || v.x >= map.w || v.y >= map.h) return null
+  return {m: v.m, x: v.x, y: v.y, d: ['up', 'down', 'left', 'right'].includes(v.d) ? v.d : 'down'}
+}
+function cleanProfile(v) {
+  if (!v || typeof v !== 'object') return null
+  return {
+    name: str(v.name, 24).trim() || 'Guest', color: isColor(v.color) ? v.color : '#888888',
+    company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Connection health: a status banner, automatic reconnects, error reporting
+// ---------------------------------------------------------------------------
+const statusEl = document.createElement('div')
+statusEl.id = 'net-status'
+statusEl.hidden = true
+statusEl.setAttribute('role', 'status')
+Object.assign(statusEl.style, {
+  position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 50,
+  padding: '6px 14px', borderRadius: '999px', font: '13px system-ui, sans-serif',
+  background: 'rgba(20,24,40,.85)', color: '#fff', pointerEvents: 'none'
+})
+document.body.append(statusEl)
+function setStatus(text, bad) {
+  statusEl.hidden = !text
+  statusEl.textContent = text || ''
+  statusEl.style.background = bad ? 'rgba(180,40,40,.9)' : 'rgba(20,24,40,.85)'
+}
+
+let turnHintShown = false
+function netError(err) {
+  console.warn('[network]', err.code, err.message)
+  if (err.code === 'relay-failed') setStatus('Connection to the meeting service is unstable. Retrying…', true)
+  if (err.code === 'peer-connect-failed' && !err.turnConfigured && !turnHintShown) {
+    turnHintShown = true
+    toast('Could not reach someone directly (strict firewall). A TURN server fixes this: see README.')
+  }
+}
+
+// When the network comes back (Wi-Fi drop, laptop wakes up) and we can't see
+// anyone, reconnect to the area we are in.
+function reconnectIfAlone() {
+  if (!inGame || !area.id || !navigator.onLine) return
+  if (room && Object.keys(room.getPeers()).length) return
+  enterArea(me.map, {copy: area.copy})
+}
+addEventListener('online', () => { toast('Back online'); reconnectIfAlone() })
+
+// Self-heal: if we've been alone in a place for a while, quietly rejoin in case
+// the first connection attempt was lost. Backs off so a truly empty place
+// doesn't keep reconnecting.
+const HEAL_DELAYS = [15000, 45000, 120000, 300000]
+let healTries = 0
+let aloneSince = 0
+setInterval(() => {
+  if (!inGame || !room || document.visibilityState !== 'visible') return
+  if (Object.keys(room.getPeers()).length) { healTries = 0; aloneSince = 0; return }
+  aloneSince ||= Date.now()
+  if (Date.now() - aloneSince < HEAL_DELAYS[Math.min(healTries, HEAL_DELAYS.length - 1)]) return
+  healTries++
+  aloneSince = 0
+  enterArea(me.map, {copy: area.copy})
+}, 5000)
+addEventListener('offline', () => setStatus('You are offline. Waiting for the network…', true))
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && lastHidden && Date.now() - lastHidden > 60000) reconnectIfAlone()
+  lastHidden = document.visibilityState === 'hidden' ? Date.now() : 0
+})
+let lastHidden = 0
+
+// Never let one unexpected error take the whole app down silently.
+let lastErrToast = 0
+function reportError(e) {
+  console.error(e)
+  if (Date.now() - lastErrToast > 10000) { lastErrToast = Date.now(); toast('Something went wrong, but you are still connected') }
+}
+addEventListener('error', e => reportError(e.error || e.message))
+addEventListener('unhandledrejection', e => reportError(e.reason))
 
 function profile() {
   return {
@@ -233,6 +414,8 @@ function computeNear() {
   const myZone = zoneAt(map, me.x, me.y)
   const myPriv = myZone?.private ? myZone : null
   let changed = false
+  const want = new Set() // who we should be talking to right now
+  const candidates = []
   for (const o of others.values()) {
     let near = false
     let dist = Infinity
@@ -245,6 +428,14 @@ function computeNear() {
     }
     o.dist = dist
     o.inPrivate = !!myPriv
+    if (near) candidates.push(o)
+  }
+  // In a crowd, only connect audio/video to the closest few people, so your
+  // upload bandwidth and CPU stay reasonable however many people gather.
+  candidates.sort((a, b) => a.dist - b.dist || (a.id < b.id ? -1 : 1))
+  for (const o of candidates.slice(0, MAX_VIDEO)) want.add(o)
+  for (const o of others.values()) {
+    const near = want.has(o)
     if (near !== o.near) {
       o.near = near
       changed = true
@@ -270,6 +461,7 @@ function setOutgoing(o, on) {
 }
 
 function sendMediaTo(o) {
+  if (!room) return
   let s = outgoing.get(o.id)
   if (!s) outgoing.set(o.id, (s = {peerId: o.peerId}))
   if (localStream && !s.cam) {
@@ -427,7 +619,7 @@ function tryStep(now) {
   const map = maps[me.map]
   if (isBlocked(map, target[0], target[1])) {
     me.path = []
-    posState.set(p => ({...p, d: dir}))
+    posState?.set(p => ({...p, d: dir}))
     return
   }
   me.moving = true
@@ -436,7 +628,7 @@ function tryStep(now) {
   me.t0 = now
   me.x = target[0]
   me.y = target[1]
-  posState.set({m: me.map, x: me.x, y: me.y, d: dir})
+  posState?.set({m: me.map, x: me.x, y: me.y, d: dir})
 }
 
 function arrive() {
@@ -456,12 +648,14 @@ function freeSpotNear(map, x, y) {
 }
 
 function teleport(mapId, x, y) {
+  const changedArea = mapId !== me.map
   me.map = mapId
   me.x = me.rx = x
   me.y = me.ry = y
   me.path = []
   keys.length = 0
-  posState.set({m: me.map, x, y, d: 'down'})
+  if (changedArea) enterArea(mapId)
+  else posState?.set({m: me.map, x, y, d: 'down'})
   updateHud()
   refreshPeople()
   computeNear()
@@ -484,6 +678,11 @@ function resize() {
 addEventListener('resize', resize)
 
 function frame(now) {
+  try { draw(now) } catch (e) { reportError(e) }
+  requestAnimationFrame(frame)
+}
+
+function draw(now) {
   // local movement
   if (me.moving) {
     const t = Math.min(1, (now - me.t0) / STEP_MS)
@@ -547,9 +746,13 @@ function frame(now) {
   const meA = {...me, micOff: !(micOn && hasAudio()), name: me.name}
   list.push(meA)
   list.sort((a, b) => a.ry - b.ry)
-  for (const a of list) drawAvatar(ctx, a, now, {self: a === meA, near: a.near})
-
-  requestAnimationFrame(frame)
+  for (const a of list) {
+    // skip avatars that are off screen (matters in a crowded plaza)
+    const ax = a.rx * TILE
+    const ay = a.ry * TILE
+    if (ax < cam.x - 2 * TILE || ax > cam.x + vw + 2 * TILE || ay < cam.y - 2 * TILE || ay > cam.y + vh + 2 * TILE) continue
+    drawAvatar(ctx, a, now, {self: a === meA, near: a.near})
+  }
 }
 
 canvas.addEventListener('mousedown', () => document.activeElement?.blur())
@@ -580,9 +783,9 @@ function walkTo(o) {
 let lastZone = null
 function updateHud() {
   const map = maps[me.map]
-  $('#loc').textContent = '📍 ' + map.name
+  $('#loc').textContent = '📍 ' + map.name + (area.copy > 1 ? ` · copy ${area.copy}` : '')
   const n = [...others.values()].filter(visible).length
-  $('#conn').textContent = n ? `${n + 1} online` : 'Only you so far: share the invite link'
+  $('#conn').textContent = !room ? 'Connecting…' : n ? `${n + 1} here` : 'Only you here so far: share the invite link'
 }
 
 setInterval(() => {
@@ -605,7 +808,7 @@ function refreshPeople() {
     if (!groups.has(p.map)) groups.set(p.map, [])
     groups.get(p.map).push(p)
   }
-  const order = [me.map, 'plaza', ...Object.keys(maps)]
+  const order = [me.map, ...groups.keys()]
   for (const mapId of [...new Set(order)]) {
     const people = groups.get(mapId)
     if (!people) continue
@@ -667,7 +870,7 @@ $('#btn-screen').onclick = async () => {
   screenStream.getVideoTracks()[0].addEventListener('ended', stopScreen)
   $('#btn-screen').className = 'round active'
   for (const o of others.values()) if (o.near) sendMediaTo(o)
-  profState.set(profile())
+  profState?.set(profile())
   renderTiles()
 }
 
@@ -682,20 +885,20 @@ function stopScreen() {
   screenStream.getTracks().forEach(t => t.stop())
   screenStream = null
   $('#btn-screen').className = 'round'
-  profState.set(profile())
+  profState?.set(profile())
   renderTiles()
 }
 
 document.querySelectorAll('.emote').forEach(b => (b.onclick = () => {
   me.emote = b.dataset.e
   me.emoteAt = performance.now()
-  emoteAction.send(me.emote)
+  emoteAction?.send(me.emote)
 }))
 
 $('#btn-away').onclick = () => {
   me.away = !me.away
   $('#btn-away').className = 'round' + (me.away ? ' active' : '')
-  profState.set(profile())
+  profState?.set(profile())
   refreshPeople()
   computeNear()
   toast(me.away ? 'You are away: audio and video paused' : 'Welcome back')
@@ -705,6 +908,8 @@ $('#btn-invite').onclick = async () => {
   const u = new URL(location.href)
   u.search = ''
   u.searchParams.set('campus', campusId)
+  u.searchParams.set('area', me.map)
+  if (area.copy > 1) u.searchParams.set('copy', area.copy)
   if (relayUrl) u.searchParams.set('relay', relayUrl)
   try {
     await navigator.clipboard.writeText(u.toString())
@@ -715,7 +920,8 @@ $('#btn-invite').onclick = async () => {
 }
 
 $('#btn-leave').onclick = async () => {
-  try { await room.leave() } catch {}
+  inGame = false
+  leaveArea()
   localStream?.getTracks().forEach(t => t.stop())
   screenStream?.getTracks().forEach(t => t.stop())
   location.reload()
@@ -730,4 +936,4 @@ function toast(text) {
 }
 
 // Test hook (used by the automated browser test)
-window.__campus = {me, others, maps, teleport: (m, x, y) => teleport(m, x, y)}
+window.__campus = {me, others, maps, teleport: (m, x, y) => teleport(m, x, y), area: () => ({...area, close: undefined, connected: !!room, peers: room ? Object.keys(room.getPeers()).length : 0})}

@@ -66,27 +66,7 @@ export function initAttendance(opts) {
     peers: new Map(), // userId -> {in, out, today}
     seenOnline: new Map() // userId -> {name, company} (remember names after people leave)
   }
-  state.shared = opts.room.makeUserState('attend', publicStatus())
-  state.shared.set(publicStatus())
-
-  state.shared.onChange((v, {userId, self, removed}) => {
-    if (self) return
-    if (removed || !v) { state.peers.delete(userId); return refreshAll() }
-    const before = state.peers.get(userId)
-    const now = {in: isNum(v.in) ? v.in : null, out: isNum(v.out) ? v.out : null, today: isNum(v.today) ? v.today : 0}
-    state.peers.set(userId, now)
-    const who = person(userId)
-    if (now.in && now.in !== before?.in) {
-      logTeam(userId, 'in', now.in)
-      if (before && who.name) opts.sysMsg(`${who.name} checked in`)
-    }
-    if (!now.in && now.out && now.out !== before?.out) {
-      logTeam(userId, 'out', now.out)
-      if (before && who.name) opts.sysMsg(`${who.name} checked out`)
-    }
-    refreshAll()
-  }, {replay: true})
-
+  attachAttendance(opts.room)
   buildUi()
   refreshAll()
 
@@ -103,6 +83,34 @@ export function initAttendance(opts) {
     refreshAll()
   }).catch(err => console.warn('Shared attendance record unavailable', err))
   setInterval(() => { state.shared.set(publicStatus()); refreshAll() }, 60000)
+}
+
+// Called again each time you move to another place (each place is its own
+// network room, see enterArea in main.js).
+let attachGen = 0
+export function attachAttendance(room) {
+  const gen = ++attachGen
+  state.peers.clear()
+  state.shared = room.makeUserState('attend', publicStatus())
+  state.shared.set(publicStatus())
+
+  state.shared.onChange((v, {userId, self, removed}) => {
+    if (self || gen !== attachGen) return
+    if (removed || !v) { state.peers.delete(userId); return refreshAll() }
+    const before = state.peers.get(userId)
+    const now = {in: isNum(v.in) ? v.in : null, out: isNum(v.out) ? v.out : null, today: isNum(v.today) ? v.today : 0}
+    state.peers.set(userId, now)
+    const who = person(userId)
+    if (now.in && now.in !== before?.in) {
+      logTeam(userId, 'in', now.in)
+      if (before && who.name) state.sysMsg(`${who.name} checked in`)
+    }
+    if (!now.in && now.out && now.out !== before?.out) {
+      logTeam(userId, 'out', now.out)
+      if (before && who.name) state.sysMsg(`${who.name} checked out`)
+    }
+    refreshAll()
+  }, {replay: true})
 }
 
 function publishDay(day) {

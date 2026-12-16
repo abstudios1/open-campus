@@ -52,7 +52,7 @@ export function createChat({room, me, others, maps, campusId, showTab}) {
       <button type="button" class="cx-icon cx-bell" title="Sound and desktop alerts for direct messages and @mentions">🔔</button>
     </div>
     <div class="chat-scope">
-      <label><input type="radio" name="scope" value="all" checked /> Everyone</label>
+      <label><input type="radio" name="scope" value="all" checked /> Everyone here</label>
       <label><input type="radio" name="scope" value="map" /> This office</label>
       <label><input type="radio" name="scope" value="near" /> Nearby</label>
     </div>
@@ -84,10 +84,9 @@ export function createChat({room, me, others, maps, campusId, showTab}) {
   const fileIn = q('.cx-file')
   const bell = q('.cx-bell')
 
-  const chatA = room.makeAction('chat')
-  const xA = room.makeAction('chat-x')
-  const fileA = room.makeAction('chat-file')
-  const histA = room.makeAction('chat-hist', {kind: 'request'})
+  // The network room changes whenever you walk into another place (see
+  // enterArea in main.js); attach() re-creates these for the new room.
+  let chatA, xA, fileA, histA
 
   const msgs = new Map() // id -> message
   const convs = new Map() // key -> {key, userId, name, color, ids: [], unread, left}
@@ -841,81 +840,89 @@ export function createChat({room, me, others, maps, campusId, showTab}) {
     return true
   }
 
-  chatA.onMessage((data, {userId}) => {
-    const o = others.get(userId)
-    if (!o || typeof data?.text !== 'string') return
-    const scope = ['all', 'map', 'near', 'dm'].includes(data.scope) ? data.scope : 'all'
-    if (scope !== 'dm' && !inScope(scope, data.m, o)) return
-    const m = {
-      id: typeof data.id === 'string' ? data.id.slice(0, 40) : uid(), from: userId, to: scope === 'dm' ? me.id : undefined,
-      name: o.name, color: o.color, text: data.text.slice(0, MAX_TEXT), ts: Date.now(), scope, where: maps[data.m]?.name
-    }
-    if (data.reply?.id) m.reply = {id: str(data.reply.id, 40), name: str(data.reply.name, 40), text: str(data.reply.text, 120)}
-    typers.delete(convKeyOf(m) + '|' + userId)
-    add(m)
-    drawTyping()
-  })
-
-  fileA.onMessage((data, {userId, metadata: md}) => {
-    const o = others.get(userId)
-    if (!o || !md || typeof md.id !== 'string' || msgs.has(md.id)) return
-    const scope = ['all', 'map', 'near', 'dm'].includes(md.scope) ? md.scope : 'all'
-    if (scope !== 'dm' && !inScope(scope, md.m, o)) return
-    const type = str(md.type, 80) || 'application/octet-stream'
-    // Never render anything that could run script (e.g. SVG/HTML) inline.
-    const safeType = /^image\/(png|jpeg|gif|webp)$/.test(type) ? type : 'application/octet-stream'
-    const blob = new Blob([data], {type: safeType})
-    const file = {name: str(md.name, 120) || 'file', size: blob.size, type: safeType, url: URL.createObjectURL(blob)}
-    const m = {id: md.id.slice(0, 40), from: userId, to: scope === 'dm' ? me.id : undefined, name: o.name, color: o.color, text: '', ts: Date.now(), scope, where: maps[md.m]?.name, file}
-    if (md.reply?.id) m.reply = {id: str(md.reply.id, 40), name: str(md.reply.name, 40), text: str(md.reply.text, 120)}
-    add(m)
-  })
-
-  xA.onMessage((d, {userId}) => {
-    const o = others.get(userId)
-    if (!o || !d || typeof d !== 'object') return
-    if (d.t === 'typing') {
-      const scope = d.scope
-      if (scope !== 'dm' && !inScope(scope, d.m, o)) return
-      const key = scope === 'dm' ? 'dm:' + userId : ROOM
-      typers.set(key + '|' + userId, {name: o.name, until: Date.now() + 4000})
+  function attach(room) {
+    chatA = room.makeAction('chat')
+    xA = room.makeAction('chat-x')
+    fileA = room.makeAction('chat-file')
+    histA = room.makeAction('chat-hist', {kind: 'request'})
+    askedHistory = false
+    chatA.onMessage((data, {userId}) => {
+      const o = others.get(userId)
+      if (!o || typeof data?.text !== 'string') return
+      const scope = ['all', 'map', 'near', 'dm'].includes(data.scope) ? data.scope : 'all'
+      if (scope !== 'dm' && !inScope(scope, data.m, o)) return
+      const m = {
+        id: typeof data.id === 'string' ? data.id.slice(0, 40) : uid(), from: userId, to: scope === 'dm' ? me.id : undefined,
+        name: o.name, color: o.color, text: data.text.slice(0, MAX_TEXT), ts: Date.now(), scope, where: maps[data.m]?.name
+      }
+      if (data.reply?.id) m.reply = {id: str(data.reply.id, 40), name: str(data.reply.name, 40), text: str(data.reply.text, 120)}
+      typers.delete(convKeyOf(m) + '|' + userId)
+      add(m)
       drawTyping()
-      return
-    }
-    const m = msgs.get(d.id)
-    if (!m || m.sys) return
-    if (isDM(m) && m.from !== userId && m.to !== userId) return
-    if (d.t === 'react' && typeof d.e === 'string' && d.e.length <= 8) {
-      const users = (m.reactions[d.e] ||= new Set())
-      d.on ? users.add(userId) : users.delete(userId)
-      rerender(m)
-    } else if (d.t === 'edit' && m.from === userId && typeof d.text === 'string') {
-      m.text = d.text.slice(0, MAX_TEXT)
-      m.edited = true
-      rerender(m)
-      saveSoon()
-    } else if (d.t === 'del' && m.from === userId) {
-      m.deleted = true
-      m.text = ''
-      if (m.file?.url) URL.revokeObjectURL(m.file.url)
-      m.file = null
-      rerender(m)
-      saveSoon()
-    }
-  })
+    })
 
-  // Newcomers ask one peer for recent "everyone" messages.
-  histA.onRequest(() => {
-    return convs.get(ROOM).ids.map(id => msgs.get(id))
-      .filter(m => m && !m.sys && !m.deleted && m.scope === 'all')
-      .slice(-60)
-      .map(m => ({
-        id: m.id, from: m.from, name: m.from === me.id ? me.name : m.name, color: m.from === me.id ? me.color : m.color,
-        text: m.text, ts: m.ts, scope: 'all', reply: m.reply,
-        file: m.file ? {name: m.file.name, size: m.file.size, type: m.file.type} : undefined
-      }))
-  })
+    fileA.onMessage((data, {userId, metadata: md}) => {
+      const o = others.get(userId)
+      if (!o || !md || typeof md.id !== 'string' || msgs.has(md.id)) return
+      const scope = ['all', 'map', 'near', 'dm'].includes(md.scope) ? md.scope : 'all'
+      if (scope !== 'dm' && !inScope(scope, md.m, o)) return
+      const type = str(md.type, 80) || 'application/octet-stream'
+      // Never render anything that could run script (e.g. SVG/HTML) inline.
+      const safeType = /^image\/(png|jpeg|gif|webp)$/.test(type) ? type : 'application/octet-stream'
+      const blob = new Blob([data], {type: safeType})
+      const file = {name: str(md.name, 120) || 'file', size: blob.size, type: safeType, url: URL.createObjectURL(blob)}
+      const m = {id: md.id.slice(0, 40), from: userId, to: scope === 'dm' ? me.id : undefined, name: o.name, color: o.color, text: '', ts: Date.now(), scope, where: maps[md.m]?.name, file}
+      if (md.reply?.id) m.reply = {id: str(md.reply.id, 40), name: str(md.reply.name, 40), text: str(md.reply.text, 120)}
+      add(m)
+    })
+
+    xA.onMessage((d, {userId}) => {
+      const o = others.get(userId)
+      if (!o || !d || typeof d !== 'object') return
+      if (d.t === 'typing') {
+        const scope = d.scope
+        if (scope !== 'dm' && !inScope(scope, d.m, o)) return
+        const key = scope === 'dm' ? 'dm:' + userId : ROOM
+        typers.set(key + '|' + userId, {name: o.name, until: Date.now() + 4000})
+        drawTyping()
+        return
+      }
+      const m = msgs.get(d.id)
+      if (!m || m.sys) return
+      if (isDM(m) && m.from !== userId && m.to !== userId) return
+      if (d.t === 'react' && typeof d.e === 'string' && d.e.length <= 8) {
+        const users = (m.reactions[d.e] ||= new Set())
+        d.on ? users.add(userId) : users.delete(userId)
+        rerender(m)
+      } else if (d.t === 'edit' && m.from === userId && typeof d.text === 'string') {
+        m.text = d.text.slice(0, MAX_TEXT)
+        m.edited = true
+        rerender(m)
+        saveSoon()
+      } else if (d.t === 'del' && m.from === userId) {
+        m.deleted = true
+        m.text = ''
+        if (m.file?.url) URL.revokeObjectURL(m.file.url)
+        m.file = null
+        rerender(m)
+        saveSoon()
+      }
+    })
+
+    // Newcomers ask one peer for recent "everyone" messages.
+    histA.onRequest(() => {
+      return convs.get(ROOM).ids.map(id => msgs.get(id))
+        .filter(m => m && !m.sys && !m.deleted && m.scope === 'all')
+        .slice(-60)
+        .map(m => ({
+          id: m.id, from: m.from, name: m.from === me.id ? me.name : m.name, color: m.from === me.id ? me.color : m.color,
+          text: m.text, ts: m.ts, scope: 'all', reply: m.reply,
+          file: m.file ? {name: m.file.name, size: m.file.size, type: m.file.type} : undefined
+        }))
+    })
+  }
   let askedHistory = false
+  attach(room)
   async function askHistory(userId) {
     if (askedHistory) return
     askedHistory = true
@@ -931,6 +938,7 @@ export function createChat({room, me, others, maps, campusId, showTab}) {
   return {
     sys,
     openDM,
+    attach,
     // call when the chat tab becomes visible
     shown() {
       const c = convs.get(current)

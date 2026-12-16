@@ -24,10 +24,25 @@ function fill(grid, x, y, w, h, ch) {
   for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) grid[j][i] = ch
 }
 
-function buildPlaza(cfg) {
-  const companies = cfg.companies
-  const cols = Math.max(3, Math.min(companies.length, 4))
-  const rows = Math.max(1, Math.ceil(companies.length / cols))
+// Where building number `i` (of `n` on one plaza) stands, and its door.
+function slot(n, i) {
+  const cols = Math.max(3, Math.min(n, 4))
+  const col = i % cols
+  const row = Math.floor(i / cols)
+  const x0 = 3 + col * COL_STEP
+  const y0 = 2 + row * ROW_STEP
+  const doorX = x0 + Math.floor(BUILDING_W / 2)
+  const doorY = y0 + BUILDING_H - 1
+  return {x0, y0, doorX, doorY, outside: {x: doorX, y: doorY + 1}}
+}
+
+// A plaza: a street of buildings at the top, shared commons at the bottom.
+// `node.items` are the buildings: companies (door -> their office) or, on a
+// big campus, whole districts (door -> that district's own plaza).
+function buildPlaza(cfg, node) {
+  const items = node.items
+  const cols = Math.max(3, Math.min(items.length, 4))
+  const rows = Math.max(1, Math.ceil(items.length / cols))
   const W = cols * COL_STEP + 4
   const commonsTop = 2 + rows * ROW_STEP
   const H = commonsTop + 17
@@ -48,18 +63,12 @@ function buildPlaza(cfg) {
   const midX = Math.floor(W / 2)
   fill(g, midX - 1, 2 + BUILDING_H, 2, commonsTop - 2 - BUILDING_H + 3, 'r')
 
-  companies.forEach((c, i) => {
-    const col = i % cols
-    const row = Math.floor(i / cols)
-    const x0 = 3 + col * COL_STEP
-    const y0 = 2 + row * ROW_STEP
-    fill(g, x0, y0, BUILDING_W, BUILDING_H, 'B')
-    const doorX = x0 + Math.floor(BUILDING_W / 2)
-    const doorY = y0 + BUILDING_H - 1
-    g[doorY][doorX] = 'O'
-    buildings.push({id: c.id, name: c.name, color: c.color, x: x0, y: y0, w: BUILDING_W, h: BUILDING_H})
-    portals.push({x: doorX, y: doorY, to: c.id})
-    c._door = {x: doorX, y: doorY + 1}
+  items.forEach((it, i) => {
+    const s = slot(items.length, i)
+    fill(g, s.x0, s.y0, BUILDING_W, BUILDING_H, 'B')
+    g[s.doorY][s.doorX] = 'O'
+    buildings.push({id: it.id, name: it.name, color: it.color, x: s.x0, y: s.y0, w: BUILDING_W, h: BUILDING_H})
+    portals.push({x: s.doorX, y: s.doorY, to: it.id}) // lands on the target's spawn
   })
 
   // --- commons ---------------------------------------------------------
@@ -88,6 +97,14 @@ function buildPlaza(cfg) {
   g[cy + 2][cfX + 10] = 'K'
   g[cy + 3][cfX + 10] = 'K'
 
+  // a district has a gate in its bottom hedge that leads back up a level
+  if (node.parentId) {
+    fill(g, midX - 1, cy + 11, 2, H - 1 - (cy + 11), 'r')
+    g[H - 1][midX] = 'O'
+    const back = slot(node.siblings, node.index)
+    portals.push({x: midX, y: H - 1, to: node.parentId, tx: back.outside.x, ty: back.outside.y})
+  }
+
   // scatter some trees on grass, away from paths and doors
   const rand = rng(W * 31 + H)
   for (let n = 0; n < W * 0.8; n++) {
@@ -103,10 +120,10 @@ function buildPlaza(cfg) {
   }
 
   return {
-    id: 'plaza',
-    name: `${cfg.campusName} Plaza`,
+    id: node.id,
+    name: node.name,
     kind: 'plaza',
-    color: '#7a8cff',
+    color: node.color,
     grid: g,
     w: W,
     h: H,
@@ -121,7 +138,7 @@ function buildPlaza(cfg) {
   }
 }
 
-function buildOffice(c) {
+function buildOffice(c, back) {
   const layout = typeof c.layout === 'object' ? c.layout : LAYOUTS[c.layout || 'small']
   if (!layout) throw new Error(`Company "${c.id}": unknown layout "${c.layout}"`)
   const width = layout.grid[0].length
@@ -137,7 +154,7 @@ function buildOffice(c) {
     row.forEach((ch, x) => {
       if (ch === '1') {
         row[x] = 'O'
-        portals.push({x, y, to: 'plaza', tx: c._door.x, ty: c._door.y})
+        portals.push({x, y, to: back.to, tx: back.x, ty: back.y})
         if (!spawn) spawn = {x, y: y - 1}
       }
     })
@@ -156,22 +173,86 @@ function buildOffice(c) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The world is a tree, so it can grow to any number of companies while every
+// single map stays small (fast to draw, and few people per network room):
+//
+//   plaza (campus square)
+//     ├─ up to `districtSize` buildings: a company office, or a district
+//     │    └─ a district is another plaza with up to `districtSize` buildings…
+//
+// With 12 buildings per plaza that is 12 companies on one plaza, 144 with one
+// level of districts, 1,728 with two, 20,736 with three, and so on.
+// Maps are only built when someone first walks into them.
+// ---------------------------------------------------------------------------
 export function buildWorld(cfg) {
   const ids = new Set()
   for (const c of cfg.companies) {
     if (!/^[a-zA-Z0-9_-]+$/.test(c.id)) throw new Error(`Company id "${c.id}" must be letters/numbers`)
-    if (ids.has(c.id) || c.id === 'plaza') throw new Error(`Duplicate company id "${c.id}"`)
+    if (ids.has(c.id) || c.id === 'plaza' || c.id.startsWith('district-')) throw new Error(`Duplicate or reserved company id "${c.id}"`)
     ids.add(c.id)
   }
-  const plaza = buildPlaza(cfg)
-  const maps = {plaza}
-  for (const c of cfg.companies) maps[c.id] = buildOffice(c)
-  // plaza door -> office spawn
-  for (const p of plaza.portals) {
-    p.tx = maps[p.to].spawn.x
-    p.ty = maps[p.to].spawn.y
+  const D = Math.max(2, Math.min(12, cfg.districtSize || 12))
+  const nodes = new Map() // plaza/district id -> {id, name, items, parentId, index, siblings}
+  const parentOf = new Map() // company id -> {parentId, index, siblings}
+
+  function addNode(id, name, color, list, parentId, index, siblings) {
+    const node = {id, name, color, parentId, index, siblings, items: []}
+    nodes.set(id, node)
+    if (list.length <= D) {
+      list.forEach((c, i) => {
+        node.items.push(c)
+        parentOf.set(c.id, {parentId: id, index: i, siblings: list.length})
+      })
+      return node
+    }
+    // split into at most D groups of D^k companies each
+    let size = 1
+    while (size * D < list.length) size *= D
+    const groups = []
+    for (let i = 0; i < list.length; i += size) groups.push(list.slice(i, i + size))
+    groups.forEach((grp, i) => {
+      const cid = id === 'plaza' ? `district-${i + 1}` : `${id}.${i + 1}`
+      const label = cid.slice('district-'.length)
+      const span = grp.length === 1 ? grp[0].name : `${grp[0].name} … ${grp[grp.length - 1].name}`
+      const child = addNode(cid, `District ${label} (${span})`, '#5b8def', grp, id, i, groups.length)
+      node.items.push({id: cid, name: `District ${label}`, color: child.color})
+    })
+    return node
   }
-  return maps
+  addNode('plaza', `${cfg.campusName} Plaza`, '#7a8cff', cfg.companies, null, 0, 1)
+  const companies = new Map(cfg.companies.map(c => [c.id, c]))
+
+  const cache = new Map()
+  function getMap(id) {
+    if (typeof id !== 'string') return undefined
+    if (cache.has(id)) return cache.get(id)
+    let map
+    if (nodes.has(id)) map = buildPlaza(cfg, nodes.get(id))
+    else if (companies.has(id)) {
+      const p = parentOf.get(id)
+      const door = slot(p.siblings, p.index).outside
+      map = buildOffice(companies.get(id), {to: p.parentId, x: door.x, y: door.y})
+    } else return undefined
+    // doors that lead into another map land on that map's spawn point
+    for (const portal of map.portals) {
+      if (portal.tx == null) {
+        Object.defineProperties(portal, {
+          tx: {get: () => getMap(portal.to).spawn.x, enumerable: true},
+          ty: {get: () => getMap(portal.to).spawn.y, enumerable: true}
+        })
+      }
+    }
+    map.parentId = nodes.get(id)?.parentId ?? parentOf.get(id)?.parentId ?? null
+    cache.set(id, map)
+    return map
+  }
+
+  // `maps.someId` works like a plain object, but builds maps on demand.
+  return new Proxy({}, {
+    get: (_, id) => getMap(id),
+    has: (_, id) => nodes.has(id) || companies.has(id)
+  })
 }
 
 export function isBlocked(map, x, y) {

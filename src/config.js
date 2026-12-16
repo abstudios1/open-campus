@@ -18,6 +18,22 @@ export default {
   // How close (in tiles) two people must be to hear and see each other.
   proximityRadius: 3,
 
+  // ---- Growth & stability -------------------------------------------------
+  // Every place (the plaza, each district, each office) is its own network
+  // room. When a place is full, newcomers get a parallel copy of it (copy 2,
+  // copy 3, ...), so the campus as a whole has no upper limit.
+  areaCapacity: 30, // people in one copy of a place
+  maxVideoPeers: 10, // at most this many nearby people get your camera/mic at once
+  maxDirectPeers: 8, // direct connections per browser inside a crowded copy (4..32)
+
+  // Plazas hold up to this many buildings (max 12). With more companies than
+  // that, buildings are grouped into districts, each with its own plaza.
+  districtSize: 12,
+
+  // Optional: your own Nostr relays for finding peers (more reliable than the
+  // free public ones once you have many users). Example: ['wss://relay.example.com']
+  relayUrls: [],
+
   // Optional TURN servers, for people behind strict company firewalls where a
   // direct peer-to-peer connection fails. Free tiers exist (see README).
   // Example: [{urls: 'turn:your.turn.server:3478', username: 'u', credential: 'p'}]
