@@ -17,7 +17,7 @@ const MAX_VIDEO = Math.max(1, config.maxVideoPeers || 10)
 
 const maps = buildWorld(config)
 const painted = {}
-const getPainted = id => (painted[id] ||= paintMap(maps[id]))
+const getPainted = id => (painted[id] ||= paintMap(maps[id], () => delete painted[id])) // repaint when logos load
 
 const COLORS = ['#4f6bff', '#f08a3c', '#22a874', '#e5487a', '#8b5cf6', '#0ea5c6', '#eab308', '#ef4444', '#64748b', '#14b8a6']
 const STEP_MS = 140
