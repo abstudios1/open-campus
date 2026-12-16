@@ -35,6 +35,12 @@ library). The site itself is a handful of static files you can host for free.
   document or meeting link). Changes are shared live, kept after a reload and saved
   on free public relays. Decorations are painted once into the map picture, so they
   don't slow the app down.
+- **Shared whiteboard** for meetings: toolbar button, the B key, or walk up to a whiteboard on
+  the map and press X. Pen, highlighter, line, arrow, rectangle, circle, text, sticky notes,
+  8 colours, 3 sizes, eraser, undo/redo, clear and "Save image" (PNG). Everyone in the same room
+  sees each line and each other's pointer live. Inside a room the board belongs to that room
+  (a private room's board only goes to the people inside); elsewhere it belongs to the place.
+  Kept peer to peer in each person's browser for 30 days, no server. Test: `npm run test:whiteboard`.
 - Invite link (brings friends to the same place), multiple separate campuses (`?campus=name`), optional campus password
 - **Built to grow**: companies are grouped into districts automatically, every place is its own
   small room, and full places open a parallel copy. Reconnects by itself after network drops.
@@ -85,6 +91,7 @@ Then share the link. Everyone who opens it lands in the same campus.
 | Add or redraw a decoration object, change placement rules | `src/decor-items.js` (`ITEMS`) |
 | Change an office's built-in decorations | `decor` list of that layout in `src/layouts.js` |
 | Who may decorate (everyone / company members / nobody) | `decorating` in `src/config.js` |
+| Whiteboard tools, colours, limits | top of `src/whiteboard.js`; its look: variables at the top of `src/whiteboard.css` |
 | Change colours, buttons, side panel | `src/style.css`, `index.html` |
 | Change behaviour (movement speed, video rules) | `src/main.js` (`STEP_MS`, `computeNear()`, etc.) |
 | Change chat (limits, emoji, reactions) | `src/chat.js` (top of file), look in `src/chat.css` |
