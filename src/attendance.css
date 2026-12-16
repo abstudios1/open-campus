@@ -21,3 +21,8 @@
 .att-dl { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 16px; }
 .att-dl .pill { padding: 8px 12px; font-size: 12px; }
 .att-note { font-size: 11px; color: var(--muted, #6f7590); line-height: 1.4; }
+.att-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.att-pick { margin-top: 10px; padding: 4px 8px; border: 1px solid var(--line, #e5e7f0); border-radius: 8px; font: inherit; font-size: 12px; background: var(--surface, #fff); color: inherit; }
+.att-meta { flex: 1; }
+.att-total { font-size: 13px; }
+.att-conn { font-size: 11px; color: var(--muted, #6f7590); margin-top: 6px; }
