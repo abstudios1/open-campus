@@ -1,20 +1,21 @@
 // ---------------------------------------------------------------------------
-//  Dominoes for two, played live with someone in the same place.
+//  Dominoes for 2 to 4 players ("Americano" rules), played live in the same place.
 //
 //  How people use it:
 //  - Walk up to a games table (in the office lounge, or any table placed with
 //    Decorate) and press X, or open More → Play dominoes.
-//  - Pick someone in the same place and press Invite. They get a card with
-//    Accept / No thanks. When they accept, the game opens for both.
+//  - Invite up to three people in the same place. They get a card with
+//    Accept / No thanks. Others can also take a free seat with Join. When at
+//    least two are seated, the host presses Start.
 //  - Anyone else in the place can Watch a game that is going on.
-//  The rules are in dominoes-game.js (classic "draw" dominoes, double-six,
-//  first to 100 points).
+//  The rules are in dominoes-game.js ("Americano": score when the open ends
+//  add up to a multiple of 5, first to 151 points).
 //
-//  How it works with no server: the person who sends the invite "hosts" the
+//  How it works with no server: the person who opens the table "hosts" the
 //  game. Their browser shuffles the tiles, checks every move and sends the
-//  table (the line, scores, how many tiles each player holds) to everyone in
-//  the place, peer to peer, like chat. Each player's own tiles go only to
-//  that player. If one of the two players leaves, the game ends.
+//  table (the tiles down, scores, how many tiles each player holds) to
+//  everyone in the place, peer to peer, like chat. Each player's own tiles go
+//  only to that player. If a player leaves during a game, the game ends.
 //
 //  Everything for this feature is in this file, dominoes-game.js and
 //  dominoes.css; main.js only calls the small API returned at the bottom.
@@ -98,66 +99,118 @@ export function drawTile(ctx, x, y, s, a, b, vertical, {hot = false, last = fals
   half(ctx, vertical ? x : x + s, vertical ? y + s : y, s, b, vertical)
 }
 
-// --- laying out the line of tiles as a snake -------------------------------------
-// Units: one tile is 2 x 1. The first tile sits in the middle; the right arm
-// grows right and turns down at the edge, the left arm grows left and turns up.
+// --- laying out the tiles on the table --------------------------------------------
+// Units: one tile is 2 x 1. The first tile sits in the middle.
+// Without a spinner the line snakes: the right side grows right and turns down
+// at the edge, the left side grows left and turns up.
+// With a spinner (a double first) the four sides go straight out: left,
+// right, up and down; the table scales down to fit.
 const HALF_W = 9
-export function layout(line, left) {
+const flip = t => [t[1], t[0]]
+
+function snake(line, left) {
   const out = []
-  if (!line.length) return {tiles: out, endL: {x: -1, y: -0.5, dir: -1}, endR: {x: 1, y: -0.5, dir: 1}}
   const o = line[left]
-  const dbl = t => t[0] === t[1]
-  if (dbl(o)) out.push({i: left, x: -0.5, y: -1, v: true, a: o[0], b: o[1]})
-  else out.push({i: left, x: -1, y: -0.5, v: false, a: o[0], b: o[1]})
-  const startX = dbl(o) ? 0.5 : 1
+  out.push({i: left, x: -1, y: -0.5, v: false, a: o[0], b: o[1], t: o})
+  const ends = {}
   function arm(list, side) {
     // side 1 = right arm (turns down), -1 = left arm (turns up)
     let dir = side
-    let cx = startX * side // edge where the next tile starts
+    let cx = side // edge where the next tile starts
     let cy = 0 // centre of the current row
-    let end = null
     for (const {t, i} of list) {
       // the number touching the line comes first
       const [near, far] = side === 1 ? [t[0], t[1]] : [t[1], t[0]]
-      // doubles lie in line here (crossways only for the first tile), so
-      // rows never bump into each other
-      const len = 2
-      const next = cx + dir * len
+      const next = cx + dir * 2
       if (Math.abs(next) > HALF_W) {
         // turn: a standing tile under (or over) the end of the row
         const x = dir === 1 ? cx - 1 : cx
         const y = side === 1 ? cy + 0.5 : cy - 2.5
-        out.push({i, x, y, v: true, a: side === 1 ? near : far, b: side === 1 ? far : near})
+        out.push({i, x, y, v: true, a: side === 1 ? near : far, b: side === 1 ? far : near, t})
         cy += side * 2
         cx = dir === 1 ? cx - 1 : cx + 1
         dir = -dir
         continue
       }
       const x = dir === 1 ? cx : cx - 2
-      out.push({i, x, y: cy - 0.5, v: false, a: dir === 1 ? near : far, b: dir === 1 ? far : near})
+      out.push({i, x, y: cy - 0.5, v: false, a: dir === 1 ? near : far, b: dir === 1 ? far : near, t})
       cx = next
     }
-    end = {x: cx, y: cy - 0.5, dir}
-    return end
+    return {x: dir === 1 ? cx : cx - 1, y: cy - 0.5}
   }
   const right = []
   for (let i = left + 1; i < line.length; i++) right.push({t: line[i], i})
   const lefts = []
   for (let i = left - 1; i >= 0; i--) lefts.push({t: line[i], i})
-  const endR = arm(right, 1)
-  const endL = arm(lefts, -1)
-  return {tiles: out, endL, endR}
+  ends.R = arm(right, 1)
+  ends.L = arm(lefts, -1)
+  return {tiles: out, ends}
+}
+
+/** Where every tile goes. `ends` = where a new tile would go, per side. */
+export function layout(pub) {
+  if (!pub.root) return {tiles: [], ends: {R: {x: -0.5, y: -0.5}}}
+  const {root, arms} = pub
+  if (root[0] !== root[1]) {
+    // one line: left arm (turned round), the first tile, right arm
+    const line = [...arms.L.slice().reverse().map(flip), root, ...arms.R]
+    return snake(line, arms.L.length)
+  }
+  // a spinner: the four sides go out like a pinwheel. Each goes straight,
+  // then bends a quarter turn (right side bends down, bottom bends left, left
+  // bends up, top bends right), so the sides never run into each other.
+  const tiles = [{x: -0.5, y: -1, v: true, a: root[0], b: root[1], t: root}]
+  const ends = {}
+  for (const [k, rot, start, limit] of [['R', 0, 0.5, 13], ['D', 1, 1, 5], ['L', 2, 0.5, 13], ['U', 3, 1, 5]]) {
+    const list = arms[k]
+    const spots = pinwheelSpots(list.length + 1, start, limit)
+    list.forEach((t, i) => tiles.push(spin(spots[i], rot, t)))
+    const nx = spin(spots[list.length], rot, [0, 0])
+    ends[k] = {x: nx.nearX, y: nx.nearY}
+  }
+  return {tiles, ends}
+}
+
+// Spots for n tiles of one side, in a frame where the side goes right and
+// bends down. Each spot: a rectangle and the centre of the half that touches
+// the line.
+function pinwheelSpots(n, start, limit) {
+  const out = []
+  let c = start
+  let col = null // x of the column after the bend
+  let y = 0
+  for (let i = 0; i < n; i++) {
+    if (col == null && c + 2 > limit && i > 0) { col = c - 1; y = 0.5 }
+    if (col == null) { out.push({x: c, y: -0.5, w: 2, h: 1, nx: c + 0.5, ny: 0}); c += 2 }
+    else { out.push({x: col, y, w: 1, h: 2, nx: col + 0.5, ny: y + 0.5}); y += 2 }
+  }
+  return out
+}
+// Turns a spot by rot quarter turns (clockwise on screen) round the centre.
+function spin(sp, rot, t) {
+  const turn = (x, y) => [[x, y], [-y, x], [-x, -y], [y, -x]][rot]
+  const [ax, ay] = turn(sp.x, sp.y)
+  const [bx, by] = turn(sp.x + sp.w, sp.y + sp.h)
+  const x = Math.min(ax, bx)
+  const y = Math.min(ay, by)
+  const w = Math.abs(bx - ax)
+  const h = Math.abs(by - ay)
+  const [nx, ny] = turn(sp.nx, sp.ny)
+  const v = h > w
+  const nearFirst = v ? ny < y + 1 : nx < x + 1
+  return {x, y, v, a: nearFirst ? t[0] : t[1], b: nearFirst ? t[1] : t[0], t, nearX: nx - 0.5, nearY: ny - 0.5}
 }
 
 // --- the feature -------------------------------------------------------------------
 export function createDominoes({me, others, maps, toast}) {
   let room = null
   let action = null
-  const games = new Map() // gameId -> public table (from its host, or ours)
-  let mine = null // {g, host: bool, idx, state (host only), hand (guest), map}
-  let watching = null // gameId we look at without playing
-  let outInvite = null // {g, to, at, timer}
-  const inInvites = new Map() // gameId -> {from, name, at, timer}
+  const games = new Map() // tableId -> public table (from its host, or ours)
+  let mine = null // {g, host, idx, map, hand (guest), state + players (host)}
+  let watching = null // tableId we look at without playing
+  let joining = null // tableId we asked to join
+  const outInvites = new Map() // userId -> {g, timer}
+  const inInvites = new Map() // tableId -> {from, card, timer}
   let selected = null // tile picked in hand, waiting for a side
   let open_ = false
 
@@ -172,19 +225,22 @@ export function createDominoes({me, others, maps, toast}) {
   }
   function send(data, target) {
     if (!action) return
+    if (Array.isArray(target) && !target.length) return
     action.send(data, target ? {target} : undefined).catch(() => {})
   }
   const nameOf = id => (id === me.id ? me.name : others.get(id)?.name) || 'Someone'
   const colorOf = id => (id === me.id ? me.color : others.get(id)?.color) || '#5b6cff'
+  const seat = id => ({id, name: short(nameOf(id)), color: colorOf(id)})
 
   // --- host side ---------------------------------------------------------------
   function publicOf(m) {
     const s = m.state
+    const base = {t: 'pub', g: m.g, map: m.map, players: m.players, at: Date.now()}
+    if (!s) return {...base, status: 'wait'}
     return {
-      t: 'pub', g: m.g, map: m.map, players: m.players,
-      line: s.line, left: s.left, counts: s.hands.map(h => h.length), pile: s.pile.length,
+      ...base, root: s.root, arms: s.arms, counts: s.hands.map(h => h.length), pile: s.pile.length,
       turn: s.turn, scores: s.scores, status: s.status, result: s.result, round: s.round,
-      last: s.last, must: s.mustPlay, reveal: s.status === 'play' ? null : s.hands, at: Date.now()
+      last: s.last, must: s.mustPlay, total: G.count(s), reveal: s.status === 'play' ? null : s.hands
     }
   }
   function publish() {
@@ -192,8 +248,9 @@ export function createDominoes({me, others, maps, toast}) {
     const pub = publicOf(mine)
     games.set(mine.g, pub)
     send(pub)
-    send({t: 'hand', g: mine.g, h: mine.state.hands[1]}, mine.players[1].id)
-    if (!open_ && pub.status === 'play' && pub.turn === 0 && pub.last?.p === 1) toast('Dominoes: your turn')
+    if (mine.state) mine.players.forEach((p, i) => i && send({t: 'hand', g: mine.g, h: mine.state.hands[i]}, p.id))
+    const s = mine.state
+    if (s && !open_ && s.status === 'play' && s.turn === 0 && s.last?.p !== 0) toast('Dominoes: your turn')
     render()
   }
   function hostMove(p, m) {
@@ -202,27 +259,50 @@ export function createDominoes({me, others, maps, toast}) {
     publish()
     return null
   }
+  function addPlayer(id) {
+    if (!mine?.host || mine.state || mine.players.length >= G.MAX_PLAYERS) return false
+    if (mine.players.some(p => p.id === id) || !others.has(id)) return false
+    mine.players.push(seat(id))
+    publish()
+    return true
+  }
+  function startGame() {
+    if (!mine?.host || mine.state || mine.players.length < G.MIN_PLAYERS) return
+    for (const [id, v] of outInvites) { clearTimeout(v.timer); send({t: 'cancel', g: v.g}, id) }
+    outInvites.clear()
+    mine.state = G.newRound({players: mine.players.length})
+    selected = null
+    publish()
+  }
 
   // --- messages ----------------------------------------------------------------
   function cleanPub(m, from) {
-    if (!okId(m.g) || !Array.isArray(m.players) || m.players.length !== 2) return null
+    if (!okId(m.g) || !Array.isArray(m.players) || m.players.length < 1 || m.players.length > G.MAX_PLAYERS) return null
     const players = m.players.map(p => ({id: String(p?.id || '').slice(0, 64), name: short(p?.name), color: okColor(p?.color)}))
-    if (players[0].id !== from) return null // only the host speaks for a game
-    const line = Array.isArray(m.line) ? m.line.slice(0, 28).filter(G.isTile) : []
-    const two = v => (Array.isArray(v) && v.length === 2 ? v.map(n => Math.max(0, Math.min(999, Number(n) | 0))) : [0, 0])
-    const hands = Array.isArray(m.reveal) && m.reveal.length === 2 ? m.reveal.map(h => (Array.isArray(h) ? h.slice(0, 28).filter(G.isTile) : [])) : null
+    if (players[0].id !== from) return null // only the host speaks for a table
+    const n = players.length
+    const status = ['wait', 'play', 'round', 'match'].includes(m.status) ? m.status : 'wait'
+    const base = {t: 'pub', g: m.g, map: String(m.map || ''), players, status, at: Date.now()}
+    if (status === 'wait') return base
+    if (n < 2) return null
+    const nums = (v, max) => (Array.isArray(v) && v.length === n ? v.map(x => Math.max(0, Math.min(max, Number(x) | 0))) : new Array(n).fill(0))
+    const armOf = a => (Array.isArray(a) ? a.slice(0, 27).filter(G.isTile) : [])
+    const arms = {}
+    for (const k of G.SIDES) arms[k] = armOf(m.arms?.[k])
+    const seatOk = v => (Number.isInteger(v) && v >= 0 && v < n ? v : null)
     return {
-      t: 'pub', g: m.g, map: String(m.map || ''), players, line,
-      left: Math.max(0, Math.min(line.length - 1, Number(m.left) | 0)),
-      counts: two(m.counts), pile: Math.max(0, Math.min(28, Number(m.pile) | 0)),
-      turn: m.turn === 1 ? 1 : 0, scores: two(m.scores),
-      status: ['play', 'round', 'match'].includes(m.status) ? m.status : 'play',
+      ...base, root: G.isTile(m.root) ? m.root : null, arms,
+      counts: nums(m.counts, 28), pile: Math.max(0, Math.min(28, Number(m.pile) | 0)),
+      turn: seatOk(m.turn) ?? 0, scores: nums(m.scores, 9999),
       result: m.result && typeof m.result === 'object'
-        ? {winner: m.result.winner === 0 || m.result.winner === 1 ? m.result.winner : null, how: m.result.how === 'blocked' ? 'blocked' : 'domino', points: Math.max(0, Number(m.result.points) | 0)}
+        ? {winner: seatOk(m.result.winner), how: ['blocked', 'target'].includes(m.result.how) ? m.result.how : 'domino', points: Math.max(0, Number(m.result.points) | 0)}
         : null,
-      round: Math.max(1, Number(m.round) | 0),
-      last: m.last && typeof m.last === 'object' ? {p: m.last.p === 1 ? 1 : 0, k: String(m.last.k || ''), side: m.last.side === 'L' ? 'L' : 'R', tile: G.isTile(m.last.tile) ? m.last.tile : null} : null,
-      must: G.isTile(m.must) ? m.must : null, reveal: hands, at: Date.now()
+      round: Math.max(1, Number(m.round) | 0), total: Math.max(0, Number(m.total) | 0),
+      last: m.last && typeof m.last === 'object'
+        ? {p: seatOk(m.last.p) ?? 0, k: String(m.last.k || '').slice(0, 8), side: G.SIDES.includes(m.last.side) ? m.last.side : null, tile: G.isTile(m.last.tile) ? m.last.tile : null, points: Math.max(0, Number(m.last.points) | 0)}
+        : null,
+      must: G.isTile(m.must) ? m.must : null,
+      reveal: Array.isArray(m.reveal) && m.reveal.length === n ? m.reveal.map(armOf) : null
     }
   }
 
@@ -232,15 +312,28 @@ export function createDominoes({me, others, maps, toast}) {
       if (!allow(from, 'pub', 40)) return
       const pub = cleanPub(m, from)
       if (!pub || pub.map !== me.map) return
-      const isNewForMe = mine && !mine.host && mine.g === pub.g && !games.has(pub.g)
       games.set(pub.g, pub)
+      const idx = pub.players.findIndex(p => p.id === me.id)
+      if (idx > 0 && (!mine || mine.g !== pub.g) && (joining === pub.g || (mine == null && inJoin.has(pub.g)))) {
+        // we were let in
+        mine = {g: pub.g, host: false, idx, map: me.map, hand: []}
+        joining = null
+        inJoin.delete(pub.g)
+        watching = null
+        openPanel()
+      }
       if (mine && !mine.host && mine.g === pub.g) {
-        if (isNewForMe) openPanel()
-        if (pub.turn === mine.idx && pub.status === 'play' && document.hidden === false && !open_) toast('Dominoes: your turn')
+        if (idx < 0) { mine = null; toast('You are no longer at that table') }
+        else {
+          mine.idx = idx
+          if (pub.status === 'play' && pub.turn === idx && pub.last?.p !== idx && !open_) toast('Dominoes: your turn')
+        }
       }
       render()
     } else if (t === 'hand') {
-      if (!mine || mine.host || mine.g !== m.g || mine.players[0].id !== from) return
+      if (!mine || mine.host || mine.g !== m.g) return
+      const pub = games.get(m.g)
+      if (!pub || pub.players[0].id !== from) return
       mine.hand = Array.isArray(m.h) ? m.h.slice(0, 28).filter(G.isTile) : []
       if (selected && !mine.hand.some(t => G.sameTile(t, selected))) selected = null
       render()
@@ -250,34 +343,44 @@ export function createDominoes({me, others, maps, toast}) {
       showInvite(m.g, from)
     } else if (t === 'cancel') {
       dropInvite(m.g)
-    } else if (t === 'acc') {
-      if (!outInvite || outInvite.g !== m.g || outInvite.to !== from) return
-      clearTimeout(outInvite.timer)
-      outInvite = null
-      if (mine) { send({t: 'end', g: m.g, why: 'busy'}, from); return }
-      startHosting(m.g, from)
+    } else if (t === 'acc' || t === 'join') {
+      if (!mine?.host || mine.g !== m.g || !allow(from, 'join', 6)) return
+      const inv = outInvites.get(from)
+      if (t === 'acc' && (!inv || inv.g !== m.g)) return
+      if (inv) { clearTimeout(inv.timer); outInvites.delete(from) }
+      if (!addPlayer(from)) send({t: 'full', g: m.g}, from)
+    } else if (t === 'full') {
+      if (joining === m.g || inJoin.has(m.g)) {
+        joining = null
+        inJoin.delete(m.g)
+        toast('That table is full or has started')
+        render()
+      }
     } else if (t === 'dec' || t === 'busy') {
-      if (!outInvite || outInvite.g !== m.g || outInvite.to !== from) return
-      clearTimeout(outInvite.timer)
-      outInvite = null
-      toast(t === 'busy' ? `${nameOf(from)} is already in a game` : `${nameOf(from)} said no thanks`)
+      const inv = outInvites.get(from)
+      if (!inv || inv.g !== m.g) return
+      clearTimeout(inv.timer)
+      outInvites.delete(from)
+      toast(t === 'busy' ? `${nameOf(from)} is already at a table` : `${nameOf(from)} said no thanks`)
       render()
     } else if (t === 'mv') {
-      if (!mine?.host || mine.g !== m.g || mine.players[1].id !== from || !allow(from, 'mv', 30)) return
+      if (!mine?.host || mine.g !== m.g || !allow(from, 'mv', 30)) return
+      const p = mine.players.findIndex(x => x.id === from)
+      if (p <= 0) return
       const mv = m.m && typeof m.m === 'object' ? m.m : {}
-      if (mv.k === 'again') { if (mine.state.status !== 'play') { mine.state = G.nextRound(mine.state); selected = null; publish() } return }
-      if (mv.k === 'quit') { endGame(`${nameOf(from)} left the game`); return }
-      const err = hostMove(1, {k: mv.k, tile: mv.tile, side: mv.side})
-      if (err) send({t: 'hand', g: mine.g, h: mine.state.hands[1]}, from) // resync
+      if (mv.k === 'quit') { playerLeft(from, `${nameOf(from)} left the table`); return }
+      if (!mine.state) return
+      if (mv.k === 'again') { if (mine.state.status !== 'play') again(); return }
+      const err = hostMove(p, {k: mv.k, tile: mv.tile, side: mv.side})
+      if (err) send({t: 'hand', g: mine.g, h: mine.state.hands[p]}, from) // resync
     } else if (t === 'end') {
       if (!okId(m.g)) return
       const pub = games.get(m.g)
-      if (pub && pub.players[0].id !== from && !(mine?.g === m.g)) return
-      if (mine && mine.g === m.g && (mine.host ? mine.players[1].id === from : mine.players[0].id === from)) {
-        const why = m.why === 'busy' ? `${nameOf(from)} is already in a game` : `${nameOf(from)} ended the game`
+      if (!pub || pub.players[0].id !== from) return
+      if (mine && mine.g === m.g) {
         mine = null
         selected = null
-        toast(why)
+        toast(m.why === 'left' ? 'A player left, so the game ended' : `${nameOf(from)} closed the table`)
       }
       games.delete(m.g)
       if (watching === m.g) watching = null
@@ -287,27 +390,49 @@ export function createDominoes({me, others, maps, toast}) {
       if (mine?.host) send(publicOf(mine), from)
     }
   }
+  const inJoin = new Set() // tables whose invite we accepted, waiting to be seated
 
-  function startHosting(g, guest) {
-    mine = {
-      g, host: true, idx: 0, map: me.map,
-      players: [{id: me.id, name: short(me.name), color: me.color}, {id: guest, name: short(nameOf(guest)), color: colorOf(guest)}],
-      state: G.newRound()
+  // a player left: before the start they just lose their seat; during a game it ends
+  function playerLeft(id, why) {
+    if (!mine?.host) return
+    const i = mine.players.findIndex(p => p.id === id)
+    if (i <= 0) return
+    if (!mine.state) {
+      mine.players.splice(i, 1)
+      toast(why)
+      publish()
+      return
     }
-    watching = null
+    send({t: 'end', g: mine.g, why: 'left'})
+    games.delete(mine.g)
+    mine = null
     selected = null
-    publish()
-    openPanel()
+    toast(`${why}, so the game ended`)
+    render()
   }
 
-  function endGame(why, {tell = true} = {}) {
+  function openTable() {
+    if (mine) return mine
+    mine = {g: uid(), host: true, idx: 0, map: me.map, players: [seat(me.id)], state: null}
+    watching = null
+    publish()
+    return mine
+  }
+
+  function leave(why) {
     if (!mine) return
     const g = mine.g
-    if (tell) {
-      if (mine.host) send({t: 'end', g})
-      else send({t: 'mv', g, m: {k: 'quit'}}, mine.players[0].id)
+    if (mine.host) {
+      send({t: 'end', g})
+      for (const [id, v] of outInvites) { clearTimeout(v.timer); send({t: 'cancel', g: v.g}, id) }
+      outInvites.clear()
+      games.delete(g)
+    } else {
+      const host = games.get(g)?.players[0]?.id
+      if (host) send({t: 'mv', g, m: {k: 'quit'}}, host)
+      games.delete(g)
+      setTimeout(() => send({t: 'ask'}), 400)
     }
-    if (mine.host) games.delete(g)
     mine = null
     selected = null
     if (why) toast(why)
@@ -316,24 +441,34 @@ export function createDominoes({me, others, maps, toast}) {
 
   // --- invites -------------------------------------------------------------------
   function invite(userId) {
-    if (mine || !others.has(userId)) return
-    if (outInvite) { clearTimeout(outInvite.timer); send({t: 'cancel', g: outInvite.g}, outInvite.to) }
-    const g = uid()
-    outInvite = {g, to: userId, at: Date.now(), timer: setTimeout(() => {
-      if (outInvite?.g !== g) return
+    if (mine && (!mine.host || mine.state)) return
+    if (!others.has(userId) || outInvites.has(userId)) return
+    const m = openTable()
+    if (m.players.length + outInvites.size >= G.MAX_PLAYERS) { toast('The table has 4 seats'); return }
+    const g = m.g
+    outInvites.set(userId, {g, timer: setTimeout(() => {
+      if (outInvites.get(userId)?.g !== g) return
       send({t: 'cancel', g}, userId)
-      outInvite = null
+      outInvites.delete(userId)
       toast(`${nameOf(userId)} did not answer`)
       render()
-    }, INVITE_MS)}
+    }, INVITE_MS)})
     send({t: 'inv', g}, userId)
     render()
   }
-  function cancelInvite() {
-    if (!outInvite) return
-    clearTimeout(outInvite.timer)
-    send({t: 'cancel', g: outInvite.g}, outInvite.to)
-    outInvite = null
+  function cancelInvite(userId) {
+    const v = outInvites.get(userId)
+    if (!v) return
+    clearTimeout(v.timer)
+    send({t: 'cancel', g: v.g}, userId)
+    outInvites.delete(userId)
+    render()
+  }
+  function join(g) {
+    const pub = games.get(g)
+    if (!pub || mine || pub.status !== 'wait' || pub.players.length >= G.MAX_PLAYERS) return
+    joining = g
+    send({t: 'join', g}, pub.players[0].id)
     render()
   }
 
@@ -351,9 +486,9 @@ export function createDominoes({me, others, maps, toast}) {
       dropInvite(g)
       if (mine) return
       for (const [k, v] of inInvites) { send({t: 'dec', g: k}, v.from); dropInvite(k) }
-      mine = {g, host: false, idx: 1, map: me.map, hand: [], players: [{id: from, name: short(nameOf(from)), color: colorOf(from)}, {id: me.id, name: short(me.name), color: me.color}]}
+      inJoin.add(g)
+      joining = g
       watching = null
-      cancelInvite()
       send({t: 'acc', g}, from)
       openPanel()
     }
@@ -380,48 +515,52 @@ export function createDominoes({me, others, maps, toast}) {
       if (room !== rm || !m || typeof m !== 'object') return
       try { receive(m, userId) } catch (e) { console.warn('[dominoes]', e) }
     })
-    // games of other people belong to the old place
+    // other tables are asked for again in the new room
     for (const g of [...games.keys()]) if (mine?.g !== g) games.delete(g)
-    if (mine && mine.map !== me.map) endGame('The dominoes game ended because you left the place', {tell: false})
-    if (mine?.host) setTimeout(publish, 1500)
+    if (mine && mine.map !== me.map) { mine = null; selected = null }
+    if (mine?.host) setTimeout(() => room === rm && publish(), 1500)
     setTimeout(() => room === rm && send({t: 'ask'}), 1500)
     render()
   }
   function peerLeft(userId) {
-    if (mine && mine.players.some(p => p.id === userId)) endGame(`${nameOf(userId)} left, so the game ended`, {tell: mine.host}) // the host tells the watchers
+    if (mine?.host) playerLeft(userId, `${nameOf(userId)} left`)
+    else if (mine && games.get(mine.g)?.players[0]?.id === userId) {
+      mine = null
+      selected = null
+      toast(`${nameOf(userId)} left, so the game ended`)
+    }
     for (const [g, pub] of games) if (pub.players[0].id === userId) games.delete(g)
     if (watching && !games.has(watching)) watching = null
-    if (outInvite?.to === userId) { clearTimeout(outInvite.timer); outInvite = null }
+    if (outInvites.has(userId)) { clearTimeout(outInvites.get(userId).timer); outInvites.delete(userId) }
     for (const [g, v] of inInvites) if (v.from === userId) dropInvite(g)
     render()
   }
   function placeChanged() {
-    if (mine) endGame('You left the place, so the dominoes game ended')
-    cancelInvite()
+    if (mine) leave('You left the place, so you left the dominoes table')
     for (const g of [...inInvites.keys()]) dropInvite(g)
     watching = null
+    joining = null
+    inJoin.clear()
     games.clear()
     close()
   }
 
   // --- moves from this screen ---------------------------------------------------
   const view = () => (mine ? games.get(mine.g) : watching ? games.get(watching) : null)
-  const myHand = () => (mine ? (mine.host ? mine.state.hands[0] : mine.hand) : [])
-  // a pretend state to ask the rules what fits, from what we can see
-  const ruleView = pub => ({status: pub.status, line: pub.line, mustPlay: pub.must, turn: pub.turn})
+  const myHand = () => (mine ? (mine.host ? mine.state?.hands[0] || [] : mine.hand) : [])
+  // a stand-in for the game state, to ask the rules what fits, from what we can see
+  const ruleView = pub => ({status: pub.status, root: pub.root, arms: pub.arms, mustPlay: pub.must, turn: pub.turn})
   function myMove(m) {
     if (!mine) return
     const pub = games.get(mine.g)
-    if (!pub || pub.turn !== mine.idx || pub.status !== 'play') return
+    if (!pub || pub.status !== 'play' || pub.turn !== mine.idx) return
     if (mine.host) {
       const err = hostMove(0, m)
       if (err) toast(err)
     } else {
-      send({t: 'mv', g: mine.g, m}, mine.players[0].id)
+      send({t: 'mv', g: mine.g, m}, pub.players[0].id)
       // show it at once; the host's answer confirms it
-      if (m.k === 'play') {
-        mine.hand = mine.hand.filter(t => !G.sameTile(t, m.tile))
-      }
+      if (m.k === 'play') mine.hand = mine.hand.filter(t => !G.sameTile(t, m.tile))
     }
     selected = null
     render()
@@ -430,33 +569,37 @@ export function createDominoes({me, others, maps, toast}) {
     const pub = view()
     if (!pub || !mine || pub.turn !== mine.idx || pub.status !== 'play') return
     const sides = G.sidesFor(ruleView(pub), t)
-    if (!sides.length) { toast(`That tile doesn't fit. Ends: ${(G.ends(pub) || []).join(' and ')}`); return }
+    if (!sides.length) {
+      const ends = Object.values(G.openEnds(ruleView(pub)))
+      toast(`That tile doesn't fit. Open ends: ${[...new Set(ends)].join(', ')}`)
+      return
+    }
     if (sides.length === 1) myMove({k: 'play', tile: t, side: sides[0]})
     else { selected = selected && G.sameTile(selected, t) ? null : t; render() }
   }
   function again() {
     if (!mine) return
-    if (mine.host) { mine.state = G.nextRound(mine.state); selected = null; publish() } else send({t: 'mv', g: mine.g, m: {k: 'again'}}, mine.players[0].id)
+    if (mine.host) { if (mine.state) { mine.state = G.nextRound(mine.state); selected = null; publish() } }
+    else send({t: 'mv', g: mine.g, m: {k: 'again'}}, games.get(mine.g)?.players[0]?.id)
   }
 
   // --- the panel -------------------------------------------------------------------
   const btn = el('button', 'pill')
   btn.id = 'btn-dominoes'
-  btn.title = 'Play dominoes with someone here'
+  btn.title = 'Play dominoes with people here'
   btn.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M7 12h10"/><circle cx="12" cy="7.2" r=".6"/><circle cx="10" cy="15.2" r=".6"/><circle cx="14" cy="18" r=".6"/></svg><span>Dominoes</span>'
   btn.onclick = () => (open_ ? close() : openPanel())
   document.querySelector('#toolbar')?.append(btn)
 
+  const app = document.querySelector('#app') || document.body
   const panel = el('div', 'dom-panel')
   panel.id = 'dom-panel'
   panel.hidden = true
   panel.setAttribute('role', 'dialog')
   panel.setAttribute('aria-label', 'Dominoes')
-  const app = document.querySelector('#app') || document.body
   app.append(panel)
   const cards = el('div', 'dom-cards')
   app.append(cards)
-
   // a pill to come back to a game after closing the panel
   const back = el('button', 'dom-back')
   back.id = 'dom-back'
@@ -506,8 +649,12 @@ export function createDominoes({me, others, maps, toast}) {
     titles.append(el('div', 'dom-title', titleText), el('div', 'dom-sub', subText))
     const actions = el('div', 'dom-actions')
     if (mine) {
-      const quit = el('button', 'dom-btn', 'Leave game')
-      quit.onclick = () => { if (confirm('Leave this dominoes game? It ends for both of you.')) endGame('You left the game') }
+      const pub = games.get(mine.g)
+      const playing = pub && pub.status !== 'wait'
+      const quit = el('button', 'dom-btn', mine.host && !playing ? 'Close table' : 'Leave game')
+      quit.onclick = () => {
+        if (!playing || confirm('Leave this dominoes game? It ends for everyone at the table.')) leave(playing ? 'You left the game' : null)
+      }
       actions.append(quit)
     } else if (watching) {
       const stop = el('button', 'dom-btn', 'Stop watching')
@@ -524,70 +671,137 @@ export function createDominoes({me, others, maps, toast}) {
     return h
   }
 
-  function renderLobby() {
-    panel.append(head('Dominoes', `Classic draw dominoes for two. First to ${G.TARGET} points wins.`))
-    const body = el('div', 'dom-lobby')
-    // people here
-    const ppl = [...others.values()].filter(o => o.name && o.peerId && o.map === me.map)
+  // people in this place, nearest first
+  function peopleHere() {
+    return [...others.values()].filter(o => o.name && o.peerId && o.map === me.map)
       .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))
-    const busy = new Set()
-    for (const pub of games.values()) for (const p of pub.players) busy.add(p.id)
-    const sec1 = el('section', 'dom-sec')
-    sec1.append(el('h3', '', 'Challenge someone here'))
-    if (!ppl.length) sec1.append(el('p', 'dom-empty', 'Nobody else is in this place right now. When someone comes in, they will show here.'))
+  }
+  function seatedIds() {
+    const ids = new Set()
+    for (const pub of games.values()) for (const p of pub.players) ids.add(p.id)
+    return ids
+  }
+
+  function inviteList(sec) {
+    const ppl = peopleHere()
+    const busy = seatedIds()
+    if (!ppl.length) sec.append(el('p', 'dom-empty', 'Nobody else is in this place right now. When someone comes in, they will show here.'))
     const list = el('div', 'dom-list')
+    const seats = mine ? (games.get(mine.g)?.players.length || 1) : 1
     for (const o of ppl.slice(0, 30)) {
+      if (mine && games.get(mine.g)?.players.some(p => p.id === o.id)) continue
       const row = el('div', 'dom-row')
       const nm = el('div', 'dom-row-name')
       nm.append(face(o), el('span', '', o.name))
-      const near = Math.hypot(o.x - me.x, o.y - me.y) <= 4
-      if (near) nm.append(el('em', 'dom-tag', 'near you'))
+      if (Math.hypot(o.x - me.x, o.y - me.y) <= 4) nm.append(el('em', 'dom-tag', 'near you'))
       let b
-      if (busy.has(o.id)) { b = el('button', 'dom-btn', 'In a game'); b.disabled = true }
-      else if (outInvite?.to === o.id) { b = el('button', 'dom-btn', 'Waiting… Cancel'); b.onclick = cancelInvite }
+      if (busy.has(o.id)) { b = el('button', 'dom-btn', 'At a table'); b.disabled = true }
+      else if (outInvites.has(o.id)) { b = el('button', 'dom-btn', 'Waiting… Cancel'); b.onclick = () => cancelInvite(o.id) }
+      else if (seats + outInvites.size >= G.MAX_PLAYERS) { b = el('button', 'dom-btn', 'Table full'); b.disabled = true }
       else { b = el('button', 'dom-btn go', 'Invite'); b.onclick = () => invite(o.id) }
       row.append(nm, b)
       list.append(row)
     }
-    sec1.append(list)
+    sec.append(list)
+  }
+
+  function rulesBox() {
+    const rules = el('details', 'dom-rules')
+    rules.append(el('summary', '', 'How to play (Americano)'))
+    const ul = el('ul')
+    for (const li of [
+      '2 to 4 players. Each player gets 7 tiles; the rest stay face down in the pile (none with 4 players).',
+      'The highest double starts the first round. After that, the round winner starts with any tile. Turns go round the table.',
+      'Put down a tile that matches an open end. Click a tile to play it. No tile fits? Draw until one does; if the pile is empty, pass.',
+      'Spinner: if the first tile is a double, once both its sides have a tile you can also play on its top and bottom.',
+      'Score while you play: after your tile, add up all open ends. A multiple of 5 (5, 10, 15, 20…) is yours. A double at an end counts both halves.',
+      'Play your last tile to win the round: you get the points left in the other hands, rounded to the nearest 5. If nobody can move, the lowest hand wins them.',
+      `First to ${G.TARGET} points wins the match.`
+    ]) ul.append(el('li', '', li))
+    rules.append(ul)
+    return rules
+  }
+
+  function renderLobby() {
+    panel.append(head('Dominoes', `Americano for 2 to 4 players. Score in fives, first to ${G.TARGET} wins.`))
+    const body = el('div', 'dom-lobby')
+    const sec1 = el('section', 'dom-sec')
+    sec1.append(el('h3', '', 'Invite people to play'))
+    inviteList(sec1)
     body.append(sec1)
-    // games to watch
     const sec2 = el('section', 'dom-sec')
-    sec2.append(el('h3', '', 'Games going on here'))
-    if (!games.size) sec2.append(el('p', 'dom-empty', 'No games right now.'))
+    sec2.append(el('h3', '', 'Tables here'))
+    if (!games.size) sec2.append(el('p', 'dom-empty', 'No tables right now.'))
     for (const pub of games.values()) {
       const row = el('div', 'dom-row')
       const nm = el('div', 'dom-row-name')
-      nm.append(face(pub.players[0]), face(pub.players[1]), el('span', '', `${pub.players[0].name} vs ${pub.players[1].name}`), el('em', 'dom-tag', `${pub.scores[0]} : ${pub.scores[1]}`))
-      const b = el('button', 'dom-btn', 'Watch')
-      b.onclick = () => { watching = pub.g; render() }
-      row.append(nm, b)
+      for (const p of pub.players) nm.append(face(p))
+      nm.append(el('span', '', pub.players.map(p => p.name).join(', ')))
+      if (pub.status === 'wait') nm.append(el('em', 'dom-tag', `waiting · ${pub.players.length}/${G.MAX_PLAYERS}`))
+      else nm.append(el('em', 'dom-tag', pub.scores.join(' : ')))
+      row.append(nm)
+      if (pub.status === 'wait' && pub.players.length < G.MAX_PLAYERS) {
+        const b = el('button', 'dom-btn go', joining === pub.g ? 'Asking…' : 'Join')
+        b.disabled = joining === pub.g
+        b.onclick = () => join(pub.g)
+        row.append(b)
+      }
+      if (pub.status !== 'wait') {
+        const b = el('button', 'dom-btn', 'Watch')
+        b.onclick = () => { watching = pub.g; render() }
+        row.append(b)
+      }
       sec2.append(row)
     }
-    body.append(sec2)
-    // rules
-    const rules = el('details', 'dom-rules')
-    rules.append(el('summary', '', 'How to play'))
-    const ul = el('ul')
-    for (const li of [
-      'Each player gets 7 tiles. The other 14 stay face down in the pile.',
-      'The highest double starts the first round. After that, the round winner starts.',
-      'On your turn, put down a tile that matches a number at either end of the line. Click a tile to play it.',
-      'No tile fits? Press Draw until one does. If the pile is empty, press Pass.',
-      'Play all your tiles to win the round. If nobody can move, the player with fewer points in hand wins.',
-      `The winner scores the points left in the other player's hand. First to ${G.TARGET} wins the match.`
-    ]) ul.append(el('li', '', li))
-    rules.append(ul)
-    body.append(rules)
+    body.append(sec2, rulesBox())
+    panel.append(body)
+  }
+
+  function renderWaiting(pub) {
+    const host = pub.players[0]
+    panel.append(head(`${host.name}'s table`, `Americano · ${pub.players.length} of ${G.MAX_PLAYERS} seats taken`))
+    const body = el('div', 'dom-lobby')
+    const seats = el('div', 'dom-seats')
+    for (let i = 0; i < G.MAX_PLAYERS; i++) {
+      const p = pub.players[i]
+      const box = el('div', 'dom-seat' + (p ? ' taken' : ''))
+      if (p) box.append(face(p), el('b', '', p.id === me.id ? `${p.name} (you)` : p.name), el('small', '', i === 0 ? 'Host' : `Seat ${i + 1}`))
+      else box.append(el('span', 'dom-seat-empty', '+'), el('b', '', 'Free seat'), el('small', '', mine?.host ? 'Invite someone below' : 'Waiting for players'))
+      seats.append(box)
+    }
+    body.append(seats)
+    const go = el('div', 'dom-start')
+    if (mine?.host) {
+      const b = el('button', 'dom-btn go big', pub.players.length < 2 ? 'Invite at least one person to start' : `Start the game (${pub.players.length} players)`)
+      b.disabled = pub.players.length < 2
+      b.onclick = startGame
+      go.append(b)
+    } else go.append(el('p', 'dom-empty', `Waiting for ${host.name} to start the game…`))
+    body.append(go)
+    if (mine?.host && pub.players.length < G.MAX_PLAYERS) {
+      const sec = el('section', 'dom-sec')
+      sec.append(el('h3', '', 'Invite people to this table'))
+      inviteList(sec)
+      body.append(sec)
+    }
+    body.append(rulesBox())
     panel.append(body)
   }
 
   let hits = [] // clickable ends on the board
+  const boardCv = el('canvas')
+  boardCv.addEventListener('click', ev => {
+    const r = boardCv.getBoundingClientRect()
+    const x = ev.clientX - r.left
+    const y = ev.clientY - r.top
+    const h = hits.find(h => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h)
+    if (h && selected) myMove({k: 'play', tile: selected, side: h.side})
+  })
   function renderGame(pub) {
     const meIdx = mine ? mine.idx : -1
-    const [p0, p1] = pub.players
-    const sub = mine ? `Round ${pub.round} · first to ${G.TARGET}` : `Watching · round ${pub.round} · first to ${G.TARGET}`
-    panel.append(head(`${p0.name} vs ${p1.name}`, sub))
+    const names = pub.players.map(p => p.name)
+    const sub = `${mine ? '' : 'Watching · '}Round ${pub.round} · Americano · first to ${G.TARGET}`
+    panel.append(head(names.join(' vs '), sub))
 
     // scores
     const bar = el('div', 'dom-scores')
@@ -597,70 +811,66 @@ export function createDominoes({me, others, maps, toast}) {
       const t = el('div', 'dom-player-txt')
       t.append(el('b', '', i === meIdx ? `${p.name} (you)` : p.name), el('small', '', `${pub.counts[i]} tile${pub.counts[i] === 1 ? '' : 's'} in hand`))
       chip.append(t, el('div', 'dom-score', String(pub.scores[i])))
+      if (pub.last?.p === i && pub.last.points) chip.append(el('span', 'dom-plus', `+${pub.last.points}`))
       bar.append(chip)
-      if (i === 0) {
-        const mid = el('div', 'dom-pile')
-        mid.append(el('b', '', String(pub.pile)), el('small', '', 'in the pile'))
-        bar.append(mid)
-      }
     })
+    const mid = el('div', 'dom-pile')
+    mid.append(el('b', '', String(pub.pile)), el('small', '', 'in the pile'))
+    bar.append(mid)
     panel.append(bar)
 
     // status line
-    const e = G.ends(pub)
+    const rv = ruleView(pub)
     const hand = myHand()
     const myTurn = mine && pub.turn === meIdx && pub.status === 'play'
-    const rv = ruleView(pub)
     const fits = myTurn ? hand.filter(t => G.sidesFor(rv, t).length) : []
-    let msg
     const who = i => (i === meIdx ? 'You' : pub.players[i].name)
-    if (pub.status !== 'play') msg = ''
-    else if (myTurn) {
-      if (pub.must) msg = `You start: play your ${pub.must[0]}|${pub.must[1]}.`
-      else if (!e) msg = 'You start: play any tile.'
-      else if (fits.length) msg = selected ? 'This tile fits both ends. Click the end where it should go.' : `Your turn: play a tile with a ${e[0]}${e[0] !== e[1] ? ' or a ' + e[1] : ''}.`
-      else if (pub.pile) msg = `No tile fits ${e[0]} or ${e[1]}. Draw from the pile.`
-      else msg = 'No tile fits and the pile is empty. Press Pass.'
-    } else {
-      msg = `${who(pub.turn)}'s turn…`
-      if (pub.last && pub.last.p !== pub.turn) {
-        const by = who(pub.last.p)
-        if (pub.last.k === 'pass') msg = `${by} passed. ` + msg
-      }
+    const ends = [...new Set(Object.values(G.openEnds(rv)))]
+    const endsText = ends.length > 1 ? ends.slice(0, -1).join(', ') + ' or ' + ends[ends.length - 1] : String(ends[0])
+    let msg = ''
+    if (pub.last?.k === 'play' && pub.last.points) msg = `${who(pub.last.p)} scored ${pub.last.points}! `
+    else if (pub.last?.k === 'pass' && pub.status === 'play') msg = `${who(pub.last.p)} passed. `
+    if (myTurn) {
+      if (pub.must) msg += `You start: play your ${pub.must[0]}|${pub.must[1]}.`
+      else if (!pub.root) msg += 'You start: play any tile.'
+      else if (fits.length) msg += selected ? 'This tile fits more than one end. Click where it should go.' : `Your turn: play a tile with a ${endsText}.`
+      else if (pub.pile) msg += `No tile fits. Draw from the pile.`
+      else msg += 'No tile fits and the pile is empty. Press Pass.'
+    } else if (pub.status === 'play') msg += `${who(pub.turn)}'s turn…`
+    if (pub.status === 'play') {
+      const status = el('div', 'dom-status' + (myTurn ? ' mine' : ''))
+      status.append(el('span', '', msg))
+      if (pub.root) status.append(el('span', 'dom-total', `Open ends add up to ${pub.total}`))
+      panel.append(status)
     }
-    const status = el('div', 'dom-status' + (myTurn ? ' mine' : ''), msg)
-    if (pub.status === 'play') panel.append(status)
 
-    // board
+    // board (one canvas kept for good, so a click is never lost to a redraw)
     const wrap = el('div', 'dom-board')
-    const cv = el('canvas')
-    wrap.append(cv)
+    wrap.append(boardCv)
     panel.append(wrap)
-    requestAnimationFrame(() => drawBoard(cv, pub, {selected, myTurn}))
-    cv.addEventListener('click', ev => {
-      const r = cv.getBoundingClientRect()
-      const x = ev.clientX - r.left
-      const y = ev.clientY - r.top
-      const h = hits.find(h => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h)
-      if (h && selected) myMove({k: 'play', tile: selected, side: h.side})
-    })
+    drawBoard(boardCv, pub, {selected, myTurn})
+    requestAnimationFrame(() => boardCv.isConnected && drawBoard(boardCv, pub, {selected, myTurn}))
 
     // result
     if (pub.status !== 'play' && pub.result) {
       const res = el('div', 'dom-result')
       const w = pub.result.winner
+      const winner = w == null ? '' : w === meIdx ? 'You' : pub.players[w].name
       let title
       if (w == null) title = 'Blocked, and a tie: no points this round'
-      else if (pub.status === 'match') title = w === meIdx ? `You win the match! 🎉` : `${pub.players[w].name} wins the match`
-      else title = w === meIdx ? `You win the round! +${pub.result.points}` : `${pub.players[w].name} wins the round +${pub.result.points}`
+      else if (pub.status === 'match') title = w === meIdx ? 'You win the match! 🎉' : `${winner} wins the match`
+      else title = `${winner} win${w === meIdx ? '' : 's'} the round +${pub.result.points}`
       res.append(el('h3', '', title))
-      const how = w == null ? 'Nobody could move and both hands were worth the same.' : pub.result.how === 'blocked' ? 'Nobody could move, so the lower hand won.' : `${w === meIdx ? 'You' : pub.players[w ?? 0].name} played the last tile.`
-      res.append(el('p', '', `${how} Score ${pub.scores[0]} : ${pub.scores[1]}.`))
+      const how = pub.result.how === 'target' ? `${winner} reached ${G.TARGET} points.`
+        : w == null ? 'Nobody could move and the lowest hands were worth the same.'
+        : pub.result.how === 'blocked' ? 'Nobody could move, so the lowest hand won.'
+        : `${winner} played the last tile.`
+      res.append(el('p', '', `${how} Score ${pub.scores.join(' : ')}.`))
       if (pub.reveal) {
         const hs = el('div', 'dom-reveal')
         pub.reveal.forEach((h, i) => {
           const row = el('div', 'dom-reveal-row')
-          row.append(el('span', '', `${pub.players[i].name}: ${G.pips(h)} points left`))
+          row.append(el('span', '', `${pub.players[i].name}: ${G.pips(h)} left`))
           for (const t of h) row.append(tileCanvas(t, 9, true))
           hs.append(row)
         })
@@ -720,9 +930,8 @@ export function createDominoes({me, others, maps, toast}) {
     ctx.fillStyle = LOOK.feltL
     for (let y = 16; y < H - 16; y += 8) for (let x = 16 + ((y / 8) % 2) * 4; x < W - 16; x += 8) ctx.fillRect(x, y, 1, 1)
 
-    const lay = layout(pub.line, pub.left)
     hits = []
-    if (!pub.line.length) {
+    if (!pub.root) {
       ctx.fillStyle = 'rgba(255,255,255,.85)'
       ctx.font = `600 15px ${FONT}`
       ctx.textAlign = 'center'
@@ -730,41 +939,46 @@ export function createDominoes({me, others, maps, toast}) {
       ctx.fillText(myTurn ? 'Play the first tile from your hand below' : 'Waiting for the first tile…', W / 2, H / 2)
       return
     }
+    const lay = layout(pub)
+    const rv = ruleView(pub)
+    const sides = myTurn && selected ? G.sidesFor(rv, selected) : []
     // bounds in tile units (+ room for the end markers)
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
     const grow = (x, y, w, h) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h) }
     for (const t of lay.tiles) grow(t.x, t.y, t.v ? 1 : 2, t.v ? 2 : 1)
-    const ends = [['L', lay.endL], ['R', lay.endR]]
-    for (const [, en] of ends) grow(en.dir === 1 ? en.x : en.x - 1, en.y, 1, 1)
+    for (const s of sides) if (lay.ends[s]) grow(lay.ends[s].x, lay.ends[s].y, 1, 1)
     const u = Math.max(10, Math.min(46, Math.floor(Math.min((W - 40) / (x1 - x0), (H - 40) / (y1 - y0)))))
     const ox = Math.round(W / 2 - ((x0 + x1) / 2) * u)
     const oy = Math.round(H / 2 - ((y0 + y1) / 2) * u)
-    const lastI = pub.last?.k === 'play' ? (pub.last.side === 'L' ? 0 : pub.line.length - 1) : -1
-    for (const t of lay.tiles) drawTile(ctx, ox + t.x * u, oy + t.y * u, u, t.a, t.b, t.v, {last: t.i === lastI})
+    const last = pub.last?.k === 'play' ? pub.last.tile : null
+    let lastDone = false
+    for (const t of lay.tiles) {
+      const isLast = !lastDone && last && G.sameTile(t.t, last)
+      if (isLast) lastDone = true
+      drawTile(ctx, ox + t.x * u, oy + t.y * u, u, t.a, t.b, t.v, {last: isLast})
+    }
 
-    // where the selected tile can go
-    if (myTurn && selected) {
-      const sides = G.sidesFor(ruleView(pub), selected)
-      for (const [side, en] of ends) {
-        if (!sides.includes(side)) continue
-        const x = ox + (en.dir === 1 ? en.x : en.x - 1) * u
-        const y = oy + en.y * u
-        const w = u
-        const h = u
-        ctx.fillStyle = 'rgba(255,209,102,.35)'
-        ctx.fillRect(x - 4, y - 4, w + 8, h + 8)
-        ctx.strokeStyle = LOOK.hot
-        ctx.lineWidth = 2
-        ctx.setLineDash([4, 3])
-        ctx.strokeRect(x - 3, y - 3, w + 6, h + 6)
-        ctx.setLineDash([])
-        ctx.fillStyle = '#fff'
-        ctx.font = `700 ${Math.max(10, Math.round(u * 0.42))}px ${FONT}`
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText('here', x + w / 2, y + h / 2)
-        hits.push({side, x: x - 8, y: y - 8, w: w + 16, h: h + 16})
-      }
+    // where the selected tile can go, with the points it would score
+    for (const side of sides) {
+      const en = lay.ends[side]
+      if (!en) continue
+      const x = ox + en.x * u
+      const y = oy + en.y * u
+      const c = G.countAfter(rv, selected, side)
+      const label = c > 0 && c % 5 === 0 ? `+${c}` : 'here'
+      ctx.fillStyle = c % 5 === 0 && c > 0 ? 'rgba(255,209,102,.65)' : 'rgba(255,209,102,.35)'
+      ctx.fillRect(x - 4, y - 4, u + 8, u + 8)
+      ctx.strokeStyle = LOOK.hot
+      ctx.lineWidth = 2
+      ctx.setLineDash([4, 3])
+      ctx.strokeRect(x - 3, y - 3, u + 6, u + 6)
+      ctx.setLineDash([])
+      ctx.fillStyle = '#fff'
+      ctx.font = `700 ${Math.max(10, Math.round(u * 0.4))}px ${FONT}`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(label, x + u / 2, y + u / 2)
+      hits.push({side, x: x - 8, y: y - 8, w: u + 16, h: u + 16})
     }
   }
 
@@ -774,7 +988,11 @@ export function createDominoes({me, others, maps, toast}) {
     back.hidden = false
     const myTurn = pub && pub.status === 'play' && pub.turn === mine.idx
     back.classList.toggle('mine', !!myTurn)
-    back.textContent = !pub ? 'Dominoes: starting…' : myTurn ? 'Dominoes: your turn' : pub.status !== 'play' ? 'Dominoes: round over' : `Dominoes: ${pub.players[pub.turn].name}'s turn`
+    back.textContent = !pub ? 'Dominoes: joining…'
+      : pub.status === 'wait' ? `Dominoes: waiting for players (${pub.players.length}/${G.MAX_PLAYERS})`
+      : myTurn ? 'Dominoes: your turn'
+      : pub.status !== 'play' ? 'Dominoes: round over'
+      : `Dominoes: ${pub.players[pub.turn].name}'s turn`
   }
 
   let renders = 0
@@ -785,12 +1003,13 @@ export function createDominoes({me, others, maps, toast}) {
     if (!open_) return
     panel.textContent = ''
     const pub = view()
-    if (mine && !pub) {
-      panel.append(head('Dominoes', 'Starting the game…'))
-      panel.append(el('div', 'dom-wait', 'Shuffling the tiles…'))
+    if (!pub && (mine || joining)) {
+      panel.append(head('Dominoes', 'Joining the table…'))
+      panel.append(el('div', 'dom-wait', 'Taking a seat…'))
       return
     }
-    if (pub) renderGame(pub)
+    if (pub?.status === 'wait') renderWaiting(pub)
+    else if (pub) renderGame(pub)
     else renderLobby()
   }
   addEventListener('resize', () => open_ && render())
@@ -835,8 +1054,8 @@ export function createDominoes({me, others, maps, toast}) {
     const cx = (d.x + it.w / 2) * tile
     const y = d.y * tile - 6
     const here = [...games.values()][0]
-    const textA = here ? `Dominoes: ${here.players[0].name} vs ${here.players[1].name}` : 'Dominoes table'
-    const textB = mine ? 'Press X to open your game' : here ? 'Press X to watch or play' : 'Press X or click to play'
+    const textA = here ? `Dominoes: ${here.players.map(p => p.name).join(', ')}`.slice(0, 48) : 'Dominoes table'
+    const textB = mine ? 'Press X to open your game' : here ? 'Press X to join, watch or play' : 'Press X or click to play'
     ctx.save()
     ctx.font = `600 11px ${FONT}`
     const w = Math.max(ctx.measureText(textA).width, ctx.measureText(textB).width) + 22
@@ -860,8 +1079,11 @@ export function createDominoes({me, others, maps, toast}) {
 
   return {
     attach, peerLeft, placeChanged, keydown, click, drawOverlay,
-    open: openPanel, close, isOpen: () => open_, invite,
+    open: openPanel, close, isOpen: () => open_, invite, start: startGame,
     // for the automated test
-    _debug: () => ({mine: mine ? {g: mine.g, host: mine.host, idx: mine.idx, hand: myHand().map(t => t.slice())} : null, games: [...games.values()], watching, invites: [...inInvites.keys()], hits: hits.map(h => ({...h})), renders})
+    _debug: () => ({
+      mine: mine ? {g: mine.g, host: mine.host, idx: mine.idx, hand: myHand().map(t => t.slice())} : null,
+      games: [...games.values()], watching, invites: [...inInvites.keys()], hits: hits.map(h => ({...h})), renders
+    })
   }
 }

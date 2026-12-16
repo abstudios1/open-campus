@@ -1,25 +1,36 @@
 // ---------------------------------------------------------------------------
-//  Dominoes rules: the classic "draw" game for two players with a double-six
-//  set (28 tiles). Pure functions, no screen and no network, so the rules can
-//  be read, changed and tested on their own. dominoes.js does the rest.
+//  Dominoes rules: "Americano" (as it is called in Egypt; known elsewhere as
+//  All Fives), for 2, 3 or 4 players with a double-six set (28 tiles).
+//  Pure functions, no screen and no network, so the rules can be read,
+//  changed and tested on their own. dominoes.js does the rest.
 //
 //  The rules, in plain words:
-//  - Each player takes 7 tiles; the other 14 stay face down in the pile.
-//  - First round: whoever holds the highest double (6|6, then 5|5 ...) puts
-//    it down first. If nobody has a double, the highest tile starts.
-//    Later rounds: the winner of the last round starts with any tile.
-//  - On your turn, put down a tile whose number matches one of the two open
-//    ends of the line. If none of your tiles fits, draw from the pile until one
-//    fits. If the pile is empty too, you pass.
-//  - The round ends when someone plays their last tile ("Domino!") or when
-//    nobody can move (the game is "blocked"). In a blocked game the player with
-//    fewer points left in hand wins the round.
-//  - The round winner scores the points (pips) left in the other player's
-//    hand. First to TARGET points wins the match.
+//  - Each player takes 7 tiles; the rest stay face down in the pile
+//    (14 with two players, 7 with three, none with four).
+//  - First round: whoever holds the highest double (6|6, then 5|5 ...) puts it
+//    down first. Later rounds: the winner of the last round starts with any
+//    tile. Turns go round in seat order.
+//  - Put down a tile whose number matches an open end. If none fits, draw from
+//    the pile until one does; if the pile is empty, pass.
+//  - The spinner: when the first tile is a double, it opens four ways. Once
+//    both of its long sides have a tile, tiles can also go on its top and
+//    bottom.
+//  - Scoring while playing: after you put a tile down, add up all the open
+//    ends. If the total is a multiple of 5 (5, 10, 15, 20 ...), you score it.
+//    A double at an open end counts both halves (5|5 at an end counts 10).
+//  - End of the round: whoever plays their last tile ("Domino!") scores the
+//    points left in everybody else's hands, rounded to the nearest 5. If
+//    nobody can move (blocked), the player with the fewest points left wins
+//    them the same way (a tie: nobody scores).
+//  - The first player to reach TARGET points wins the match, even in the
+//    middle of a round.
 // ---------------------------------------------------------------------------
 
-export const TARGET = 100
+export const TARGET = 151
 export const HAND = 7
+export const MIN_PLAYERS = 2
+export const MAX_PLAYERS = 4
+export const SIDES = ['L', 'R', 'U', 'D']
 
 /** All 28 tiles of a double-six set, as [a, b] with a <= b. */
 export function fullSet() {
@@ -29,8 +40,10 @@ export function fullSet() {
 }
 
 export const pips = hand => hand.reduce((s, t) => s + t[0] + t[1], 0)
+export const round5 = n => Math.round(n / 5) * 5
 export const sameTile = (t, u) => (t[0] === u[0] && t[1] === u[1]) || (t[0] === u[1] && t[1] === u[0])
 export const isTile = t => Array.isArray(t) && t.length === 2 && t.every(v => Number.isInteger(v) && v >= 0 && v <= 6)
+const dbl = t => t[0] === t[1]
 
 function shuffle(list, rand = Math.random) {
   const a = list.slice()
@@ -44,10 +57,9 @@ function shuffle(list, rand = Math.random) {
 /** Who starts the first round, and with which tile. */
 function opener(hands) {
   let best = null
-  for (let p = 0; p < 2; p++) {
+  for (let p = 0; p < hands.length; p++) {
     for (const t of hands[p]) {
-      const dbl = t[0] === t[1]
-      const score = (dbl ? 100 : 0) + t[0] + t[1] + Math.max(t[0], t[1]) / 10
+      const score = (dbl(t) ? 100 : 0) + t[0] + t[1] + Math.max(t[0], t[1]) / 10
       if (!best || score > best.score) best = {p, t, score}
     }
   }
@@ -56,14 +68,20 @@ function opener(hands) {
 
 /**
  * A new round. `scores` carries over from earlier rounds; `starter` is the
- * index (0 or 1) of last round's winner, or null for the first round.
+ * seat of last round's winner, or null for the first round.
+ *
+ * The table: `root` is the first tile; `arms` hold the tiles going out from
+ * it, each stored as [number touching the line, number on the open end].
+ * L and R are the two long sides; U and D only open on a spinner.
  */
-export function newRound({scores = [0, 0], starter = null, round = 1, rand} = {}) {
+export function newRound({players = 2, scores = null, starter = null, round = 1, rand} = {}) {
+  const n = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, players | 0))
   const tiles = shuffle(fullSet(), rand)
-  const hands = [tiles.slice(0, HAND), tiles.slice(HAND, HAND * 2)]
-  const pile = tiles.slice(HAND * 2)
+  const hands = []
+  for (let p = 0; p < n; p++) hands.push(tiles.slice(p * HAND, (p + 1) * HAND))
   const s = {
-    round, scores: scores.slice(), hands, pile, line: [], left: 0,
+    round, scores: scores && scores.length === n ? scores.slice() : new Array(n).fill(0),
+    hands, pile: tiles.slice(n * HAND), root: null, arms: {L: [], R: [], U: [], D: []},
     turn: 0, mustPlay: null, passes: 0, status: 'play', last: null, result: null
   }
   if (starter == null) {
@@ -74,35 +92,81 @@ export function newRound({scores = [0, 0], starter = null, round = 1, rand} = {}
   return s
 }
 
-/** The two open numbers of the line: [left, right], or null when it is empty. */
-export function ends(s) {
-  if (!s.line.length) return null
-  return [s.line[0][0], s.line[s.line.length - 1][1]]
+export const isSpinner = s => !!s.root && dbl(s.root)
+export const tilesDown = s => (s.root ? 1 : 0) + SIDES.reduce((n, k) => n + s.arms[k].length, 0)
+
+/** The open ends: {side: number} for every side a tile can go on now. */
+export function openEnds(s) {
+  if (!s.root) return {}
+  const out = {}
+  const r = s.root
+  for (const k of ['L', 'R']) {
+    const arm = s.arms[k]
+    out[k] = arm.length ? arm[arm.length - 1][1] : k === 'L' ? r[0] : r[1]
+  }
+  if (isSpinner(s) && s.arms.L.length && s.arms.R.length) {
+    for (const k of ['U', 'D']) {
+      const arm = s.arms[k]
+      out[k] = arm.length ? arm[arm.length - 1][1] : r[0]
+    }
+  }
+  return out
 }
 
-/** Where a tile can go: a list of 'L' / 'R' (empty when it doesn't fit). */
+/** The total of the open ends, as scored by "multiples of five". */
+export function count(s) {
+  if (!s.root) return 0
+  const r = s.root
+  const L = s.arms.L
+  const R = s.arms.R
+  if (!L.length && !R.length) return r[0] + r[1]
+  const endOf = arm => {
+    const t = arm[arm.length - 1]
+    return dbl(t) ? t[1] * 2 : t[1]
+  }
+  let sum = 0
+  for (const arm of [L, R]) {
+    if (arm.length) sum += endOf(arm)
+    else sum += isSpinner(s) ? r[0] * 2 : arm === L ? r[0] : r[1]
+  }
+  for (const k of ['U', 'D']) if (s.arms[k].length) sum += endOf(s.arms[k])
+  return sum
+}
+
+/** Where a tile can go: a list of sides ('L', 'R', 'U', 'D'). */
 export function sidesFor(s, tile) {
   if (s.mustPlay) return sameTile(tile, s.mustPlay) ? ['R'] : []
-  const e = ends(s)
-  if (!e) return ['R']
-  const out = []
-  if (tile[0] === e[0] || tile[1] === e[0]) out.push('L')
-  if (tile[0] === e[1] || tile[1] === e[1]) out.push('R')
-  // when both ends show the same number, one side is enough
-  if (out.length === 2 && e[0] === e[1]) out.pop()
-  return out
+  if (!s.root) return ['R']
+  const ends = openEnds(s)
+  return Object.keys(ends).filter(k => tile[0] === ends[k] || tile[1] === ends[k])
 }
 
 export const canMove = (s, p) => s.hands[p].some(t => sidesFor(s, t).length)
 
+/** What the open ends would add up to after playing `tile` on `side`. */
+export function countAfter(s, tile, side) {
+  const t = {root: s.root, arms: {...s.arms}}
+  place(t, tile, side)
+  return count(t)
+}
+
+function place(s, tile, side) {
+  if (!s.root) { s.root = [tile[0], tile[1]]; return s.root }
+  const e = openEnds(s)[side]
+  const placed = tile[0] === e ? [tile[0], tile[1]] : [tile[1], tile[0]]
+  s.arms[side] = [...s.arms[side], placed]
+  return placed
+}
+
 /**
  * Applies a move by player p. Returns an error text, or null when it worked.
- * Moves: {k: 'play', tile: [a, b], side: 'L'|'R'}, {k: 'draw'}, {k: 'pass'}.
+ * Moves: {k: 'play', tile: [a, b], side}, {k: 'draw'}, {k: 'pass'}.
  */
 export function move(s, p, m) {
   if (s.status !== 'play') return 'The round is over'
   if (p !== s.turn) return 'Not your turn'
   const hand = s.hands[p]
+  const next = () => { s.turn = (p + 1) % s.hands.length }
   if (m.k === 'play') {
     if (!isTile(m.tile)) return 'Unknown tile'
     const i = hand.findIndex(t => sameTile(t, m.tile))
@@ -110,20 +174,18 @@ export function move(s, p, m) {
     const sides = sidesFor(s, hand[i])
     const side = sides.includes(m.side) ? m.side : sides.length === 1 ? sides[0] : null
     if (!side) return 'That tile does not fit there'
-    const t = hand[i]
-    const e = ends(s)
-    let placed
-    if (!e) placed = [t[0], t[1]]
-    else if (side === 'L') placed = t[1] === e[0] ? [t[0], t[1]] : [t[1], t[0]]
-    else placed = t[0] === e[1] ? [t[0], t[1]] : [t[1], t[0]]
-    if (side === 'L') { s.line.unshift(placed); s.left++ }
-    else s.line.push(placed)
+    const first = !s.root
+    const placed = place(s, hand[i], side)
     hand.splice(i, 1)
     s.mustPlay = null
     s.passes = 0
-    s.last = {p, k: 'play', tile: placed, side}
+    const c = count(s)
+    const points = c > 0 && c % 5 === 0 ? c : 0
+    s.scores[p] += points
+    s.last = {p, k: 'play', tile: placed, side: first ? null : side, points}
+    if (s.scores[p] >= TARGET) return finish(s, p, 'target', points), null
     if (!hand.length) return finish(s, p, 'domino'), null
-    s.turn = 1 - p
+    next()
     return null
   }
   if (m.k === 'draw') {
@@ -138,29 +200,32 @@ export function move(s, p, m) {
     if (s.pile.length) return 'Draw from the pile first'
     s.passes++
     s.last = {p, k: 'pass'}
-    if (s.passes >= 2) return blocked(s), null
-    s.turn = 1 - p
+    if (s.passes >= s.hands.length) return blocked(s), null
+    next()
     return null
   }
   return 'Unknown move'
 }
 
 function blocked(s) {
-  const a = pips(s.hands[0])
-  const b = pips(s.hands[1])
-  if (a === b) return finish(s, null, 'blocked')
-  finish(s, a < b ? 0 : 1, 'blocked')
+  const left = s.hands.map(pips)
+  const low = Math.min(...left)
+  const best = left.flatMap((v, i) => (v === low ? [i] : []))
+  finish(s, best.length === 1 ? best[0] : null, 'blocked')
 }
 
-function finish(s, winner, how) {
-  const points = winner == null ? 0 : pips(s.hands[1 - winner])
-  if (winner != null) s.scores[winner] += points
+function finish(s, winner, how, points = null) {
+  if (points == null) {
+    points = winner == null ? 0 : round5(s.hands.reduce((sum, h, i) => (i === winner ? sum : sum + pips(h)), 0))
+    if (winner != null) s.scores[winner] += points
+  }
   s.status = s.scores.some(v => v >= TARGET) ? 'match' : 'round'
   s.result = {winner, how, points}
 }
 
 /** The next round after one has ended (or a fresh match after a match). */
 export function nextRound(s, rand) {
-  if (s.status === 'match') return newRound({rand})
-  return newRound({scores: s.scores, starter: s.result?.winner ?? null, round: s.round + 1, rand})
+  const players = s.hands.length
+  if (s.status === 'match') return newRound({players, rand})
+  return newRound({players, scores: s.scores, starter: s.result?.winner ?? null, round: s.round + 1, rand})
 }

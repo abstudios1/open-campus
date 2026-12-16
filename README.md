@@ -41,9 +41,10 @@ library). The site itself is a handful of static files you can host for free.
   sees each line and each other's pointer live. Inside a room the board belongs to that room
   (a private room's board only goes to the people inside); elsewhere it belongs to the place.
   Kept peer to peer in each person's browser for 30 days, no server. Test: `npm run test:whiteboard`.
-- **Dominoes for two**: walk up to the games table (office lounge) and press X, or More → Play dominoes.
-  Invite someone in the same place; others can watch. Classic draw dominoes, double-six, first to 100.
-  The inviter's browser deals and checks moves, peer to peer, no server. Test: `npm run test:dominoes`.
+- **Dominoes for 2 to 4 players** ("Americano": score when the open ends add up to a multiple of 5,
+  spinner, first to 151): walk up to the games table (office lounge) and press X, or More → Play dominoes.
+  Invite up to 3 people in the same place or let them Join a free seat; others can watch.
+  The host's browser deals and checks moves, peer to peer, no server. Test: `npm run test:dominoes`.
 - Invite link (brings friends to the same place), multiple separate campuses (`?campus=name`), optional campus password
 - **Built to grow**: companies are grouped into districts automatically, every place is its own
   small room, and full places open a parallel copy. Reconnects by itself after network drops.
