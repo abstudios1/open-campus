@@ -105,11 +105,72 @@ async function waitFor(fn, ms = 15000) {
     return m.portals.length > 0
   })
   check(wallTest, 'office has an exit')
-  await a.evaluate(() => window.__campus.teleport('hq', 15, 17))
+  await a.evaluate(() => window.__campus.teleport('hq', 12, 10))
   await sleep(500)
   await a.click('#btn-more'); await a.click('#btn-decor')
-  check(!(await a.isVisible('#decor-panel')), 'a guest cannot decorate a company office')
-  check(await a.isVisible('#toast'), '…and is told why')
+  check(!(await a.isVisible('#decor-panel')), 'a guest cannot decorate the shared parts of a company office')
+  check(/private offices/.test(await a.textContent('#toast')), '…and is told to walk into a private office')
+
+  // --- private offices (Office 1-4): anyone can rename, recolour and decorate them
+  await b.evaluate(() => window.__campus.teleport('hq', 10, 10))
+  await waitFor(async () => (await b.evaluate(() => [...window.__campus.others.values()].filter(o => o.name && o.map === 'hq').length)) >= 1)
+  await a.evaluate(() => window.__campus.teleport('hq', 3, 18))
+  await sleep(700)
+  await a.click('#btn-more'); await a.click('#btn-decor')
+  check(await a.isVisible('#decor-panel'), 'a guest can decorate a private office')
+  check((await a.textContent('.dc-title')).includes('Office 1'), '…the panel is for that office')
+  await a.fill('.dc-room input', 'Sara\'s office')
+  await a.press('.dc-room input', 'Enter')
+  await a.selectOption('.dc-room select', '=')
+  await a.click('.dc-room .dc-colors >> nth=0 >> .dc-swatch >> nth=3')
+  await a.click('.dc-room .dc-colors >> nth=1 >> .dc-swatch >> nth=1')
+  await a.click('.dc-cat:has-text("Plants")')
+  await a.click('.dc-item:has-text("Cactus")')
+  await clickTile(a, 4, 18)
+  await clickTile(a, 10, 18) // Office 2: not allowed from here
+  check(/only change things inside/.test(await a.textContent('#toast')), 'outside the office you stand in is refused')
+  const roomOf = p => p.evaluate(() => {
+    const m = window.__campus.maps.hq
+    return JSON.stringify({title: m.zones.find(z => z.name === 'Office 1').title, rooms: m.rooms, cactus: m.decor.some(d => d.k === 'cactus' && d.x === 4 && d.y === 18), o2: m.decor.some(d => d.x === 10 && d.y === 18)})
+  })
+  const want = JSON.stringify({title: "Sara's office", rooms: {'Office 1': {n: "Sara's office", f: '=', c: 3, w: 1}}, cactus: true, o2: false})
+  check((await roomOf(a)) === want, 'rename, floor, wall colour and object are applied: ' + (await roomOf(a)))
+  check(await waitFor(async () => (await roomOf(b)) === want), 'another guest sees the same office')
+  if (process.env.SHOTS) {
+    // Ben gives Office 2 its own look, then both offices are photographed
+    await b.evaluate(() => window.__campus.teleport('hq', 9, 18))
+    await sleep(700)
+    await b.click('#btn-more'); await b.click('#btn-decor')
+    await b.fill('.dc-room input', 'Design studio')
+    await b.press('.dc-room input', 'Enter')
+    await b.selectOption('.dc-room select', 'lw')
+    await b.click('.dc-room .dc-colors >> nth=0 >> .dc-swatch >> nth=6')
+    await b.click('.dc-cat:has-text("Decor")')
+    await b.click('.dc-item:has-text("Round rug")')
+    await clickTile(b, 8, 20)
+    await b.click('.dc-cat:has-text("Plants")')
+    await b.click('.dc-item:has-text("Tall plant")')
+    await clickTile(b, 11, 18)
+    await sleep(1200)
+    await a.mouse.move(5, 5)
+    await a.screenshot({path: `${process.env.SHOTS}/private-office-panel.png`})
+    await b.click('.dc-done')
+    await b.evaluate(() => window.__campus.teleport('hq', 12, 14))
+    await sleep(1500)
+    await b.screenshot({path: `${process.env.SHOTS}/private-offices-row.png`})
+  }
+  await a.click('.dc-tool:has-text("Undo")')
+  check(await waitFor(async () => (await b.evaluate(() => window.__campus.maps.hq.decor.some(d => d.k === 'cactus'))) === false), 'undo is shared too')
+  await a.click('.dc-tool:has-text("Undo")') // the cactus is gone; undo once more is fine
+  // a guest's change that touches the shared office is refused by others
+  const before = await b.evaluate(() => window.__campus.maps.hq.decor.length)
+  await a.evaluate(() => {
+    const m = window.__campus.maps.hq
+    m.decor = m.decor.filter(d => d.k !== 'printer')
+  })
+  await a.selectOption('.dc-room .dc-look select >> nth=0', 'dw').catch(() => {})
+  await sleep(1500)
+  check((await b.evaluate(() => window.__campus.maps.hq.decor.length)) === before, 'a guest cannot remove things outside the private offices')
 
   if (process.env.SHOTS) {
     const dir = process.env.SHOTS

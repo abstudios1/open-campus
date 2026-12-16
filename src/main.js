@@ -8,6 +8,7 @@ import {watchForUpdates} from './update-check.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
+import {zoneTitle} from './decor-items.js'
 import {createWhiteboard} from './whiteboard.js'
 import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
@@ -864,7 +865,10 @@ function draw(now) {
   // leave room for the video strip (top) and toolbar (bottom)
   const padTop = 40 / zoom
   const padBottom = 110 / zoom
-  const tx = mw <= vw ? (mw - vw) / 2 : Math.max(0, Math.min(mw - vw, me.rx * TILE + TILE / 2 - vw / 2))
+  // while the Decorate panel is open on the left, keep the map out from under it
+  const padLeft = decor.isActive() ? Math.min(324, canvas.clientWidth * 0.4) / zoom : 0
+  const aw = vw - padLeft
+  const tx = mw <= aw ? (mw - aw) / 2 - padLeft : Math.max(-padLeft, Math.min(mw - vw, me.rx * TILE + TILE / 2 - aw / 2 - padLeft))
   const ty = mh + padTop + padBottom <= vh
     ? (mh - vh) / 2 + (padBottom - padTop) / 2
     : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
@@ -978,7 +982,8 @@ setInterval(() => {
   if (z !== lastZone) {
     lastZone = z
     $('#zone-pill').hidden = !z
-    if (z) $('#zone-pill').textContent = (z.private ? '🔒 ' : '') + z.name + (z.private ? ' (private)' : '')
+    if (z) $('#zone-pill').textContent = (z.private ? '🔒 ' : '') + zoneTitle(z) + (z.private ? ' (private)' : '')
+    decor.zoneChanged()
   }
   updateHud()
 }, 300)

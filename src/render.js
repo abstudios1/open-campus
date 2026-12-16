@@ -4,7 +4,7 @@
 // Look: "Warm and lively". Flat 2D illustration seen slightly from the front
 // (walls and furniture show a front side and a soft shadow). Everything is
 // drawn with code, no image files, so nothing extra has to download.
-import {drawDecor, THEMES, themeGroup} from './decor-items.js'
+import {drawDecor, THEMES, themeGroup, roomLook, zoneTitle} from './decor-items.js'
 import config from './config.js'
 import * as PX from './pixel.js'
 import {resolveLook} from './avatars.js'
@@ -723,7 +723,7 @@ export function paintMap(map, onChange) {
       ctx.setLineDash([])
     }
     ctx.font = '600 11px Inter, system-ui, sans-serif'
-    const label = z.name
+    const label = zoneTitle(z)
     const tw = ctx.measureText(label).width + (z.private ? 30 : 18)
     const lx = z.x * TILE + 7
     const ly = z.y * TILE + 7
@@ -760,7 +760,8 @@ function paintPixel(map, onChange) {
   const ctx = c.getContext('2d')
   ctx.imageSmoothingEnabled = false
   const theme = THEMES[themeGroup(map)][map.theme]
-  PX.usePalette({...PX.PX, ...(theme?.px || {})})
+  const basePal = {...PX.PX, ...(theme?.px || {})}
+  PX.usePalette(basePal)
   C = {...PALETTE, ...(theme?.pal || {})}
   const g = map.grid
   const plaza = map.kind === 'plaza'
@@ -776,7 +777,14 @@ function paintPixel(map, onChange) {
     }
     if (ch === '#' || ch === 'W') continue
     if (ch === 'O') { PX.exitDoor(ctx, map, x, y); continue }
-    PX.floor(ctx, map, PX.floorAt(map, x, y), x, y)
+    // a renamed / recoloured private office (decor-items.js, roomLook)
+    const look = roomLook(map, x, y, false)
+    if (look) {
+      PX.usePalette({...basePal, ...look.px})
+      const m = look.kind === '=' ? Object.assign(Object.create(map), {color: look.color}) : map
+      PX.floor(ctx, m, look.kind || PX.floorAt(map, x, y), x, y)
+      PX.usePalette(basePal)
+    } else PX.floor(ctx, map, PX.floorAt(map, x, y), x, y)
     if (ch === 'd') PX.doorway(ctx, map, x, y)
   }
   for (const b of map.buildings || []) PX.building(ctx, b, map)
@@ -785,7 +793,11 @@ function paintPixel(map, onChange) {
   for (let y = 0; y < map.h; y++) {
     if (!plaza) for (let x = 0; x < map.w; x++) {
       const ch = g[y][x]
-      if (ch === '#' || ch === 'W') PX.wall(ctx, map, x, y, ch === 'W')
+      if (ch !== '#' && ch !== 'W') continue
+      const look = roomLook(map, x, y, true)
+      if (look) PX.usePalette({...basePal, ...look.px})
+      PX.wall(ctx, map, x, y, ch === 'W')
+      if (look) PX.usePalette(basePal)
     }
     for (let x = 0; x < map.w; x++) {
       const px = x * TILE
@@ -836,7 +848,8 @@ function overlay(ctx, map) {
       ctx.setLineDash([])
     }
     ctx.font = '600 11px Inter, system-ui, sans-serif'
-    const tw = ctx.measureText(z.name).width + (z.private ? 30 : 18)
+    const zname = zoneTitle(z)
+    const tw = ctx.measureText(zname).width + (z.private ? 30 : 18)
     const lx = z.x * TILE + 7
     const ly = z.y * TILE + 7
     ctx.fillStyle = 'rgba(27,33,49,.82)'
@@ -850,7 +863,7 @@ function overlay(ctx, map) {
       C = keep
     }
     ctx.fillStyle = '#ffffff'
-    ctx.fillText(z.name, lx + (z.private ? 20 : 9), ly + 10.5)
+    ctx.fillText(zname, lx + (z.private ? 20 : 9), ly + 10.5)
   }
 }
 
