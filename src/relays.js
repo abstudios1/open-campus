@@ -7,4 +7,5 @@
 // Finding each other (who is in which room) uses config.relayUrls when it is
 // set, otherwise Trystero's built-in list. scripts/health-check.mjs tests
 // both lists for real (send a message, get it back) every 30 minutes.
-export const SAVE_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://nostr.mom']
+// relay.damus.io was dropped on 2026-12-16: it failed the real save test.
+export const SAVE_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://nostr.mom', 'wss://relay.snort.social']
