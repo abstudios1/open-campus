@@ -18,6 +18,7 @@
     "test:avatars": "node scripts/test-avatars.cjs",
     "test:zombies": "node scripts/test-zombies.cjs",
     "test:meeting": "node scripts/test-meeting.cjs",
+    "test:zoom": "node scripts/test-zoom.cjs",
     "test:dominoes": "node scripts/test-dominoes.cjs"
   },
   "dependencies": {

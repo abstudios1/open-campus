@@ -666,6 +666,15 @@ addEventListener('keydown', e => {
     if (!keys.includes(dir)) keys.push(dir)
     me.path = []
     me.pendingSeat = null
+  } else if ((e.key === '+' || e.key === '=') && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault()
+    zoomIn()
+  } else if ((e.key === '-' || e.key === '_') && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault()
+    zoomOut()
+  } else if (e.key === '0' && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault()
+    setZoomStep(0)
   } else if (e.key === 'Enter') {
     e.preventDefault()
     showTab('chat')
@@ -850,8 +859,60 @@ function resize() {
   baseZoom = Math.max(0.8, Math.min(1.6, canvas.clientHeight / (22 * TILE)))
   // pixel art looks crisp only at whole-number scales on the screen
   if (PIXEL) baseZoom = Math.max(1, Math.floor(dpr * baseZoom + 0.15)) / dpr
+  if (typeof setZoomStep === 'function') setZoomStep(zoomStep)
 }
 addEventListener('resize', resize)
+
+// ---------------------------------------------------------------------------
+// Zoom in and out: the + / − buttons, the mouse wheel, pinching on a phone or
+// the + / - / 0 keys. `zoomStep` counts steps away from the normal view for
+// this window size (0 = normal). Meeting rooms keep their own zoom.
+// ---------------------------------------------------------------------------
+const ZOOM_MIN_CSS = 0.3 // furthest out (screen pixels per map pixel)
+const ZOOM_MAX_CSS = 4.5 // furthest in
+// Pixel art only stays crisp at whole numbers of real screen pixels, so in the
+// pixel look the steps are 1, 2, 3 ... screen pixels (plus ½ and ¾ to see more).
+const PIXEL_LADDER = [0.5, 0.75, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12]
+let zoomStep = Number(localStorage.getItem('oc-zoom-step')) || 0
+function zoomFor(step) {
+  const dpr = devicePixelRatio || 1
+  if (!PIXEL) return baseZoom * Math.pow(1.25, step)
+  const i0 = PIXEL_LADDER.indexOf(Math.round(baseZoom * dpr))
+  const i = (i0 < 0 ? 2 : i0) + step
+  if (i < 0 || i >= PIXEL_LADDER.length) return NaN
+  return PIXEL_LADDER[i] / dpr
+}
+const zoomOk = step => { const z = zoomFor(step); return z >= ZOOM_MIN_CSS - 1e-6 && z <= ZOOM_MAX_CSS + 1e-6 }
+function setZoomStep(step) {
+  if (step !== 0 && !zoomOk(step)) {
+    // as far as it goes: walk back toward normal until it fits
+    while (step !== 0 && !zoomOk(step)) step -= Math.sign(step)
+  }
+  zoomStep = step
+  try { localStorage.setItem('oc-zoom-step', String(step)) } catch {}
+  showZoom()
+}
+const zoomIn = () => setZoomStep(zoomStep + 1)
+const zoomOut = () => setZoomStep(zoomStep - 1)
+function showZoom() {
+  const el = document.getElementById('zoom-ctl')
+  if (!el) return
+  el.querySelector('.zoom-level').textContent = Math.round((zoomFor(zoomStep) / baseZoom) * 100) + '%'
+  el.querySelector('.zoom-in').disabled = !zoomOk(zoomStep + 1)
+  el.querySelector('.zoom-out').disabled = !zoomOk(zoomStep - 1)
+}
+;(() => {
+  const el = document.createElement('div')
+  el.id = 'zoom-ctl'
+  el.innerHTML = `
+    <button class="zoom-in" title="Zoom in (+)" aria-label="Zoom in"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="zoom-level" title="Back to normal size (0)" aria-label="Back to normal size">100%</button>
+    <button class="zoom-out" title="Zoom out (−)" aria-label="Zoom out"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>`
+  el.querySelector('.zoom-in').onclick = zoomIn
+  el.querySelector('.zoom-out').onclick = zoomOut
+  el.querySelector('.zoom-level').onclick = () => setZoomStep(0)
+  $('#app').appendChild(el)
+})()
 
 function frame(now) {
   try { draw(now) } catch (e) { reportError(e) }
@@ -903,7 +964,7 @@ function draw(now) {
     tx = (z.x + z.w / 2) * TILE - (focus.x + focus.w / 2) / tz
     ty = (z.y + z.h / 2) * TILE - (focus.y + focus.h / 2) / tz
   } else {
-    tz = baseZoom
+    tz = zoomFor(zoomStep) || baseZoom
     const vw = canvas.width / dpr / tz
     const vh = canvas.height / dpr / tz
     // leave room for the video strip (top) and toolbar (bottom)
@@ -918,7 +979,10 @@ function draw(now) {
       : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
   }
   // glide between the normal view and the zoomed-in room
-  const key = focus ? me.map + '#' + focus.zone.name : ''
+  const key = focus ? me.map + '#' + focus.zone.name : 'zoom' + zoomStep
+  // the zoom buttons belong to the normal map view, not the meeting room view
+  const zc = document.getElementById('zoom-ctl')
+  if (zc && zc.hidden !== !!focus) zc.hidden = !!focus
   if (key !== view.key) view = {key, t0: now, zoom, x: cam.x, y: cam.y}
   const t = Math.min(1, (now - view.t0) / VIEW_MS)
   if (t < 1) {
@@ -937,7 +1001,8 @@ function draw(now) {
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, -cam.x * dpr * zoom, -cam.y * dpr * zoom)
   const pic = getPainted(me.map)
-  ctx.imageSmoothingEnabled = !pic.pixel
+  // crisp pixels at whole-number scales; smooth when zoomed out below 1 screen pixel
+  ctx.imageSmoothingEnabled = !pic.pixel || k < 0.999
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(pic, 0, 0, mw, mh) // the picture is painted extra sharp (or in crisp pixels)
   ctx.imageSmoothingEnabled = true
@@ -981,6 +1046,56 @@ function draw(now) {
 }
 
 canvas.addEventListener('mousedown', () => document.activeElement?.blur())
+
+// mouse wheel (and two-finger pinch on a laptop trackpad, which arrives as ctrl + wheel)
+let wheelSum = 0
+let wheelAt = 0
+canvas.addEventListener('wheel', e => {
+  e.preventDefault()
+  const now = performance.now()
+  if (now - wheelAt > 300) wheelSum = 0
+  wheelAt = now
+  wheelSum += e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1)
+  const need = e.ctrlKey ? 40 : 90
+  if (Math.abs(wheelSum) >= need) {
+    if (wheelSum < 0) zoomIn(); else zoomOut()
+    wheelSum = 0
+  }
+}, {passive: false})
+
+// pinch with two fingers on a phone or tablet
+const touches = new Map()
+let pinch = null
+let pinchedAt = 0
+const fingerGap = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1 }
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return
+  touches.set(e.pointerId, {x: e.clientX, y: e.clientY})
+  if (touches.size === 2) { pinch = {gap: fingerGap(), zoom: zoomFor(zoomStep), step: zoomStep}; pinchedAt = performance.now() }
+})
+canvas.addEventListener('pointermove', e => {
+  if (!touches.has(e.pointerId)) return
+  touches.set(e.pointerId, {x: e.clientX, y: e.clientY})
+  if (!pinch || touches.size !== 2) return
+  pinchedAt = performance.now()
+  // pick the zoom step closest to how far the fingers have spread
+  const want = pinch.zoom * (fingerGap() / pinch.gap)
+  let best = zoomStep
+  let bestD = Infinity
+  for (let s = pinch.step - 8; s <= pinch.step + 8; s++) {
+    if (!zoomOk(s)) continue
+    const d = Math.abs(Math.log(zoomFor(s) / want))
+    if (d < bestD) { bestD = d; best = s }
+  }
+  if (best !== zoomStep) setZoomStep(best)
+})
+const fingerUp = e => {
+  if (!touches.delete(e.pointerId)) return
+  if (pinch) pinchedAt = performance.now()
+  if (touches.size < 2) pinch = null
+}
+canvas.addEventListener('pointerup', fingerUp)
+canvas.addEventListener('pointercancel', fingerUp)
 function tileAt(e) {
   const r = canvas.getBoundingClientRect()
   return [Math.floor(((e.clientX - r.left) / zoom + cam.x) / TILE), Math.floor(((e.clientY - r.top) / zoom + cam.y) / TILE)]
@@ -989,6 +1104,7 @@ canvas.addEventListener('mousemove', e => { if (decor.isActive()) decor.hover(..
 canvas.addEventListener('mouseleave', () => decor.hover(null))
 canvas.addEventListener('contextmenu', e => { if (decor.contextmenu(...tileAt(e))) e.preventDefault() })
 canvas.addEventListener('click', e => {
+  if (pinch || performance.now() - pinchedAt < 400) return // the end of a pinch is not a tap
   const [x, y] = tileAt(e)
   if (decor.click(x, y)) return
   if (board.click(x, y)) return
@@ -1232,5 +1348,6 @@ window.__campus = {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
   },
-  view: () => ({zoom, baseZoom, cam: {...cam}}),
+  view: () => ({zoom, baseZoom, zoomStep, cam: {...cam}}),
+  setZoomStep,
   teleport: (m, x, y) => teleport(m, x, y), area: () => ({...area, close: undefined, connected: !!room, peers: room ? Object.keys(room.getPeers()).length : 0})}
