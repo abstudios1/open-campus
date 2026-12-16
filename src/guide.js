@@ -41,6 +41,7 @@ const ORDER = [
 // Buttons that live in the "More" menu, with the name shown there.
 const MORE = [
   {id: 'btn-avatar', label: 'Change my avatar', hint: 'Pick a character and skin tone'},
+  {id: 'btn-dominoes', label: 'Play dominoes', hint: 'Challenge someone here to a game'},
   {id: 'btn-decor', label: 'Decorate this place', hint: 'Add plants, furniture and more'},
   {id: 'btn-logo', label: 'Company logo', hint: 'Put your logo on your building'},
   {id: 'btn-away', label: b => (b.classList.contains('active') ? "I'm back" : 'Set me as away'),

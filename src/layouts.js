@@ -74,7 +74,8 @@ export const LAYOUTS = {
       ['printer', 27, 8], ['printer', 28, 8], ['cabinet', 31, 8], ['cabinet', 32, 8], ['bookshelf', 34, 8], ['bin', 26, 11],
       // reception and lounge
       ['reception', 27, 17], ['rug', 30, 14, 3], ['coffeetable', 31, 15], ['armchair', 29, 15, 3], ['armchair', 33, 15, 3],
-      ['wallart', 27, 12, 1], ['tallplant', 34, 17], ['doormat', 29, 22], ['sign', 33, 21, 0, 'Welcome'],
+      ['wallart', 27, 12, 1], ['tallplant', 34, 17],
+      ['gametable', 31, 19], ['stool', 30, 19, 2], ['stool', 33, 19, 2], ['doormat', 29, 22], ['sign', 33, 21, 0, 'Welcome'],
       // employee offices
       ['bookshelf', 1, 17], ['armchair', 1, 21, 2],
       ['bookshelf', 7, 17], ['armchair', 7, 21, 5],
@@ -110,7 +111,8 @@ export const LAYOUTS = {
       ['tv', 5, 0], ['whiteboard', 2, 0], ['bookshelf', 15, 1], ['bookshelf', 21, 1], ['armchair', 11, 5, 3],
       ['divider', 4, 8], ['divider', 8, 8], ['clock', 10, 6],
       ['fridge', 22, 7], ['roundtable', 19, 10], ['stool', 18, 10, 3], ['stool', 20, 10, 3],
-      ['rug', 1, 9, 3], ['coffeetable', 3, 9], ['floorlamp', 5, 11], ['doormat', 13, 12], ['printer', 10, 12]
+      ['rug', 1, 9, 3], ['coffeetable', 3, 9], ['floorlamp', 5, 11], ['doormat', 13, 12], ['printer', 10, 12],
+      ['gametable', 12, 10], ['stool', 11, 10, 2], ['stool', 14, 10, 2]
     ]
   }
 }

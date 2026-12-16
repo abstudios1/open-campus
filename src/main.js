@@ -9,6 +9,7 @@ import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
 import {createWhiteboard} from './whiteboard.js'
+import {createDominoes} from './dominoes.js'
 import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
 import {initGuide} from './guide.js'
@@ -63,6 +64,8 @@ const decor = createDecor({
 
 // Shared whiteboard for meetings (whiteboard.js)
 const board = createWhiteboard({campusId, me, others, maps, toast: t => toast(t)})
+// Dominoes for two (dominoes.js)
+const dominoes = createDominoes({me, others, maps, toast: t => toast(t)})
 // Company logos uploaded in the app (logo.js): a new one repaints the plazas.
 const logos = createLogos({
   campusId, me,
@@ -263,6 +266,7 @@ function wireRoom(rm) {
   // chat and check-in/out are created once and re-attached to each new place
   decor.attach(rm)
   board.attach(rm)
+  dominoes.attach(rm)
   logos.attach(rm)
   if (chat) chat.attach(rm)
   else chat = createChat({room: rm, me, others, maps, campusId, showTab})
@@ -291,6 +295,7 @@ function wireRoom(rm) {
     dropOutgoing(userId)
     chat.peerLeft(userId)
     board.peerLeft(userId)
+    dominoes.peerLeft(userId)
     refreshPeople()
     renderTiles()
   })
@@ -642,6 +647,7 @@ addEventListener('keydown', e => {
     if (e.key === 'Escape') document.activeElement.blur()
     return
   }
+  if (dominoes.keydown(e)) { e.preventDefault(); return }
   if (board.keydown(e)) { e.preventDefault(); return }
   if (decor.keydown(e)) { e.preventDefault(); return }
   const dir = KEYMAP[e.key]
@@ -799,7 +805,7 @@ function teleport(mapId, x, y) {
   keys.length = 0
   standUp()
   me.pendingSeat = null
-  if (changedArea) { decor.placeChanged(); board.placeChanged(); enterArea(mapId) }
+  if (changedArea) { decor.placeChanged(); board.placeChanged(); dominoes.placeChanged(); enterArea(mapId) }
   else sendPos()
   updateHud()
   refreshPeople()
@@ -912,6 +918,7 @@ function draw(now) {
   drawThoughts(ctx, [...shown.filter(a => a !== meA), ...shown.filter(a => a === meA)])
   decor.drawOverlay(ctx, map)
   board.drawOverlay(ctx, map, TILE)
+  dominoes.drawOverlay(ctx, map, TILE)
 }
 
 canvas.addEventListener('mousedown', () => document.activeElement?.blur())
@@ -926,6 +933,7 @@ canvas.addEventListener('click', e => {
   const [x, y] = tileAt(e)
   if (decor.click(x, y)) return
   if (board.click(x, y)) return
+  if (dominoes.click(x, y)) return
   // clicking your own character opens the avatar picker
   if (!me.sit && !me.path.length && x === me.x && (y === me.y || y === me.y - 1)) { avatarPicker.open(); return }
   const map = maps[me.map]
@@ -1157,7 +1165,7 @@ function toast(text) {
 
 // Test hook (used by the automated browser test)
 window.__campus = {
-  me, others, maps, decor, board, logos, cleanProfile,
+  me, others, maps, decor, board, dominoes, logos, cleanProfile,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
