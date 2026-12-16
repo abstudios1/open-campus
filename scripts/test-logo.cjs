@@ -43,7 +43,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" vi
   const b = await join('Bilal', '')
   await waitFor(() => b.evaluate(() => window.__campus.others.size > 0))
 
-  await a.click('#btn-logo')
+  await a.click('#btn-more'); await a.click('#btn-logo')
   check(await a.isVisible('#logo-panel .lg-up'), 'company member sees the upload button')
   await a.setInputFiles('input[type=file][accept^="image/png"]', {name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG)})
   check(await waitFor(async () => (await logoOf(a, 'cowork')).startsWith('data:image/')), 'logo is shrunk and applied for the uploader')
@@ -51,7 +51,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" vi
   check(await waitFor(async () => /Saved/.test(await a.textContent('#logo-panel .lg-status'))), 'saved to the relay')
   if (process.env.SHOTS) await a.screenshot({path: `${process.env.SHOTS}/logo-panel.png`})
 
-  await b.click('#btn-logo')
+  await b.click('#btn-more'); await b.click('#btn-logo')
   check(!(await b.isVisible('#logo-panel .lg-up')), 'a guest cannot upload')
 
   // everyone leaves; a newcomer must get the logo from the relay alone
@@ -67,7 +67,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" vi
 
   // another member removes it: back to initials for everyone
   const d = await join('Dana', 'cowork')
-  await d.click('#btn-logo')
+  await d.click('#btn-more'); await d.click('#btn-logo')
   await d.waitForSelector('#logo-panel .lg-rm')
   await d.click('#logo-panel .lg-rm')
   check(await waitFor(async () => (await logoOf(c, 'cowork')) === ''), 'remove reaches others')

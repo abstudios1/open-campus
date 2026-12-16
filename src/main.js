@@ -8,6 +8,7 @@ import {createDecor} from './decor.js'
 import {createWhiteboard} from './whiteboard.js'
 import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
+import {initGuide} from './guide.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -175,6 +176,7 @@ async function enter() {
   requestAnimationFrame(frame)
   decor.startCloud()
   logos.startCloud()
+  guide.firstTime()
 }
 
 // ---------------------------------------------------------------------------
@@ -958,7 +960,14 @@ new MutationObserver(() => {
   $('#panel-unread').hidden = u.hidden
   $('#panel-unread').textContent = u.textContent
 }).observe($('#unread'), {attributes: true, childList: true, characterData: true, subtree: true})
-$('#btn-panel').onclick = () => setPanel($('#app').classList.contains('panel-closed'))
+// The Chat button opens the panel on the Chat tab; pressed again it hides the panel.
+$('#btn-panel').onclick = () => {
+  const closed = $('#app').classList.contains('panel-closed')
+  const onChat = !$('#tab-chat').hidden
+  if (closed) { setPanel(true); showTab('chat') }
+  else if (!onChat) showTab('chat')
+  else setPanel(false)
+}
 setPanel((() => { try { return localStorage.getItem('oc-panel') !== '0' } catch { return true } })() && innerWidth > 900)
 document.querySelectorAll('.emote').forEach(b => (b.onclick = () => {
   $('#emote-pop').hidden = true
@@ -969,6 +978,7 @@ document.querySelectorAll('.emote').forEach(b => (b.onclick = () => {
 }))
 
 const thought = initThought({me, toast, onChange: () => profState?.set(profile())})
+const guide = initGuide()
 
 $('#btn-away').onclick = () => {
   me.away = !me.away

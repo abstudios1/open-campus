@@ -60,7 +60,7 @@ async function waitFor(fn, ms = 15000) {
       if (free(x, y) && free(x + 1, y) && free(x, y + 1)) return {x, y}
     }
   })
-  await a.click('#btn-decor')
+  await a.click('#btn-more'); await a.click('#btn-decor')
   check(await a.isVisible('#decor-panel'), 'decorate panel opens')
   await a.click('.dc-cat:has-text("Fun")')
   await a.click('.dc-item:has-text("Snowman")')
@@ -107,22 +107,22 @@ async function waitFor(fn, ms = 15000) {
   check(wallTest, 'office has an exit')
   await a.evaluate(() => window.__campus.teleport('hq', 15, 17))
   await sleep(500)
-  await a.click('#btn-decor')
+  await a.click('#btn-more'); await a.click('#btn-decor')
   check(!(await a.isVisible('#decor-panel')), 'a guest cannot decorate a company office')
   check(await a.isVisible('#toast'), '…and is told why')
 
   if (process.env.SHOTS) {
     const dir = process.env.SHOTS
-    await c.click('#btn-decor')
+    await c.click('#btn-more'); await c.click('#btn-decor')
     await c.click('.dc-cat:has-text("Outdoor")')
     await c.click('.dc-item:has-text("Parasol")')
     await sleep(800)
     await c.screenshot({path: `${dir}/decorate-plaza-winter.png`})
-    await c.click('#btn-decor')
+    await c.click('#btn-more'); await c.click('#btn-decor')
     const d = await join('Dana', 'hq')
     await sleep(1500)
     await d.screenshot({path: `${dir}/office-main.png`})
-    await d.click('#btn-decor')
+    await d.click('#btn-more'); await d.click('#btn-decor')
     await d.click('.dc-cat:has-text("Furniture")')
     await sleep(600)
     await d.screenshot({path: `${dir}/decorate-office.png`})
