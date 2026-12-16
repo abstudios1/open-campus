@@ -18,7 +18,9 @@ import config from './config.js'
 import {PALETTE} from './render.js'
 import {
   ITEMS, CATEGORIES, TINTS, THEMES, MAX_ITEMS, TILE, placeProblem, itemAt, setDecor, indexDecor,
-  drawItem, tintOf, themeGroup, defaultTheme, cleanItem, cleanUrl
+  drawItem, tintOf, themeGroup, defaultTheme, cleanItem, cleanUrl,
+  customRooms, inRoom, itemInRoom, roomOfItem, setRooms, cleanRooms, zoneTitle,
+  ROOM_FLOORS, CARPET_COLORS, WALL_COLORS, WALL_NAMES
 } from './decor-items.js'
 
 const $ = s => document.querySelector(s)
@@ -38,6 +40,20 @@ export function canDecorate(mapId, company) {
   if (rule === 'everyone') return true
   if (rule === 'members') return isOffice(mapId) && company === mapId
   return false
+}
+
+/** Who may rename, recolour and decorate the private offices (custom rooms). */
+export function canDecorateRooms(mapId, company) {
+  const rule = (config.decorating || {}).rooms ?? 'everyone'
+  if (rule === 'everyone') return true
+  if (rule === 'members') return company === mapId
+  return false
+}
+
+// Everything outside the custom rooms, as text, to check that someone who may
+// only change rooms did not change anything else.
+function outsideRooms(map, items) {
+  return items.filter(d => !roomOfItem(map, d)).map(d => JSON.stringify(d)).sort().join('|')
 }
 
 function whyNot(mapId) {
@@ -63,7 +79,7 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
   hooks.onBuild = map => {
     built.add(map.id)
     const rec = store[map.id]
-    if (rec) setDecor(map, rec.items, rec.theme)
+    if (rec) setDecor(map, rec.items, rec.theme, rec.rooms)
   }
 
   // A layout from someone else (or the cloud). Newest wins.
@@ -71,15 +87,23 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
     if (!rec || typeof rec !== 'object' || !Number.isFinite(rec.v) || rec.v > Date.now() + 86400000) return false
     if (!(mapId in maps) || !Array.isArray(rec.items)) return false
     if (rec.v <= (store[mapId]?.v || 0)) return false
-    if (!canDecorate(mapId, rec.co)) return false
     const items = rec.items.slice(0, MAX_ITEMS).map(cleanItem).filter(Boolean)
     const theme = typeof rec.theme === 'string' ? rec.theme : ''
-    store[mapId] = {v: rec.v, items, theme, co: String(rec.co || '').slice(0, 64), by: String(rec.by || '').slice(0, 24)}
+    if (!canDecorate(mapId, rec.co)) {
+      // someone who may only change the private offices: nothing else may differ
+      const map = maps[mapId]
+      if (!customRooms(map).length || !canDecorateRooms(mapId, rec.co)) return false
+      if ((THEMES[themeGroup(map)][theme] ? theme : defaultTheme(map)) !== map.theme) return false
+      if (outsideRooms(map, items) !== outsideRooms(map, map.decor)) return false
+    }
+    const map0 = maps[mapId]
+    const rooms = cleanRooms(map0, rec.rooms)
+    store[mapId] = {v: rec.v, items, theme, rooms, co: String(rec.co || '').slice(0, 64), by: String(rec.by || '').slice(0, 24)}
     save()
     if (built.has(mapId)) {
       const map = maps[mapId]
       if (held && mapId === me.map) held = null // someone else changed it under us
-      setDecor(map, items, theme)
+      setDecor(map, items, theme, rooms)
       onRepaint(mapId)
       if (mapId === me.map) refreshPanel()
     }
@@ -93,13 +117,13 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
   const undo = []
 
   function snapshot(map) {
-    return {items: map.decor.map(d => ({...d})), theme: map.theme}
+    return {items: map.decor.map(d => ({...d})), theme: map.theme, rooms: JSON.parse(JSON.stringify(map.rooms || {}))}
   }
 
   function commit(map, {pushUndo = true, before} = {}) {
     if (pushUndo && before) { undo.push(before); if (undo.length > 40) undo.shift() }
     const v = Math.max(Date.now(), (store[map.id]?.v || 0) + 1)
-    store[map.id] = {v, items: map.decor.map(d => ({...d})), theme: map.theme, co: me.company, by: me.name}
+    store[map.id] = {v, items: map.decor.map(d => ({...d})), theme: map.theme, rooms: map.rooms || {}, co: me.company, by: me.name}
     save()
     onRepaint(map.id)
     clearTimeout(sendTimer)
@@ -204,8 +228,33 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
     if (s) s.textContent = t
   }
 
+  // What you may change where you stand: the whole place, or only the
+  // private office (custom room) you are in.
+  const roomHere = () => customRooms(maps[me.map]).find(z => inRoom(z, me.x, me.y)) || null
+  function scope() {
+    const z = roomHere()
+    if (canDecorate(me.map, me.company)) return {all: true, room: z}
+    if (z && canDecorateRooms(me.map, me.company)) return {all: false, room: z}
+    return null
+  }
+  function noScopeText() {
+    const map = maps[me.map]
+    const rooms = customRooms(map)
+    if (rooms.length && canDecorateRooms(me.map, me.company)) {
+      return `Walk into one of the private offices (${rooms.map(zoneTitle).join(', ')}) to decorate it`
+    }
+    return whyNot(me.map)
+  }
+  // null if you may change object d here, otherwise why not
+  function outOfScope(map, d) {
+    const sc = scope()
+    if (!sc) return noScopeText()
+    if (sc.all || itemInRoom(sc.room, d)) return null
+    return `Here you can only change things inside ${zoneTitle(sc.room)}`
+  }
+
   function open() {
-    if (!canDecorate(me.map, me.company)) { toast(whyNot(me.map)); return }
+    if (!scope()) { toast(noScopeText()); return }
     active = true
     btn.classList.add('active')
     panel.hidden = false
@@ -246,12 +295,14 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
   function refreshPanel() {
     if (!active) return
     const map = maps[me.map]
-    if (!canDecorate(me.map, me.company)) { close(); toast(whyNot(me.map)); return }
+    const sc = scope()
+    if (!sc) { close(); toast(noScopeText()); return }
     panel.innerHTML = ''
 
     const head = el('div', 'dc-head')
     const title = el('div')
-    title.append(el('div', 'dc-title', 'Decorate'), el('div', 'dc-sub', map.name))
+    if (sc.all) title.append(el('div', 'dc-title', 'Decorate'), el('div', 'dc-sub', map.name))
+    else title.append(el('div', 'dc-title', `Decorate ${zoneTitle(sc.room)}`), el('div', 'dc-sub', 'Anyone can decorate this office'))
     const x = el('button', 'dc-x', '✕')
     x.title = 'Done'
     x.onclick = close
@@ -311,7 +362,9 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
       panel.append(row)
     }
 
-    // floor / season
+    if (sc.room) panel.append(roomSection(map, sc.room))
+
+    // floor / season of the whole place
     const look = el('label', 'dc-look')
     look.append(el('span', 'dc-label', map.kind === 'plaza' ? 'Season' : 'Floor'))
     const sel = el('select')
@@ -323,24 +376,42 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
       commit(map, {before})
     }
     look.append(sel)
-    panel.append(look)
+    if (sc.all) panel.append(look)
 
     const foot = el('div', 'dc-foot')
-    const reset = el('button', 'dc-tool', 'Reset to default')
-    reset.onclick = () => {
+    const reset = el('button', 'dc-tool', sc.all ? 'Reset to default' : 'Reset this room')
+    const clear = el('button', 'dc-tool', sc.all ? 'Clear all' : 'Clear this room')
+    if (!sc.all) {
+      const z = sc.room
+      reset.onclick = () => {
+        if (!confirm(`Put ${zoneTitle(z)} back as it was (name, colours and objects)? This changes it for everyone.`)) return
+        const before = snapshot(map)
+        cancelHold()
+        const rooms = {...map.rooms}
+        delete rooms[z.name]
+        setDecor(map, [...map.decor.filter(d => !itemInRoom(z, d)), ...map.defaultDecor.filter(d => itemInRoom(z, d))], map.theme, rooms)
+        commit(map, {before})
+      }
+      clear.onclick = () => {
+        if (!confirm(`Remove every object from ${zoneTitle(z)}? This changes it for everyone. You can undo.`)) return
+        const before = snapshot(map)
+        cancelHold()
+        setDecor(map, map.decor.filter(d => !itemInRoom(z, d)), map.theme, map.rooms)
+        commit(map, {before})
+      }
+    } else reset.onclick = () => {
       if (!confirm(`Put back the original decorations of ${map.name}? This changes it for everyone.`)) return
       const before = snapshot(map)
       cancelHold()
-      setDecor(map, map.defaultDecor, defaultTheme(map))
+      setDecor(map, map.defaultDecor, defaultTheme(map), {})
       commit(map, {before})
       toast('Original decorations are back')
     }
-    const clear = el('button', 'dc-tool', 'Clear all')
-    clear.onclick = () => {
+    if (sc.all) clear.onclick = () => {
       if (!confirm(`Remove every decoration from ${map.name}? This changes it for everyone. You can undo.`)) return
       const before = snapshot(map)
       cancelHold()
-      setDecor(map, [], map.theme)
+      setDecor(map, [], map.theme, map.rooms)
       commit(map, {before})
     }
     const done = el('button', 'dc-done', 'Done')
@@ -350,6 +421,71 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
 
     panel.append(el('div', 'dc-hint', hintText()))
     panel.append(el('div', 'dc-status', statusText || `${map.decor.length} objects here`))
+  }
+
+  // Name, floor and wall colour of the private office you stand in.
+  function roomSection(map, z) {
+    const box = el('div', 'dc-room')
+    const cur = map.rooms?.[z.name] || {}
+    const change = fn => {
+      const before = snapshot(map)
+      const rooms = JSON.parse(JSON.stringify(map.rooms || {}))
+      rooms[z.name] = {...(rooms[z.name] || {})}
+      fn(rooms[z.name])
+      setRooms(map, rooms)
+      commit(map, {before})
+    }
+    box.append(el('div', 'dc-room-h', 'This office'))
+
+    const nameRow = el('label', 'dc-look')
+    nameRow.append(el('span', 'dc-label', 'Name'))
+    const input = el('input')
+    input.maxLength = 24
+    input.value = zoneTitle(z)
+    input.placeholder = z.name
+    input.onkeydown = e => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = zoneTitle(z); input.blur() } }
+    input.onchange = () => {
+      const n = input.value.trim().slice(0, 24)
+      if (n === zoneTitle(z)) return
+      change(r => { if (n && n !== z.name) r.n = n; else delete r.n })
+      toast(n ? `Renamed to ${n}` : `Name set back to ${z.name}`)
+    }
+    nameRow.append(input)
+    box.append(nameRow)
+
+    const floorRow = el('label', 'dc-look')
+    floorRow.append(el('span', 'dc-label', 'Floor'))
+    const fsel = el('select')
+    fsel.add(new Option('As built', ''))
+    for (const [id, name] of Object.entries(ROOM_FLOORS)) fsel.add(new Option(name, id))
+    fsel.value = cur.f || ''
+    fsel.onchange = () => change(r => { if (fsel.value) r.f = fsel.value; else delete r.f })
+    floorRow.append(fsel)
+    box.append(floorRow)
+
+    if (cur.f === '=') {
+      const row = el('div', 'dc-colors')
+      row.append(el('span', 'dc-label', 'Carpet'))
+      CARPET_COLORS.forEach((c, i) => {
+        const b = el('button', 'dc-swatch' + ((cur.c ?? 0) === i ? ' on' : ''))
+        b.style.background = c
+        b.onclick = () => change(r => { r.c = i })
+        row.append(b)
+      })
+      box.append(row)
+    }
+
+    const wallRow = el('div', 'dc-colors')
+    wallRow.append(el('span', 'dc-label', 'Walls'))
+    WALL_COLORS.forEach((c, i) => {
+      const b = el('button', 'dc-swatch' + ((cur.w || 0) === i ? ' on' : ''))
+      b.style.background = c || '#2c3f5f'
+      b.title = WALL_NAMES[i]
+      b.onclick = () => change(r => { if (i) r.w = i; else delete r.w })
+      wallRow.append(b)
+    })
+    box.append(wallRow)
+    return box
   }
 
   function hintText() {
@@ -364,7 +500,7 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
     if (!snap) return
     const map = maps[me.map]
     cancelHold()
-    setDecor(map, snap.items, snap.theme)
+    setDecor(map, snap.items, snap.theme, snap.rooms)
     commit(map, {pushUndo: false})
   }
 
@@ -402,7 +538,7 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
     if (!active) return clickInteractive(map, tx, ty)
     if (mode === 'place') {
       const k = selected
-      const bad = placeProblem(map, k, tx, ty)
+      const bad = outOfScope(map, {k, x: tx, y: ty}) || placeProblem(map, k, tx, ty)
       if (bad) { toast(bad); return true }
       const extra = askContent(k)
       if (!extra) return true
@@ -418,6 +554,8 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
       if (!held) {
         const d = itemAt(map, tx, ty)
         if (!d) return true
+        const no = outOfScope(map, d)
+        if (no) { toast(no); return true }
         held = {d, mapId: map.id, from: {x: d.x, y: d.y}, before: snapshot(map)}
         map.decor = map.decor.filter(x => x !== d)
         indexDecor(map)
@@ -425,7 +563,7 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
         refreshPanel()
         return true
       }
-      const bad = placeProblem(map, held.d.k, tx, ty)
+      const bad = outOfScope(map, {...held.d, x: tx, y: ty}) || placeProblem(map, held.d.k, tx, ty)
       if (bad) { toast(bad); return true }
       const d = {...held.d, x: tx, y: ty}
       const before = held.before
@@ -437,6 +575,8 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
     }
     const d = itemAt(map, tx, ty)
     if (!d) return true
+    const no = outOfScope(map, d)
+    if (no) { toast(no); return true }
     if (mode === 'erase') removeItem(map, d)
     else if (mode === 'edit') {
       if (!ITEMS[d.k].kind) { toast('Only notice boards, signs and links have text'); return true }
@@ -457,7 +597,9 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
     const map = maps[me.map]
     if (held) { cancelHold(); refreshPanel(); return true }
     const d = itemAt(map, tx, ty)
-    if (d) removeItem(map, d)
+    const no = d && outOfScope(map, d)
+    if (no) toast(no)
+    else if (d) removeItem(map, d)
     return true
   }
 
@@ -549,7 +691,7 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
     else if (mode === 'move' && held) k = held.d.k
     if (k) {
       const it = ITEMS[k]
-      ok = !placeProblem(map, k, hover.x, hover.y)
+      ok = !outOfScope(map, {k, x: hover.x, y: hover.y}) && !placeProblem(map, k, hover.x, hover.y)
       ctx.globalAlpha = 0.7
       drawItem(ctx, map, {k, x: hover.x, y: hover.y, c: held ? held.d.c : color, t: held?.d.t || (it.kind === 'sign' ? 'Sign' : '')}, PALETTE)
       ctx.globalAlpha = 1
@@ -585,6 +727,13 @@ export function createDecor({maps, hooks, campusId, me, toast, onRepaint}) {
     hover: (x, y) => { hover = x == null ? null : {x, y} },
     isActive: () => active,
     // called when you move to another place
+    // called when you walk into or out of a room
+    zoneChanged() {
+      if (!active) return
+      const sc = scope()
+      if (!sc?.all) cancelHold()
+      refreshPanel()
+    },
     placeChanged() {
       cancelHold()
       undo.length = 0

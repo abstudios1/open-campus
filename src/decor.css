@@ -33,3 +33,6 @@
 .dc-status { font-size: 11px; color: var(--muted); }
 #btn-decor.active { background: var(--accent); color: #fff; }
 @media (max-width: 800px) { #decor-panel { width: 240px; } .dc-grid { grid-template-columns: repeat(2, 1fr); } }
+.dc-room { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: var(--accent-soft, #efedff); }
+.dc-room-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--accent-text, #5443d6); }
+.dc-room input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 13px; background: var(--surface); color: inherit; }

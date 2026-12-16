@@ -47,7 +47,9 @@ export default {
   // (people who picked that company in the lobby) or 'nobody'.
   // Decorations are shared live and saved on the relays below (or, if empty,
   // the attendance relays / the built-in list).
-  decorating: {offices: 'members', plaza: 'everyone'},
+  decorating: {offices: 'members', plaza: 'everyone', rooms: 'everyone'},
+  // ↑ rooms: the private offices inside a company office (Office 1, 2, …):
+  //   who may rename them, recolour their walls and floor and decorate them.
   decorRelays: [],
 
   // Who can upload a company logo from inside the app (the picture button in
