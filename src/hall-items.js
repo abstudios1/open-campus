@@ -131,6 +131,95 @@ export const HALL_ITEMS = {
   }}
 }
 
+// scanline octagon
+function oct(ctx, cx, cy, hw, hh, cut, c) {
+  for (let j = -hh; j <= hh; j++) {
+    const d = Math.max(0, Math.abs(j) - (hh - cut))
+    const w = hw - d
+    r(ctx, cx - w, cy + j, w * 2, 1, c)
+  }
+}
+function crystalShape(ctx, cx, top, H) {
+  for (let j = 0; j < H; j++) {
+    const t = j / H
+    const w = Math.round(t < 0.22 ? 3 + t * 55 : 15 - (t - 0.22) * 10)
+    r(ctx, cx - w - 1, top + j, w * 2 + 2, 1, '#2f5f8a')
+    r(ctx, cx - w, top + j, w * 2, 1, j % 11 < 2 ? '#e8fbff' : '#8fdcff')
+    r(ctx, cx - w, top + j, Math.max(1, w - 4), 1, '#c8f2ff')
+    r(ctx, cx + Math.max(1, w - 5), top + j, 3, 1, '#5aaed8')
+  }
+  r(ctx, cx - 1, top - 6, 2, 6, '#e8fbff')
+}
+Object.assign(HALL_ITEMS, {
+  dais: {name: 'Crystal platform', cat: 'decor', w: 6, h: 4, draw(ctx, x, y) {
+    const cx = x + 96
+    const cy = y + 70
+    // soft glow on the floor
+    const g = ctx.createRadialGradient(cx, cy - 10, 10, cx, cy - 10, 110)
+    g.addColorStop(0, 'rgba(140,220,255,.35)'); g.addColorStop(1, 'rgba(140,220,255,0)')
+    ctx.fillStyle = g; ctx.fillRect(x - 20, y - 50, 232, 190)
+    shadow(ctx, cx, cy + 50, 92, 8)
+    // two stone tiers, each with a lit rim and a step face
+    oct(ctx, cx, cy + 6, 94, 48, 22, '#1d2230')
+    oct(ctx, cx, cy + 2, 93, 46, 22, '#3b4157')
+    oct(ctx, cx, cy, 92, 45, 22, '#5d647d')
+    oct(ctx, cx, cy - 1, 90, 43, 21, '#474d65')
+    for (let i = -80; i < 80; i += 20) r(ctx, cx + i, cy + 36, 1, 8, '#2a2f42')
+    oct(ctx, cx, cy - 2, 62, 30, 15, '#1d2230')
+    oct(ctx, cx, cy - 6, 61, 28, 15, '#8a91a8')
+    oct(ctx, cx, cy - 8, 60, 27, 15, '#a8afc4')
+    oct(ctx, cx, cy - 9, 58, 25, 14, '#7c839b')
+    // front steps
+    for (let k = 0; k < 3; k++) { r(ctx, cx - 30 + k * 4, cy + 22 + k * 6, 60 - k * 8, 5, '#9aa1b8'); r(ctx, cx - 30 + k * 4, cy + 22 + k * 6, 60 - k * 8, 1, '#c9cfdd'); r(ctx, cx - 30 + k * 4, cy + 26 + k * 6, 60 - k * 8, 1, '#3b4157') }
+    // basin
+    blob(ctx, cx, cy - 8, 40, 17, '#1d2230')
+    blob(ctx, cx, cy - 9, 39, 16, '#c3c9d8')
+    blob(ctx, cx, cy - 8, 34, 13, '#2f6f9e')
+    blob(ctx, cx, cy - 9, 33, 12, '#5fb6e6')
+    for (let i = -26; i < 26; i += 7) r(ctx, cx + i, cy - 9 + ((i * 7) % 5), 4, 1, '#d4f3ff')
+    // middle tier and spray
+    blob(ctx, cx, cy - 16, 16, 7, '#1d2230'); blob(ctx, cx, cy - 17, 15, 6, '#d6dbe6'); blob(ctx, cx, cy - 17, 12, 4, '#7fcff0')
+    for (let i = -10; i <= 10; i += 5) r(ctx, cx + i, cy - 22 + Math.abs(i) / 2, 1, 6, '#e8fbff')
+    crystalShape(ctx, cx, y - 46, 74)
+    for (const [dx, dy] of [[-30, -30], [26, -20], [-22, 4], [30, 10], [4, -58], [-40, -8]]) { r(ctx, cx + dx, y + dy, 1, 5, '#ffffff'); r(ctx, cx + dx - 2, y + dy + 2, 5, 1, '#ffffff') }
+  }},
+  stairsl: {name: 'Stone stairs', cat: 'decor', w: 3, h: 3, layer: 'floor', draw(ctx, x, y) { stairs(ctx, x, y, true) }},
+  stairsr: {name: 'Stone stairs', cat: 'decor', w: 3, h: 3, layer: 'floor', draw(ctx, x, y) { stairs(ctx, x, y, false) }},
+  bigstatue: {name: 'Tall statue', cat: 'decor', draw(ctx, x, y) {
+    shadow(ctx, x + 16, y + 31, 14, 3)
+    ob(ctx, x + 2, y + 14, 28, 18, '#8a91a6'); r(ctx, x + 3, y + 15, 26, 3, '#c5cbd9'); r(ctx, x + 3, y + 27, 26, 4, '#6b7288')
+    ob(ctx, x + 5, y + 8, 22, 8, '#a9b0c3'); r(ctx, x + 6, y + 9, 20, 2, '#d5dae5')
+    // a standing figure in a long coat, one hand raised
+    const S = '#dfe3ec'
+    const Sd = '#a9b0c3'
+    const Sm = '#c4cad8'
+    ob(ctx, x + 10, y - 22, 13, 31, Sm)
+    r(ctx, x + 11, y - 21, 4, 29, S)
+    r(ctx, x + 19, y - 21, 3, 29, Sd)
+    r(ctx, x + 15, y - 12, 2, 20, Sd)
+    ob(ctx, x + 7, y - 20, 5, 16, Sm); r(ctx, x + 8, y - 19, 2, 14, S)
+    ob(ctx, x + 21, y - 33, 5, 15, Sm); r(ctx, x + 22, y - 32, 2, 13, S)
+    blob(ctx, x + 16, y - 29, 6, 7, OL); blob(ctx, x + 16, y - 29, 5, 6, S); r(ctx, x + 18, y - 31, 2, 6, Sd)
+    r(ctx, x + 12, y - 36, 9, 4, Sm); r(ctx, x + 13, y - 36, 5, 2, S)
+  }}
+})
+function stairs(ctx, x, y, left) {
+  // wide stone steps climbing towards the back wall, with a low balustrade
+  for (let k = 0; k < 6; k++) {
+    const sy = y + k * 16
+    const c = mix('#d9cfbd', '#9d927f', k / 7)
+    r(ctx, x, sy, 96, 16, c)
+    r(ctx, x, sy, 96, 2, mix(c, '#ffffff', 0.35))
+    r(ctx, x, sy + 12, 96, 4, mix(c, '#000000', 0.22))
+  }
+  const bx = left ? x + 86 : x
+  r(ctx, bx, y - 6, 10, 102, OL)
+  r(ctx, bx + 1, y - 5, 8, 100, '#8a91a6')
+  r(ctx, bx + 1, y - 5, 8, 3, '#c5cbd9')
+  for (let j = 10; j < 96; j += 14) r(ctx, bx + 2, y + j, 6, 2, '#5d647d')
+  r(ctx, bx - 2, y + 86, 14, 10, '#5d647d'); r(ctx, bx - 1, y + 87, 12, 3, '#a9b0c3')
+}
+
 export function registerHallItems() {
   for (const [k, it] of Object.entries(HALL_ITEMS)) {
     if (ITEMS[k]) continue

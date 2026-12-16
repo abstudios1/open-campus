@@ -1,212 +1,422 @@
-// "Grand hall" office style: dark navy stone walls, tall windows looking out
-// on a night-blue city skyline, cream marble in the lobby, warm wood in the
-// rooms, a purple carpet for the game room and trees in big stone pots.
-// Furniture (desks, tables, counters) keeps the standard pixel drawings.
+// "Grand hall" office style. Tall stone walls seen at a 3/4 angle (a wall
+// two or three tiles high shows a tall front face), big daylight windows with
+// sky, clouds and a city, warm wall lamps and soft light pools, cream stone
+// slabs in the lobby, warm wood in the rooms, purple carpet for games and
+// trees in stone pots. Walls stacked in the layout grid become tall walls.
 // Original pixel art drawn in code.
 import {r, blob, hash, mix, shadow, put, sprite, hexOk} from '../pixel.js'
 import * as PX from '../pixel.js'
 
 const T = 32
+const CAP = 10
 const isWall = ch => ch === '#' || ch === 'W'
 const wallAt = (map, x, y) => isWall(map.grid[y]?.[x])
 
 const K = {
-  ol: '#121624',
-  top: '#262c3f', topL: '#323a52', topD: '#1a1f2e',
-  stone: ['#2f3650', '#2a3149', '#343c57'], stoneJ: '#1c2233', stoneHi: '#47506c',
-  marble: ['#ece6da', '#e6dfd1'], marbleJ: '#cfc6b4', vein: '#d8d0c0', marbleHi: '#f7f3ec',
-  inlay: '#b99a5b',
-  purple: '#4a2f6e', purpleL: '#5b3c85', purpleD: '#3a2457', purpleDot: '#7a58a8',
-  gold: '#e3b54f', goldD: '#a87b2c',
-  sky: ['#1d2b55', '#2a3d70', '#3f5590'], city: '#141c36', cityL: '#1f2a4a', lit: '#ffd77a', litB: '#9fd8ff',
-  pot: '#9aa1b2', potL: '#bfc5d2', potD: '#6c7386',
-  leaf: '#2f7d46', leafL: '#45a05a', leafD: '#1f5a33', leafHi: '#7fd07a', trunk: '#5b3b26',
-  glass: '#8fd0ea', glassL: '#d9f4ff', glassD: '#4f95b5'
+  ol: '#141826',
+  cap: '#2a2f42', capL: '#3a4058', capD: '#1b1f2d', capHi: '#4b5270',
+  face: ['#4a4f66', '#454a60', '#50556d'], faceJ: '#33374a', faceHi: '#5d6380', faceTop: '#6b7190', skirt: '#262a3a',
+  slab: ['#e9dfcd', '#e4d9c5', '#ede4d3'], slabHi: '#f6f0e4', slabLo: '#cdbfa6', slabJ: '#bcae94', border: '#8d8172', borderHi: '#a89b89',
+  purple: '#4b2f72', purpleL: '#5c3b89', purpleD: '#3a2459', purpleDot: '#7a58a8',
+  gold: '#e3b54f', goldD: '#a87b2c', goldL: '#f6d98a',
+  frame: '#2c3144', frameL: '#454b64',
+  skyT: '#5aa9e6', skyB: '#cdeaf8', cloud: '#ffffff', cloudS: '#dceefa',
+  city: ['#7d93b8', '#8aa1c4', '#6f86ad'], cityFar: '#a9bdd8', cityWin: '#d8e8f8',
+  tree: '#3f8f4a', treeL: '#5aae5a', treeD: '#2c6b38',
+  pot: '#c9ced8', potL: '#e6e9ef', potD: '#8d94a3',
+  leaf: '#2f7d46', leafL: '#46a35b', leafD: '#1f5a33', leafHi: '#86d47e', trunk: '#5b3b26',
+  leather: '#2b2f3b', leatherL: '#40465a', leatherD: '#1c1f28', leatherHi: '#5a6178'
 }
 const ob = (ctx, x, y, w, h, fill) => { r(ctx, x, y, w, h, K.ol); r(ctx, x + 1, y + 1, w - 2, h - 2, fill) }
 
 // ---------------------------------------------------------------- floors
+function nearWall(map, x, y) {
+  return wallAt(map, x, y - 1) || wallAt(map, x - 1, y) || wallAt(map, x + 1, y) || wallAt(map, x, y + 1)
+}
 function floor(ctx, map, kind, x, y) {
   const px = x * T
   const py = y * T
   if (kind === ',') {
-    // cream marble slabs with soft veins and a gold inlay every few tiles
-    r(ctx, px, py, T, T, K.marble[(x + y) % 2])
-    r(ctx, px, py, T, 1, K.marbleJ); r(ctx, px, py, 1, T, K.marbleJ)
-    const k = hash(x, y)
-    for (let i = 0; i < 14; i++) r(ctx, px + 3 + i * 2, py + 6 + Math.round(Math.sin(i * 0.7 + k * 6) * 4 + k * 14), 2, 1, K.vein)
-    r(ctx, px + 2, py + 2, 6, 1, K.marbleHi)
-    if ((x + y) % 4 === 0) { // small gold diamond where four slabs meet
-      for (let i = 0; i < 3; i++) r(ctx, px - i, py - 2 + i, 1 + i * 2, 1, K.inlay)
-      for (let i = 0; i < 3; i++) r(ctx, px - 2 + i, py + 1 + i, 5 - i * 2, 1, K.inlay)
+    // big stone slabs, two tiles square, bevelled, with soft mottling
+    const sx = x >> 1
+    const sy = y >> 1
+    const c = K.slab[Math.floor(hash(sx, sy) * 3)]
+    r(ctx, px, py, T, T, c)
+    for (let i = 0; i < 6; i++) {
+      const h = hash(x * 7 + i, y * 3 - i)
+      r(ctx, px + Math.floor(h * 28), py + Math.floor(hash(i, x + y) * 28), 3 + (i % 3), 2, mix(c, K.slabLo, 0.35))
     }
+    if (x % 2 === 0) { r(ctx, px, py, 1, T, K.slabJ); r(ctx, px + 1, py, 1, T, K.slabHi) }
+    if (y % 2 === 0) { r(ctx, px, py, T, 1, K.slabJ); r(ctx, px, py + 1, T, 1, K.slabHi) }
+    if (x % 2 === 1) r(ctx, px + T - 1, py, 1, T, mix(c, K.slabLo, 0.5))
+    if (y % 2 === 1) r(ctx, px, py + T - 1, T, 1, mix(c, K.slabLo, 0.5))
+    // a darker stone band along the walls
+    const g = map.grid
+    const w = (dx, dy) => isWall(g[y + dy]?.[x + dx])
+    if (w(0, -1)) { r(ctx, px, py, T, 6, K.border); r(ctx, px, py + 6, T, 1, K.borderHi) }
+    if (w(-1, 0)) { r(ctx, px, py, 6, T, K.border); r(ctx, px + 6, py, 1, T, K.borderHi) }
+    if (w(1, 0)) { r(ctx, px + T - 6, py, 6, T, K.border); r(ctx, px + T - 7, py, 1, T, K.borderHi) }
   } else if (kind === '=') {
-    // deep purple carpet with a small diamond weave
     r(ctx, px, py, T, T, K.purple)
     for (let j = 0; j < T; j += 8) for (let i = ((j >> 3) % 2) * 4; i < T; i += 8) { r(ctx, px + i + 1, py + j + 3, 3, 1, K.purpleL); r(ctx, px + i + 2, py + j + 2, 1, 3, K.purpleL) }
     for (let j = 6; j < T; j += 8) for (let i = 6; i < T; i += 8) r(ctx, px + i, py + j, 1, 1, K.purpleDot)
-    const g = map.grid
-    const edge = (dx, dy) => g[y + dy]?.[x + dx] !== '=' && !'DTSKP'.includes(g[y + dy]?.[x + dx] || '#')
-    if (edge(0, -1)) r(ctx, px, py, T, 2, K.purpleD)
-    if (edge(0, 1)) r(ctx, px, py + T - 2, T, 2, K.purpleD)
   } else {
-    PX.floor(ctx, map, kind, x, y)
+    PX.floor(ctx, map, kind === '.' ? 'w' : kind, x, y)
     return
   }
-  if (wallAt(map, x, y - 1)) { r(ctx, px, py, T, 4, 'rgba(10,12,25,.32)'); r(ctx, px, py + 4, T, 2, 'rgba(10,12,25,.14)') }
-  if (wallAt(map, x - 1, y)) r(ctx, px, py, 2, T, 'rgba(10,12,25,.18)')
+  if (wallAt(map, x, y - 1)) { r(ctx, px, py, T, 4, 'rgba(10,12,25,.30)'); r(ctx, px, py + 4, T, 3, 'rgba(10,12,25,.12)') }
 }
 
 // ---------------------------------------------------------------- walls
-// Thick dark stone; outside windows show a city at dusk; warm wall lamps.
-function skyline(ctx, x, y, w, h, seed, tallest = 0.85) {
-  for (let j = 0; j < h; j++) r(ctx, x, y + j, w, 1, K.sky[Math.min(2, Math.floor((j / h) * 3))])
-  for (let i = 0; i < 3; i++) r(ctx, x + Math.floor(hash(seed, i + 9) * w), y + 2 + Math.floor(hash(i, seed + 3) * h * 0.3), 1, 1, '#ffffff')
-  let bx = x
+// A column of stacked wall tiles above a floor tile is one tall wall: a
+// thin cap on top and a tall front face below it.
+function stack(map, x, y) {
+  let top = y
+  let bot = y
+  while (wallAt(map, x, top - 1)) top--
+  while (wallAt(map, x, bot + 1)) bot++
+  const below = map.grid[bot + 1]?.[x]
+  const horiz = wallAt(map, x - 1, bot) || wallAt(map, x + 1, bot)
+  const face = below != null && horiz
+  return {top, bot, face}
+}
+function runOf(map, x, y, ch) {
+  let a = x
+  let b = x
+  while (map.grid[y][a - 1] === ch) a--
+  while (map.grid[y][b + 1] === ch) b++
+  return [a, b]
+}
+
+// daylight view: sky, clouds, a far city and trees; drawn for the whole
+// window and clipped to one column so neighbouring columns join up
+function view(ctx, x0, y0, w, h, seed) {
+  for (let j = 0; j < h; j++) r(ctx, x0, y0 + j, w, 1, mix(K.skyT, K.skyB, Math.min(1, j / (h * 0.75))))
+  for (let i = 0; i < Math.max(2, w / 70); i++) {
+    const cx = x0 + hash(seed, i) * w
+    const cy = y0 + 8 + hash(i, seed) * h * 0.25
+    blob(ctx, cx, cy + 2, 16, 4, K.cloudS); blob(ctx, cx - 6, cy, 9, 5, K.cloud); blob(ctx, cx + 6, cy - 1, 10, 6, K.cloud)
+  }
+  // far towers
+  let bx = x0
   let i = 0
-  while (bx < x + w) {
-    const bw = 4 + Math.floor(hash(seed, i) * 6)
-    const bh = Math.floor(h * (tallest - 0.5 + hash(i, seed) * 0.5))
-    const c = i % 2 ? K.city : K.cityL
-    r(ctx, bx, y + h - bh, Math.min(bw, x + w - bx), bh, c)
-    for (let wy = y + h - bh + 2; wy < y + h - 1; wy += 3) for (let wx = bx + 1; wx < Math.min(bx + bw - 1, x + w); wx += 2) {
-      const hh = hash(wx, wy + seed)
-      if (hh < 0.35) r(ctx, wx, wy, 1, 1, hh < 0.1 ? K.litB : K.lit)
-    }
-    bx += bw
-    i++
+  while (bx < x0 + w) {
+    const bw = 6 + Math.floor(hash(seed + 5, i) * 10)
+    const bh = Math.floor(h * (0.2 + hash(i, seed + 5) * 0.25))
+    r(ctx, bx, y0 + h - bh, bw - 1, bh, K.cityFar)
+    bx += bw; i++
+  }
+  // near towers with windows
+  bx = x0 - 4; i = 0
+  while (bx < x0 + w) {
+    const bw = 8 + Math.floor(hash(seed, i + 30) * 12)
+    const bh = Math.floor(h * (0.25 + hash(i + 30, seed) * 0.35))
+    const c = K.city[i % 3]
+    r(ctx, bx, y0 + h - bh, bw, bh, c)
+    r(ctx, bx, y0 + h - bh, bw, 1, mix(c, '#ffffff', 0.35))
+    for (let wy = y0 + h - bh + 3; wy < y0 + h - 4; wy += 4) for (let wx = bx + 2; wx < bx + bw - 2; wx += 3) r(ctx, wx, wy, 1, 2, K.cityWin)
+    if (hash(i, 77) < 0.3) r(ctx, bx + (bw >> 1), y0 + h - bh - 5, 1, 5, c)
+    bx += bw + 1; i++
+  }
+  // trees in front
+  for (let tx = x0 - 6; tx < x0 + w + 6; tx += 7) {
+    const k = hash(tx, seed)
+    blob(ctx, tx, y0 + h - 3, 6, 5 + k * 3, k < 0.5 ? K.treeD : K.tree)
+    blob(ctx, tx - 1, y0 + h - 5 - k * 2, 3, 2, K.treeL)
   }
 }
+
 function wall(ctx, map, x, y, glass) {
   const px = x * T
   const py = y * T
   const L = wallAt(map, x - 1, y)
   const R = wallAt(map, x + 1, y)
   const U = wallAt(map, x, y - 1)
-  const D = wallAt(map, x, y + 1)
-  const vertical = (U || D) && !L && !R
-  const below = map.grid[y + 1]?.[x]
-  const face = below != null && !isWall(below) && !vertical
-  const topH = face ? 8 : T
-  // top: dark slate cap with a lighter rim
-  r(ctx, px, py, T, topH, K.top)
-  if (!U) r(ctx, px, py, T, 2, K.topL)
-  if (!L) r(ctx, px, py, 2, topH, K.topD)
-  if (!R) r(ctx, px + T - 2, py, 2, topH, K.topD)
-  if (!D && !face) r(ctx, px, py + T - 2, T, 2, K.topD)
-  if (!face && (L || R) && (U || D)) { r(ctx, px + 6, py + 6, T - 12, T - 12, K.topL); r(ctx, px + 8, py + 8, T - 16, 2, K.stoneHi) }
-  // the upper half of a two-tile-tall window (a glass wall above a window)
-  if (glass && below === 'W' && !vertical && map.grid[y + 2]?.[x] != null && !isWall(map.grid[y + 2][x])) {
-    const a = L ? 0 : 3
-    const b = R ? 0 : 3
-    r(ctx, px + a, py + 4, T - a - b, T - 4, K.goldD)
-    ctx.save(); ctx.beginPath(); ctx.rect(px + a + 1, py + 5, T - a - b - 2, T - 5); ctx.clip()
-    skyline(ctx, px + a + 1, py + 5, T - a - b - 2, T - 5 + 23, x * 13, 0.55)
-    ctx.restore()
-    r(ctx, px + 15, py + 5, 2, T - 5, K.goldD)
-    r(ctx, px + a, py + 4, T - a - b, 2, K.gold)
+  const s = stack(map, x, y)
+  if (!s.face) {
+    // seen from above: a dark cap
+    r(ctx, px, py, T, T, K.cap)
+    if (!L) r(ctx, px, py, 2, T, K.capD)
+    if (!R) r(ctx, px + T - 2, py, 2, T, K.capD)
+    if (!U) r(ctx, px, py, T, 2, K.capL)
+    if (glass) {
+      const vert = !L && !R
+      if (vert) { r(ctx, px + 9, py, 14, T, K.frame); r(ctx, px + 11, py, 10, T, K.skyB); r(ctx, px + 12, py + (y * 7) % 14, 2, 10, '#ffffff') }
+      else { r(ctx, px, py + 9, T, 14, K.frame); r(ctx, px, py + 11, T, 10, K.skyB) }
+    }
     return
   }
-  if (!face && glass) {
-    if (vertical) { r(ctx, px + 10, py, 12, T, K.glassD); r(ctx, px + 12, py, 8, T, K.glass); r(ctx, px + 13, py + (y * 7) % 14, 2, 10, K.glassL) }
-    else { r(ctx, px, py + 10, T, 10, K.glassD); r(ctx, px, py + 12, T, 6, K.glass); r(ctx, px + (x * 11) % 20, py + 13, 8, 2, K.glassL) }
+  const top = s.top * T
+  const bottom = (s.bot + 1) * T
+  // cap on the topmost tile
+  if (y === s.top) {
+    r(ctx, px, py, T, CAP, K.cap)
+    r(ctx, px, py, T, 2, K.capL)
+    if (!L) r(ctx, px, py, 2, CAP, K.capD)
+    if (!R) r(ctx, px + T - 2, py, 2, CAP, K.capD)
   }
-  if (!face) return
-  // front face: 24 px of stone blocks
-  const fy = py + 8
-  for (let j = 0; j < 3; j++) {
-    const off = j % 2 ? 8 : 0
-    for (let i = -8; i < T; i += 16) {
-      const bx = Math.max(px, px + i + off)
-      const bw = Math.min(px + T, px + i + off + 16) - bx
-      if (bw <= 0) continue
-      r(ctx, bx, fy + j * 8, bw, 8, K.stone[Math.floor(hash(x * 3 + i, y * 5 + j) * 3)])
-      r(ctx, bx, fy + j * 8, bw, 1, K.stoneHi)
-      r(ctx, bx, fy + j * 8 + 7, bw, 1, K.stoneJ)
-      if (px + i + off >= px) r(ctx, px + i + off, fy + j * 8, 1, 8, K.stoneJ)
+  const f0 = Math.max(py, top + CAP)
+  const f1 = py + T
+  // stone face: big blocks, joints staggered
+  for (let yy = f0; yy < f1; yy++) {
+    const row = Math.floor((yy - top - CAP) / 12)
+    const off = row % 2 ? 12 : 0
+    const inRow = (yy - top - CAP) % 12
+    for (let i = -24; i < T; i += 24) {
+      const bx0 = Math.max(px, px + i + off)
+      const bx1 = Math.min(px + T, px + i + off + 24)
+      if (bx1 <= bx0) continue
+      const c = K.face[Math.floor(hash(x * 4 + Math.floor((i + off) / 24), row) * 3)]
+      r(ctx, bx0, yy, bx1 - bx0, 1, inRow === 0 ? K.faceHi : inRow === 11 ? K.faceJ : c)
+      if (px + i + off >= px && px + i + off < px + T) r(ctx, px + i + off, yy, 1, 1, K.faceJ)
     }
   }
-  r(ctx, px, py + 30, T, 2, K.ol)
+  if (y === s.top) { r(ctx, px, top + CAP, T, 2, K.faceTop); r(ctx, px, top + CAP + 2, T, 1, K.faceJ) }
+  if (y === s.bot) { r(ctx, px, py + T - 5, T, 5, K.skirt); r(ctx, px, py + T - 5, T, 1, K.faceHi) }
   if (glass) {
-    // a tall window: gold frame, city skyline, mullion
-    const a = L ? 0 : 3
-    const b = R ? 0 : 3
-    const tall = map.grid[y - 1]?.[x] === 'W'
-    r(ctx, px + a, py + (tall ? 0 : 3), T - a - b, tall ? 28 : 25, K.goldD)
-    if (tall) {
-      ctx.save(); ctx.beginPath(); ctx.rect(px + a + 1, py, T - a - b - 2, 27); ctx.clip()
-      skyline(ctx, px + a + 1, py - (T - 5), T - a - b - 2, T - 5 + 27, x * 13, 0.55)
-      ctx.restore()
-    } else skyline(ctx, px + a + 1, py + 4, T - a - b - 2, 23, x * 13 + y)
-    r(ctx, px + 15, py + (tall ? 0 : 4), 2, tall ? 27 : 23, K.goldD)
-    if (!tall) r(ctx, px + a, py + 15, T - a - b, 1, K.goldD)
-    r(ctx, px + a, py + 27, T - a - b, 2, K.gold)
-  } else if ((x + y * 3) % 4 === 1) {
-    // warm wall lamp
-    blob(ctx, px + 16, py + 18, 10, 9, 'rgba(255,200,110,.10)')
-    blob(ctx, px + 16, py + 18, 6, 5, 'rgba(255,210,130,.18)')
-    ob(ctx, px + 13, py + 13, 7, 9, K.gold)
-    r(ctx, px + 14, py + 14, 5, 5, '#fff1c4')
-    r(ctx, px + 15, py + 22, 3, 3, K.goldD)
+    // one big window for a run of 'W' tiles in this row
+    const [a, b] = runOf(map, x, y, 'W')
+    const wx0 = a * T + 4
+    const wx1 = (b + 1) * T - 4
+    const wy0 = top + CAP + 6
+    const wy1 = bottom - 8
+    ctx.save()
+    ctx.beginPath(); ctx.rect(px, Math.max(py, wy0), T, Math.min(f1, wy1) - Math.max(py, wy0)); ctx.clip()
+    r(ctx, wx0, wy0, wx1 - wx0, wy1 - wy0, K.frame)
+    view(ctx, wx0 + 3, wy0 + 3, wx1 - wx0 - 6, wy1 - wy0 - 6, a * 31 + s.top)
+    // mullions and a transom
+    for (let mx = a * T + T * 2; mx < (b + 1) * T - 8; mx += T * 2) r(ctx, mx - 2, wy0, 4, wy1 - wy0, K.frame)
+    r(ctx, wx0, wy0 + Math.floor((wy1 - wy0) * 0.3), wx1 - wx0, 3, K.frame)
+    // glare
+    for (let gx = wx0 + 14; gx < wx1 - 10; gx += 37) for (let k = 0; k < 18; k++) r(ctx, gx + k, wy0 + 30 + k * 2, 3, 2, 'rgba(255,255,255,.18)')
+    ctx.restore()
+    if (y === s.bot) { r(ctx, Math.max(px, wx0 - 2), wy1, Math.min(px + T, wx1 + 2) - Math.max(px, wx0 - 2), 4, K.slabLo); r(ctx, Math.max(px, wx0 - 2), wy1, Math.min(px + T, wx1 + 2) - Math.max(px, wx0 - 2), 1, K.slabHi) }
   }
 }
 
 function doorway(ctx, map, x, y) {
   const px = x * T
   const py = y * T
+  const g = map.grid
+  const inStack = g[y - 1]?.[x] === 'd' || g[y + 1]?.[x] === 'd'
+  if (inStack) {
+    // grand glass doors, standing open, in a tall wall
+    floor(ctx, map, ',', x, y)
+    const first = g[y][x - 1] !== 'd'
+    const last = g[y][x + 1] !== 'd'
+    const upper = g[y + 1]?.[x] === 'd'
+    if (upper) {
+      r(ctx, px, py, T, 12, K.goldD); r(ctx, px, py + 2, T, 8, K.gold)
+      r(ctx, px, py + 12, T, 20, K.frame)
+      r(ctx, px + 3, py + 14, T - 6, 18, '#9fd6ee'); r(ctx, px + 6, py + 16, 4, 14, '#ffffff')
+      r(ctx, px + 15, py + 12, 2, 20, K.frame)
+      if (first) r(ctx, px, py, 3, T, K.goldD)
+      if (last) r(ctx, px + T - 3, py, 3, T, K.goldD)
+    } else {
+      // doors slid open to the sides: glass edges, floor between
+      if (first) { r(ctx, px, py, 8, T - 4, K.frame); r(ctx, px + 2, py, 4, T - 6, '#9fd6ee'); r(ctx, px, py, 3, T, K.goldD) }
+      else if (last) { r(ctx, px + T - 8, py, 8, T - 4, K.frame); r(ctx, px + T - 6, py, 4, T - 6, '#9fd6ee'); r(ctx, px + T - 3, py, 3, T, K.goldD) }
+      r(ctx, px, py + T - 4, T, 4, K.gold)
+    }
+    return
+  }
   const horiz = wallAt(map, x - 1, y) || wallAt(map, x + 1, y)
   if (horiz) {
-    r(ctx, px, py + 26, T, 6, K.topD)
-    r(ctx, px, py + 26, T, 1, K.gold)
-    if (wallAt(map, x - 1, y)) { r(ctx, px, py, 4, T, K.top); r(ctx, px + 3, py, 1, T, K.gold) }
-    if (wallAt(map, x + 1, y)) { r(ctx, px + T - 4, py, 4, T, K.top); r(ctx, px + T - 4, py, 1, T, K.gold) }
+    r(ctx, px, py + 26, T, 6, K.capD); r(ctx, px, py + 26, T, 1, K.gold)
   } else {
-    r(ctx, px, py, 5, T, K.topD)
-    r(ctx, px + 4, py, 1, T, K.gold)
+    r(ctx, px, py, 4, T, K.capD); r(ctx, px + 3, py, 1, T, K.gold)
+    r(ctx, px, py, T, 3, K.cap); r(ctx, px, py + T - 3, T, 3, K.cap)
   }
 }
 
-// The way out: tall glass doors in a gold frame, a red mat in front.
 function exitDoor(ctx, map, x, y) {
   const px = x * T
   const py = y * T
   floor(ctx, map, ',', x, y)
-  const left = map.grid[y][x - 1] !== 'O'
-  r(ctx, px, py, T, 22, K.top)
-  r(ctx, px + (left ? 3 : 0), py + 1, T - 3, 20, K.gold)
-  r(ctx, px + (left ? 4 : 1), py + 2, T - 5, 18, K.glassD)
-  r(ctx, px + (left ? 5 : 2), py + 3, T - 7, 16, K.glass)
-  r(ctx, px + (left ? 8 : 5), py + 4, 3, 12, K.glassL)
-  r(ctx, left ? px + T - 4 : px + 2, py + 9, 2, 6, K.gold)
-  r(ctx, px, py + 22, T, 10, '#8e1b26')
-  r(ctx, px, py + 23, T, 1, K.gold)
-  r(ctx, px, py + 30, T, 1, K.gold)
+  r(ctx, px, py + 4, T, 28, '#8e1b26')
+  r(ctx, px, py + 6, T, 1, K.gold)
+  r(ctx, px, py + 28, T, 1, K.gold)
 }
 
-// ---------------------------------------------------------------- plants
-// Round trees in tall stone pots.
+// ---------------------------------------------------------------- furniture
+// Leather sofas, two seats wide, with buttoned backs.
+function sofa(ctx, map, x, y) {
+  const px = x * T
+  const py = y * T
+  const g = map.grid
+  const L = g[y][x - 1] === 'S'
+  const R = g[y][x + 1] === 'S'
+  shadow(ctx, px + 16, py + 30, 16, 3)
+  const x0 = px + (L ? 0 : 2)
+  const w = T - (L ? 0 : 2) - (R ? 0 : 2)
+  r(ctx, x0, py, w, 30, K.ol)
+  r(ctx, x0 + (L ? 0 : 1), py + 1, w - (L ? 0 : 1) - (R ? 0 : 1), 12, K.leatherL)
+  r(ctx, x0 + (L ? 0 : 1), py + 1, w - (L ? 0 : 1) - (R ? 0 : 1), 2, K.leatherHi)
+  for (let i = 6; i < T; i += 10) r(ctx, px + i, py + 7, 2, 2, K.leatherD)
+  r(ctx, x0 + (L ? 0 : 1), py + 13, w - (L ? 0 : 1) - (R ? 0 : 1), 10, K.leather)
+  r(ctx, x0 + (L ? 0 : 1), py + 13, w - (L ? 0 : 1) - (R ? 0 : 1), 1, K.leatherHi)
+  r(ctx, x0 + (L ? 0 : 1), py + 23, w - (L ? 0 : 1) - (R ? 0 : 1), 6, K.leatherD)
+  if (!L) { ob(ctx, px + 1, py + 6, 7, 23, K.leatherL); r(ctx, px + 2, py + 7, 5, 2, K.leatherHi) }
+  if (!R) { ob(ctx, px + T - 8, py + 6, 7, 23, K.leatherL); r(ctx, px + T - 7, py + 7, 5, 2, K.leatherHi) }
+  if (L && !R || !L && R) r(ctx, R ? px + T - 1 : px, py + 13, 1, 10, K.leatherD)
+}
+
+// Trees in tall stone pots, bushy leaves in clusters.
 function plantSprite(tall) {
-  const H = tall ? 52 : 32
-  return sprite('hallplant' + (tall ? 't' : ''), 30, H, c => {
-    ob(c, 7, H - 13, 16, 13, K.pot)
-    r(c, 8, H - 12, 3, 11, K.potL)
-    r(c, 8, H - 4, 14, 3, K.potD)
-    ob(c, 6, H - 15, 18, 4, K.potL)
-    r(c, 8, H - 14, 14, 2, '#3a2a1e')
-    const lf = (cx, cy, rx, ry, col) => { blob(c, cx, cy, rx + 1, ry + 1, K.ol); blob(c, cx, cy, rx, ry, col) }
+  const H = tall ? 58 : 34
+  return sprite('hallplant2' + (tall ? 't' : ''), 32, H, c => {
+    ob(c, 8, H - 15, 16, 15, K.pot)
+    r(c, 9, H - 14, 4, 13, K.potL)
+    r(c, 9, H - 4, 14, 3, K.potD)
+    ob(c, 6, H - 17, 20, 4, K.potL)
+    r(c, 8, H - 16, 16, 2, '#4a3527')
+    const lf = (cx, cy, rr, col) => { blob(c, cx, cy, rr + 1, rr + 1, K.ol); blob(c, cx, cy, rr, rr, col) }
     if (tall) {
-      r(c, 14, H - 26, 3, 12, K.trunk)
-      lf(15, 14, 12, 11, K.leafD); lf(10, 17, 7, 6, K.leaf); lf(20, 16, 7, 7, K.leaf); lf(15, 9, 8, 7, K.leafL)
-      r(c, 11, 6, 3, 2, K.leafHi); r(c, 19, 11, 2, 2, K.leafHi); r(c, 7, 15, 2, 2, K.leafHi)
+      r(c, 15, H - 30, 3, 15, K.trunk)
+      lf(16, 18, 13, K.leafD)
+      lf(9, 20, 7, K.leaf); lf(23, 21, 7, K.leaf); lf(16, 11, 8, K.leaf); lf(12, 26, 6, K.leafD); lf(21, 27, 6, K.leafD)
+      lf(13, 9, 4, K.leafL); lf(20, 15, 4, K.leafL); lf(8, 17, 3, K.leafL)
+      for (const [a, b] of [[11, 6], [19, 12], [7, 15], [24, 19], [14, 22]]) r(c, a, b, 2, 2, K.leafHi)
     } else {
-      lf(10, H - 20, 6, 5, K.leafD); lf(20, H - 20, 6, 5, K.leafD); lf(15, H - 24, 6, 6, K.leaf)
-      r(c, 13, H - 28, 3, 2, K.leafHi)
+      lf(10, H - 22, 6, K.leafD); lf(22, H - 22, 6, K.leafD); lf(16, H - 26, 7, K.leaf)
+      lf(14, H - 29, 3, K.leafL); r(c, 13, H - 31, 2, 2, K.leafHi)
     }
   })
 }
 function plant(ctx, cx, by, tall = false) {
-  shadow(ctx, cx, by - 1, 10)
-  put(ctx, plantSprite(tall), cx - 15, by - (tall ? 52 : 32))
+  shadow(ctx, cx, by - 1, 11, 3)
+  put(ctx, plantSprite(tall), cx - 16, by - (tall ? 58 : 34))
+}
+
+// ---------------------------------------------------------------- wall art
+function banner(ctx, map, x, y, i) {
+  const s = stack(map, x, y)
+  const top = s.top * T + CAP + 4
+  const h = Math.min(78, (s.bot + 1) * T - top - 14)
+  const cx = x * T + 16
+  const cloth = i % 2 ? '#7d1a24' : '#1c2238'
+  const accent = hexOk(map.color)
+  r(ctx, cx - 16, top, 32, 3, K.goldD); r(ctx, cx - 17, top - 1, 3, 5, K.gold); r(ctx, cx + 14, top - 1, 3, 5, K.gold)
+  r(ctx, cx - 13, top + 3, 26, h, K.ol)
+  r(ctx, cx - 12, top + 3, 24, h - 1, cloth)
+  r(ctx, cx - 12, top + 3, 3, h - 1, mix(cloth, '#ffffff', 0.15))
+  r(ctx, cx - 10, top + 6, 20, 1, K.gold); r(ctx, cx - 10, top + h - 8, 20, 1, K.gold)
+  for (let k = 0; k < 7; k++) r(ctx, cx - 12 + k, top + h + 2 + k, 24 - k * 2, 1, cloth)
+  // our emblem: a diamond inside a ring, in the company colour
+  const my = top + 6 + (h - 14) / 2
+  blob(ctx, cx, my, 9, 9, K.gold); blob(ctx, cx, my, 8, 8, cloth)
+  for (let k = 0; k <= 7; k++) { r(ctx, cx - (7 - k), my - k, (7 - k) * 2 + 1, 1, accent); r(ctx, cx - (7 - k), my + k, (7 - k) * 2 + 1, 1, accent) }
+  for (let k = 0; k <= 3; k++) { r(ctx, cx - (3 - k), my - k, (3 - k) * 2 + 1, 1, mix(accent, '#ffffff', 0.45)) }
+}
+function screenArt(ctx, map, x, y, w) {
+  const s = stack(map, x, y)
+  const top = s.top * T + CAP + 8
+  const h = Math.min(64, (s.bot + 1) * T - top - 14)
+  const x0 = x * T + 4
+  const W = w * T - 8
+  r(ctx, x0 - 3, top - 3, W + 6, h + 6, K.ol); r(ctx, x0 - 2, top - 2, W + 4, h + 4, '#2a2f3e')
+  for (let j = 0; j < h; j++) r(ctx, x0, top + j, W, 1, mix('#8f8ff0', '#e3d7ff', j / h))
+  for (let i = 0; i < 7; i++) {
+    const sx = x0 + 14 + i * ((W - 28) / 6)
+    const sh = 26 + (i % 3) * 4
+    blob(ctx, sx, top + h - sh, 5, 5, '#2b2d55')
+    r(ctx, sx - 8, top + h - sh + 6, 16, sh - 6, '#2b2d55')
+  }
+  r(ctx, x0, top, W, 1, 'rgba(255,255,255,.5)')
+}
+function silhouettes(ctx, map, x, y, w) {
+  const s = stack(map, x, y)
+  const base = (s.bot + 1) * T - 8
+  for (let i = 0; i < w * 2; i++) {
+    const sx = x * T + 10 + i * 15 + (i % 2) * 3
+    const sh = 34 + Math.floor(hash(i, x) * 12)
+    blob(ctx, sx, base - sh, 4, 5, '#22263a')
+    r(ctx, sx - 6, base - sh + 5, 12, sh - 10, '#22263a')
+    r(ctx, sx - 5, base - 6, 4, 6, '#22263a'); r(ctx, sx + 1, base - 6, 4, 6, '#22263a')
+  }
+}
+function shelves(ctx, map, x, y, w) {
+  const s = stack(map, x, y)
+  const top = s.top * T + CAP + 6
+  const bottom = (s.bot + 1) * T - 6
+  const x0 = x * T + 2
+  const W = w * T - 4
+  r(ctx, x0 - 2, top - 2, W + 4, bottom - top + 2, '#3a2418')
+  r(ctx, x0, top, W, bottom - top - 2, '#24160f')
+  const cols = ['#c8323c', '#3a6ee8', '#e8b04b', '#3fae6a', '#e8e0c8', '#7a4fd0', '#d87a3a']
+  for (let sy = top + 2, s2 = 0; sy + 12 < bottom; sy += 14, s2++) {
+    let bx = x0 + 2
+    let i = 0
+    while (bx < x0 + W - 4) {
+      const bw = 2 + (i + s2) % 3
+      const bh = 8 + Math.floor(hash(bx, sy) * 4)
+      r(ctx, bx, sy + 12 - bh, bw, bh, cols[(i * 3 + s2 + x) % cols.length])
+      r(ctx, bx, sy + 12 - bh, 1, bh, 'rgba(255,255,255,.2)')
+      bx += bw + 1; i++
+      if (hash(i, sy + x) < 0.08) bx += 5
+    }
+    r(ctx, x0, sy + 12, W, 2, '#8a5a35'); r(ctx, x0, sy + 12, W, 1, '#b07a4a')
+  }
+}
+function dart(ctx, map, x, y) {
+  const s = stack(map, x, y)
+  const cy = s.top * T + CAP + ((s.bot + 1) * T - s.top * T - CAP) / 2 - 2
+  const cx = x * T + 16
+  blob(ctx, cx, cy, 13, 13, K.ol); blob(ctx, cx, cy, 12, 12, '#2b2b2b')
+  for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; r(ctx, cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 2, 2, k % 2 ? '#c8323c' : '#1f8a56') }
+  blob(ctx, cx, cy, 7, 7, '#e8d9b0'); blob(ctx, cx, cy, 4, 4, '#c8323c'); blob(ctx, cx, cy, 2, 2, '#1f8a56')
+  r(ctx, cx + 3, cy - 5, 5, 1, '#ffd23f'); r(ctx, cx - 6, cy + 2, 5, 1, '#3a6ee8')
+}
+function lamp(ctx, cx, cy) {
+  const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 46)
+  g.addColorStop(0, 'rgba(255,214,140,.55)'); g.addColorStop(0.35, 'rgba(255,200,120,.18)'); g.addColorStop(1, 'rgba(255,200,120,0)')
+  ctx.fillStyle = g; ctx.fillRect(cx - 46, cy - 46, 92, 92)
+  r(ctx, cx - 3, cy - 5, 7, 10, K.goldD); r(ctx, cx - 2, cy - 4, 5, 7, '#fff3c8'); r(ctx, cx - 1, cy + 5, 3, 3, K.goldD)
+}
+
+// After everything is painted: wall art, lamps, light and shade.
+function after(ctx, map) {
+  const g = map.grid
+  let bi = 0
+  for (const [k, x, y, w] of map.art || []) {
+    if (k === 'banner') banner(ctx, map, x, y, bi++)
+    else if (k === 'screen') screenArt(ctx, map, x, y, w || 4)
+    else if (k === 'silhouettes') silhouettes(ctx, map, x, y, w || 4)
+    else if (k === 'shelves') shelves(ctx, map, x, y, w || 2)
+    else if (k === 'dart') dart(ctx, map, x, y)
+  }
+  const used = new Set((map.art || []).flatMap(([k, x, y, w]) => Array.from({length: k === 'banner' || k === 'dart' ? 1 : (w || 2)}, (_, i) => x + i + ',' + y)))
+  // daylight pools under the big windows
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+    if (g[y][x] !== 'W' || isWall(g[y + 1]?.[x]) || g[y + 1]?.[x] == null) continue
+    const s = stack(map, x, y)
+    if (!s.face) continue
+    const gr = ctx.createLinearGradient(0, (y + 1) * T, 0, (y + 4) * T)
+    gr.addColorStop(0, 'rgba(255,250,225,.30)'); gr.addColorStop(1, 'rgba(255,250,225,0)')
+    ctx.fillStyle = gr
+    ctx.fillRect(x * T - 6, (y + 1) * T, T + 12, 3 * T)
+  }
+  // warm lamps on the tall faces, between windows and pictures
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+    if (g[y][x] !== '#' || isWall(g[y + 1]?.[x]) || g[y + 1]?.[x] == null) continue
+    const s = stack(map, x, y)
+    if (!s.face || (x + s.top) % 3 !== 1) continue
+    let busy = false
+    for (let yy = s.top; yy <= s.bot; yy++) for (let dx = -1; dx <= 1; dx++) if (used.has(x + dx + ',' + yy) || g[yy][x + dx] === 'W') busy = true
+    if (busy) continue
+    const h = (s.bot + 1 - s.top) * T
+    lamp(ctx, x * T + 16, s.top * T + CAP + Math.min(26, h * 0.4))
+  }
+  // soft shade in room corners
+  for (const z of map.zones || []) {
+    const cx = (z.x + z.w / 2) * T
+    const cy = (z.y + z.h / 2) * T
+    const rad = Math.max(z.w, z.h) * T * 0.75
+    const gr = ctx.createRadialGradient(cx, cy, rad * 0.35, cx, cy, rad)
+    gr.addColorStop(0, 'rgba(30,20,60,0)'); gr.addColorStop(1, 'rgba(30,20,60,.22)')
+    ctx.fillStyle = gr
+    ctx.fillRect(z.x * T, z.y * T, z.w * T, z.h * T)
+  }
 }
 
 const decor = {
@@ -214,4 +424,4 @@ const decor = {
   tallplant: (ctx, x, y) => plant(ctx, x + 16, y + 30, true)
 }
 
-export default {id: 'hall', floor, wall, doorway, exitDoor, plant, decor}
+export default {id: 'hall', floor, wall, doorway, exitDoor, sofa, plant, decor, after}

@@ -871,6 +871,7 @@ function paintPixel(map, onChange) {
     }
   }
   if (map.decor?.length) drawDecor(ctx, map, C)
+  if (style?.after) style.after(ctx, map)
   PX.useStyle(null)
   PX.usePalette(PX.PX)
   C = PALETTE
