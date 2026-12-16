@@ -149,26 +149,36 @@ async function checkTurn() {
   else notes.push(`${line} The network this check runs on was failing too, so this says nothing about the relay.${detail}`)
 }
 
-// TEMPORARY experiment (removed before merge): which Metered relay hosts answer from here?
+// TEMPORARY experiment (removed before merge): which relay hosts answer from here, and how?
 async function experiment() {
   const {stunPing} = await import('./turn-probe.mjs')
   const {lookup} = await import('node:dns/promises')
+  const net = await import('node:net')
   const hmac = await secretLogin('openrelayprojectsecret', 1)
-  const fixed = {username: 'openrelayproject', credential: 'openrelayproject'}
+  const tcp = (host, port) => new Promise(resolve => {
+    const t0 = Date.now()
+    const sock = net.connect({host, port})
+    const done = r => { sock.destroy(); resolve(`${r} ${Date.now() - t0}ms`) }
+    sock.once('connect', () => done('CONNECTED'))
+    sock.once('error', e => done('error ' + e.code))
+    setTimeout(done, 6000, 'timeout')
+  })
   const out = []
-  for (const host of ['staticauth.openrelay.metered.ca', 'openrelay.metered.ca', 'global.relay.metered.ca', 'standard.relay.metered.ca', 'a.relay.metered.ca', 'relay.metered.ca']) {
-    let ip = 'not found'
+  const targets = [
+    ['staticauth.openrelay.metered.ca', [80, 443]], ['global.relay.metered.ca', [80, 443]], ['standard.relay.metered.ca', [80, 443]],
+    ['relay.metered.ca', [80, 443]], ['stun.relay.metered.ca', [80, 443]], ['turn.cloudflare.com', [3478, 443]], ['freestun.net', [3478, 5350]], ['www.metered.ca', [443]]
+  ]
+  for (const [host, ports] of targets) {
+    let ip = ''
     try { ip = (await lookup(host, {all: true})).map(a => a.address).join(',') } catch (e) { ip = 'not found ' + e.code }
     const row = []
-    for (const u of [`turn:${host}:80`, `turn:${host}:80?transport=tcp`, `turn:${host}:443`, `turn:${host}:443?transport=tcp`, `turns:${host}:443?transport=tcp`]) {
-      const ping = await stunPing(u, 4000)
-      let extra = ''
-      if (ping) {
-        const h = await probeTurn(u, hmac, 5000)
-        const f = await probeTurn(u, fixed, 5000)
-        extra = ` [secret login: ${h.ok ? 'ROUTE ' + h.relayed : h.error}] [old fixed login: ${f.ok ? 'ROUTE ' + f.relayed : f.error}]`
+    for (const port of ports) {
+      row.push(`tcp:${port} ${await tcp(host, port)}`)
+      for (const u of [`turn:${host}:${port}`, `turn:${host}:${port}?transport=tcp`]) {
+        const ping = await stunPing(u, 3000)
+        const h = await probeTurn(u, hmac, 4000)
+        row.push(`${u.replace('turn:' + host, '')} ping=${ping ? 'yes' : 'no'} allocate=${h.ok ? 'ROUTE ' + h.relayed : h.error}`)
       }
-      row.push(`${u.replace(host, '')} ${ping ? 'reachable' : 'no answer'}${extra}`)
     }
     out.push(`EXPERIMENT ${host} (${ip}): ${row.join(' | ')}`)
   }
