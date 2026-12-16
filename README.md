@@ -66,6 +66,7 @@ Then share the link. Everyone who opens it lands in the same campus.
 | You want to… | Edit |
 |---|---|
 | Add / remove / rename a company, change its colour | `src/config.js` → `companies` (one line each) |
+| Put a company's logo above its building | drop the image in `public/logos/`, add `logo: 'logos/<file>'` to that company in `src/config.js` (see `public/logos/README.md`) |
 | Rename the campus, set a password, change hearing distance | `src/config.js` |
 | Redesign an office (desks, rooms, size) | `src/layouts.js` (offices are drawn as text, one character per tile) |
 | Give one company a fully custom office | in `src/config.js` set `layout: {grid: [...], zones: [...]}` for that company |
