@@ -19,7 +19,8 @@
     "test:zombies": "node scripts/test-zombies.cjs",
     "test:meeting": "node scripts/test-meeting.cjs",
     "test:zoom": "node scripts/test-zoom.cjs",
-    "test:dominoes": "node scripts/test-dominoes.cjs"
+    "test:dominoes": "node scripts/test-dominoes.cjs",
+    "test:voice": "node scripts/test-voice.cjs"
   },
   "dependencies": {
     "@trystero-p2p/ws-relay": "0.27.0",
