@@ -58,6 +58,12 @@ export default {
   // Uploaded logos are saved on the same free relays as the attendance record.
   logoUpload: 'members',
 
+  // Wandering zombies, just for fun: every few minutes `count` zombies climb
+  // out of the ground, shamble around for `staySeconds`, then sink back.
+  // They never block anyone and stay out of private rooms.
+  // Set zombies: false to turn them off.
+  zombies: {count: 5, everyMinutes: 4, staySeconds: 90},
+
   // -------------------------------------------------------------------------
   // Companies. Each one gets a building on the shared plaza and its own office
   // inside. Add a line here to add a company.
