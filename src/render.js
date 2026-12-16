@@ -217,10 +217,98 @@ function drawBuilding(ctx, b) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#fff'
-  ctx.fillText(b.name, x + w / 2, y + h * 0.27, w - 16)
+  ctx.fillText(b.name, x + w / 2, y + h * 0.3, w - 16)
+  if (!b.district) drawLogo(ctx, b)
 }
 
-export function paintMap(map) {
+// ---- Company logos ---------------------------------------------------------
+// Each company's logo stands on a white badge on top of its building. Set it
+// with `logo:` in src/config.js (a file in public/logos/ or a web link). With
+// no logo (or one that fails to load), the badge shows the company's initials.
+const logos = new Map() // url -> {img, ok, waiters}
+
+function loadLogo(url, onReady) {
+  let e = logos.get(url)
+  if (!e) {
+    e = {img: new Image(), ok: false, done: false, waiters: []}
+    logos.set(url, e)
+    e.img.decoding = 'async'
+    const finish = ok => {
+      e.ok = ok
+      e.done = true
+      for (const fn of e.waiters.splice(0)) fn()
+    }
+    e.img.onload = () => finish(e.img.naturalWidth > 0)
+    e.img.onerror = () => {
+      console.warn(`Open Campus: could not load logo "${url}", showing initials instead`)
+      finish(false)
+    }
+    e.img.src = url
+  }
+  if (!e.done && onReady) e.waiters.push(onReady)
+  return e
+}
+
+function initials(name) {
+  const words = String(name).replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean)
+  const s = words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2)
+  return s.toUpperCase()
+}
+
+const LOGO = 56 // badge size in pixels
+
+function drawLogo(ctx, b) {
+  const cx = b.x * TILE + (b.w * TILE) / 2
+  const top = b.y * TILE - LOGO / 2 - 6 // half above the roof, half on it
+  const left = cx - LOGO / 2
+  // little post holding the sign
+  ctx.fillStyle = shade(b.color, -0.25)
+  ctx.fillRect(cx - 2, top + LOGO - 4, 4, 12)
+  // badge
+  ctx.fillStyle = 'rgba(31,35,53,.16)'
+  rr(ctx, left, top + 3, LOGO, LOGO, 14)
+  ctx.fillStyle = '#fff'
+  rr(ctx, left, top, LOGO, LOGO, 14)
+  ctx.strokeStyle = b.color
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.roundRect(left + 1.5, top + 1.5, LOGO - 3, LOGO - 3, 12.5)
+  ctx.stroke()
+  const e = b.logo ? logos.get(b.logo) : null
+  if (e && e.ok) {
+    const pad = 7
+    const box = LOGO - pad * 2
+    const iw = e.img.naturalWidth || box
+    const ih = e.img.naturalHeight || box
+    const k = Math.min(box / iw, box / ih)
+    const dw = iw * k
+    const dh = ih * k
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(left + 3, top + 3, LOGO - 6, LOGO - 6, 11)
+    ctx.clip()
+    ctx.drawImage(e.img, cx - dw / 2, top + LOGO / 2 - dh / 2, dw, dh)
+    ctx.restore()
+  } else {
+    ctx.fillStyle = b.color
+    ctx.font = '800 22px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(initials(b.name), cx, top + LOGO / 2 + 1, LOGO - 10)
+  }
+}
+
+// `onChange` is called if the map should be painted again (a logo finished loading).
+export function paintMap(map, onChange) {
+  let waiting = 0
+  for (const b of map.buildings || []) {
+    if (b.logo && !b.district && !loadLogo(b.logo).done) {
+      waiting++
+      loadLogo(b.logo, () => {
+        if (--waiting === 0 && onChange) onChange()
+      })
+    }
+  }
   const c = document.createElement('canvas')
   c.width = map.w * TILE
   c.height = map.h * TILE

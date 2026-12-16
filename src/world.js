@@ -68,7 +68,7 @@ function buildPlaza(cfg, node) {
     const s = slot(items.length, i)
     fill(g, s.x0, s.y0, BUILDING_W, BUILDING_H, 'B')
     g[s.doorY][s.doorX] = 'O'
-    buildings.push({id: it.id, name: it.name, color: it.color, x: s.x0, y: s.y0, w: BUILDING_W, h: BUILDING_H})
+    buildings.push({id: it.id, name: it.name, color: it.color, logo: it.logo || '', district: !!it.district, x: s.x0, y: s.y0, w: BUILDING_W, h: BUILDING_H})
     portals.push({x: s.doorX, y: s.doorY, to: it.id}) // lands on the target's spawn
   })
 
@@ -265,7 +265,7 @@ export function buildWorld(cfg, hooks = {}) {
       const label = cid.slice('district-'.length)
       const span = grp.length === 1 ? grp[0].name : `${grp[0].name} … ${grp[grp.length - 1].name}`
       const child = addNode(cid, `District ${label} (${span})`, '#5b8def', grp, id, i, groups.length)
-      node.items.push({id: cid, name: `District ${label}`, color: child.color})
+      node.items.push({id: cid, name: `District ${label}`, color: child.color, district: true})
     })
     return node
   }
