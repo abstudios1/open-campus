@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Campus</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏢</text></svg>" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <!-- Lobby -->
+  <section id="lobby">
+    <div class="card">
+      <h1 id="lobby-title">Open Campus</h1>
+      <p class="muted">A free virtual office. Walk up to someone to talk.</p>
+      <div class="lobby-grid">
+        <div class="preview">
+          <video id="preview" autoplay playsinline muted></video>
+          <div id="preview-empty">Camera off</div>
+          <div class="preview-btns">
+            <button id="lob-mic" class="round on" title="Microphone">🎤</button>
+            <button id="lob-cam" class="round on" title="Camera">📷</button>
+          </div>
+        </div>
+        <form id="join-form">
+          <label>Your name<input id="in-name" maxlength="24" required placeholder="e.g. Sara" /></label>
+          <label>Company<select id="in-company"></select></label>
+          <label>Avatar colour</label>
+          <div id="swatches"></div>
+          <button type="submit" class="primary" id="join-btn">Join campus</button>
+          <p class="muted small" id="campus-line"></p>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- App -->
+  <section id="app" hidden>
+    <canvas id="world"></canvas>
+    <div id="videos"></div>
+    <div id="hud-top">
+      <span id="loc"></span>
+      <span id="zone-pill" hidden></span>
+      <span id="conn" class="muted"></span>
+    </div>
+    <aside id="side">
+      <nav>
+        <button data-tab="people" class="active">People</button>
+        <button data-tab="chat">Chat <span id="unread" hidden></span></button>
+      </nav>
+      <div id="tab-people" class="tab"></div>
+      <div id="tab-chat" class="tab" hidden>
+        <div class="chat-scope">
+          <label><input type="radio" name="scope" value="all" checked /> Everyone</label>
+          <label><input type="radio" name="scope" value="map" /> This office</label>
+          <label><input type="radio" name="scope" value="near" /> Nearby</label>
+        </div>
+        <div id="messages"></div>
+        <form id="chat-form"><input id="chat-in" placeholder="Message… (Enter)" autocomplete="off" maxlength="500" /></form>
+      </div>
+    </aside>
+    <div id="toolbar">
+      <button id="btn-mic" class="round on" title="Mute / unmute (M)">🎤</button>
+      <button id="btn-cam" class="round on" title="Camera on / off (V)">📷</button>
+      <button id="btn-screen" class="round" title="Share screen">🖥️</button>
+      <span class="sep"></span>
+      <button class="emote" data-e="👋" title="Wave">👋</button>
+      <button class="emote" data-e="👍">👍</button>
+      <button class="emote" data-e="😂">😂</button>
+      <button class="emote" data-e="❤️">❤️</button>
+      <button class="emote" data-e="🎉">🎉</button>
+      <button class="emote" data-e="✋" title="Raise hand">✋</button>
+      <span class="sep"></span>
+      <button id="btn-away" class="round" title="Set away">💤</button>
+      <button id="btn-invite" class="pill">Copy invite link</button>
+      <button id="btn-leave" class="pill danger">Leave</button>
+    </div>
+    <div id="help" class="muted small">Move: arrow keys / WASD or click · Enter: chat · M: mic · V: camera</div>
+    <div id="stage" hidden><video autoplay playsinline muted></video><button id="stage-close">✕</button></div>
+    <div id="toast" hidden></div>
+  </section>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

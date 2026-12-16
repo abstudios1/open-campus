@@ -1,0 +1,109 @@
+# Open Campus: a free virtual office
+
+Walk around a 2D campus with your team. Get close to someone and their video and
+voice fade in; walk away and they fade out. Each company has its own office
+building, and everyone shares a plaza in the middle, so people from different
+companies can bump into each other and talk.
+
+**Cost: $0.** There is no server to pay for. Browsers connect to each other
+directly (peer-to-peer WebRTC, via the open-source [Trystero](https://github.com/dmotz/trystero)
+library). The site itself is a handful of static files you can host for free.
+
+## Features
+
+- Shared **plaza** with a building for every company, a fountain square, café terrace
+  and a private **Meeting Pavilion** for cross-company conversations
+- One **office per company** (walk through the door to go in or out), with desks,
+  lounge, kitchen and **private meeting rooms**
+- **Proximity video & audio**: volume fades with distance; only people near you
+  receive your camera/mic
+- **Private zones**: everyone inside a meeting room hears each other, nobody outside does
+- **Screen sharing** (click a shared screen to enlarge it)
+- **Text chat** to everyone, to your current office, or only to people nearby
+- **Emotes** (wave, thumbs up, raise hand…), **away** mode, people list with
+  "walk to" a colleague, click-to-walk, keyboard movement
+- Invite link, multiple separate campuses (`?campus=name`), optional campus password
+
+## Run it on your computer
+
+Requires [Node.js](https://nodejs.org) 20+.
+
+```sh
+npm install
+npm run dev
+```
+
+Open the printed address (usually http://localhost:5173). To try it with two
+people, open a second browser window (or another device) on the same link.
+
+## Put it online for free
+
+Build the site first: `npm run build`. That makes a `dist/` folder with the
+finished site. Any of these hosts it free (they all give HTTPS, which browsers
+need for camera access):
+
+1. **Netlify Drop** (fastest, no Git): go to https://app.netlify.com/drop and drag
+   the `dist` folder onto the page. You get a link immediately.
+2. **GitHub Pages**: push this folder to a GitHub repository, then in the repo go to
+   *Settings → Pages → Source: GitHub Actions*. The included workflow
+   (`.github/workflows/deploy.yml`) rebuilds and publishes on every push.
+3. **Cloudflare Pages** or **Vercel**: connect the repository, build command
+   `npm run build`, output folder `dist`.
+
+Then share the link. Everyone who opens it lands in the same campus.
+
+## Make it yours (where to change what)
+
+| You want to… | Edit |
+|---|---|
+| Add / remove / rename a company, change its colour | `src/config.js` → `companies` (one line each) |
+| Rename the campus, set a password, change hearing distance | `src/config.js` |
+| Redesign an office (desks, rooms, size) | `src/layouts.js` (offices are drawn as text, one character per tile) |
+| Give one company a fully custom office | in `src/config.js` set `layout: {grid: [...], zones: [...]}` for that company |
+| Add a meeting room / private area | add a zone with `private: true` in the layout's `zones` |
+| Change the plaza (fountain, pavilion, café) | `buildPlaza()` in `src/world.js` |
+| Change how things look (floor, desks, trees, avatars) | `src/render.js` |
+| Change colours, buttons, side panel | `src/style.css`, `index.html` |
+| Change behaviour (movement speed, chat, video rules) | `src/main.js` (`STEP_MS`, `computeNear()`, etc.) |
+| Change how peers connect (relays, TURN) | `src/net.js`, `turnServers` in `src/config.js` |
+
+**Important:** before you share your link, keep `appId` in `src/config.js` unique to
+you (it already has a random one). Anyone using the same `appId` and campus name
+joins the same world.
+
+### Office layout characters
+
+```
+#  wall        .  floor          =  carpet (company colour)
+D  desk        T  meeting table  S  sofa
+K  counter     P  plant          d  inner doorway
+1  exit door back to the plaza
+```
+
+Every row of a layout must be the same width; the app tells you which row is off.
+
+## Good to know (limits of the free, serverless design)
+
+- **Group size.** Each person connects directly to the others, so it is best for
+  small to medium teams (roughly up to 20–30 online at once). Video only flows
+  between people standing near each other, which keeps it light.
+- **Strict firewalls.** Some corporate networks block direct connections. If someone
+  can see people move but gets no video, add a TURN server in `turnServers`
+  (free tiers exist, e.g. Metered's Open Relay, or self-host coturn).
+- **Nothing is stored.** No accounts, no database; chat history lives only in each
+  open browser tab. Doors are open to everyone on the campus, so use the campus
+  password for privacy, not office doors.
+- **Signaling.** Peers find each other through free public Nostr relays (only a
+  short encrypted handshake goes through them; audio/video/chat is end-to-end
+  encrypted, browser to browser). To use your own relay instead, run
+  `npm run relay` somewhere and open the site with `?relay=wss://your-relay`.
+
+## Ideas for next features
+
+Persistent chat and accounts (e.g. free Supabase tier), a visual map editor,
+custom avatars, door locks per company, whiteboards, calendar integration,
+mobile touch controls, and recording.
+
+## License
+
+MIT for this code. Trystero is MIT licensed.

@@ -1,0 +1,219 @@
+// Builds every map of the campus from config.js: the shared plaza (generated
+// from the list of companies) plus one office per company.
+import {LAYOUTS} from './layouts.js'
+
+// Tiles you cannot walk through.
+export const BLOCKED = new Set(['#', 'B', 'D', 'T', 'S', 'K', 'P', 't', 'b', 'f', 'h'])
+
+const BUILDING_W = 13
+const BUILDING_H = 6
+const COL_STEP = 16
+const ROW_STEP = 9
+
+// Small deterministic random generator, so every visitor sees the same trees.
+function rng(seed) {
+  let s = seed >>> 0
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296)
+}
+
+function blankGrid(w, h, ch) {
+  return Array.from({length: h}, () => Array(w).fill(ch))
+}
+
+function fill(grid, x, y, w, h, ch) {
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) grid[j][i] = ch
+}
+
+function buildPlaza(cfg) {
+  const companies = cfg.companies
+  const cols = Math.max(3, Math.min(companies.length, 4))
+  const rows = Math.max(1, Math.ceil(companies.length / cols))
+  const W = cols * COL_STEP + 4
+  const commonsTop = 2 + rows * ROW_STEP
+  const H = commonsTop + 17
+  const g = blankGrid(W, H, 'g')
+  const portals = []
+  const buildings = []
+
+  // tree border
+  for (let x = 0; x < W; x++) g[0][x] = g[H - 1][x] = 't'
+  for (let y = 0; y < H; y++) g[y][0] = g[y][W - 1] = 't'
+
+  // street in front of every row of buildings
+  for (let r = 0; r < rows; r++) {
+    const y0 = 2 + r * ROW_STEP
+    fill(g, 1, y0 + BUILDING_H, W - 2, 2, 'r')
+  }
+  // main avenue down the middle into the commons
+  const midX = Math.floor(W / 2)
+  fill(g, midX - 1, 2 + BUILDING_H, 2, commonsTop - 2 - BUILDING_H + 3, 'r')
+
+  companies.forEach((c, i) => {
+    const col = i % cols
+    const row = Math.floor(i / cols)
+    const x0 = 3 + col * COL_STEP
+    const y0 = 2 + row * ROW_STEP
+    fill(g, x0, y0, BUILDING_W, BUILDING_H, 'B')
+    const doorX = x0 + Math.floor(BUILDING_W / 2)
+    const doorY = y0 + BUILDING_H - 1
+    g[doorY][doorX] = 'O'
+    buildings.push({id: c.id, name: c.name, color: c.color, x: x0, y: y0, w: BUILDING_W, h: BUILDING_H})
+    portals.push({x: doorX, y: doorY, to: c.id})
+    c._door = {x: doorX, y: doorY + 1}
+  })
+
+  // --- commons ---------------------------------------------------------
+  const cy = commonsTop + 1
+  // paved square with a fountain
+  fill(g, midX - 7, cy + 2, 14, 9, 'r')
+  fill(g, midX - 1, cy + 5, 2, 2, 'f')
+  for (const [bx, by] of [
+    [midX - 5, cy + 3], [midX + 4, cy + 3], [midX - 5, cy + 8], [midX + 4, cy + 8]
+  ]) g[by][bx] = 'b'
+
+  // meeting pavilion (private) on the right
+  const pvX = W - 15
+  fill(g, pvX - 1, cy + 1, 12, 9, 'h')
+  fill(g, pvX, cy + 2, 10, 7, 'p')
+  g[cy + 9][pvX + 4] = 'p'
+  g[cy + 9][pvX + 5] = 'p'
+  fill(g, pvX + 3, cy + 4, 4, 3, 'T')
+
+  // cafe terrace on the left
+  const cfX = 3
+  fill(g, cfX, cy + 2, 11, 8, 'r')
+  for (const [tx, ty] of [[cfX + 2, cy + 3], [cfX + 6, cy + 3], [cfX + 2, cy + 7], [cfX + 6, cy + 7]]) {
+    g[ty][tx] = 'T'
+  }
+  g[cy + 2][cfX + 10] = 'K'
+  g[cy + 3][cfX + 10] = 'K'
+
+  // scatter some trees on grass, away from paths and doors
+  const rand = rng(W * 31 + H)
+  for (let n = 0; n < W * 0.8; n++) {
+    const x = 1 + Math.floor(rand() * (W - 2))
+    const y = commonsTop + Math.floor(rand() * (H - commonsTop - 1))
+    if (g[y][x] !== 'g') continue
+    let near = false
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const t = g[y + j]?.[x + i]
+      if (t && t !== 'g' && t !== 't') near = true
+    }
+    if (!near) g[y][x] = 't'
+  }
+
+  return {
+    id: 'plaza',
+    name: `${cfg.campusName} Plaza`,
+    kind: 'plaza',
+    color: '#7a8cff',
+    grid: g,
+    w: W,
+    h: H,
+    portals,
+    buildings,
+    zones: [
+      {name: 'Meeting Pavilion', x: pvX, y: cy + 2, w: 10, h: 7, private: true},
+      {name: 'Café Terrace', x: cfX, y: cy + 2, w: 11, h: 8},
+      {name: 'Fountain Square', x: midX - 7, y: cy + 2, w: 14, h: 9}
+    ],
+    spawn: {x: midX, y: cy + 12}
+  }
+}
+
+function buildOffice(c) {
+  const layout = typeof c.layout === 'object' ? c.layout : LAYOUTS[c.layout || 'small']
+  if (!layout) throw new Error(`Company "${c.id}": unknown layout "${c.layout}"`)
+  const width = layout.grid[0].length
+  layout.grid.forEach((row, y) => {
+    if (row.length !== width) {
+      throw new Error(`Company "${c.id}": layout row ${y} is ${row.length} tiles wide, expected ${width}`)
+    }
+  })
+  const g = layout.grid.map(row => row.split(''))
+  const portals = []
+  let spawn = null
+  g.forEach((row, y) =>
+    row.forEach((ch, x) => {
+      if (ch === '1') {
+        row[x] = 'O'
+        portals.push({x, y, to: 'plaza', tx: c._door.x, ty: c._door.y})
+        if (!spawn) spawn = {x, y: y - 1}
+      }
+    })
+  )
+  return {
+    id: c.id,
+    name: c.name,
+    kind: 'office',
+    color: c.color,
+    grid: g,
+    w: width,
+    h: g.length,
+    portals,
+    zones: (layout.zones || []).map(z => ({...z})),
+    spawn: spawn || {x: 1, y: 1}
+  }
+}
+
+export function buildWorld(cfg) {
+  const ids = new Set()
+  for (const c of cfg.companies) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(c.id)) throw new Error(`Company id "${c.id}" must be letters/numbers`)
+    if (ids.has(c.id) || c.id === 'plaza') throw new Error(`Duplicate company id "${c.id}"`)
+    ids.add(c.id)
+  }
+  const plaza = buildPlaza(cfg)
+  const maps = {plaza}
+  for (const c of cfg.companies) maps[c.id] = buildOffice(c)
+  // plaza door -> office spawn
+  for (const p of plaza.portals) {
+    p.tx = maps[p.to].spawn.x
+    p.ty = maps[p.to].spawn.y
+  }
+  return maps
+}
+
+export function isBlocked(map, x, y) {
+  if (x < 0 || y < 0 || x >= map.w || y >= map.h) return true
+  return BLOCKED.has(map.grid[y][x])
+}
+
+export function zoneAt(map, x, y) {
+  return map.zones.find(z => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) || null
+}
+
+export function portalAt(map, x, y) {
+  return map.portals.find(p => p.x === x && p.y === y) || null
+}
+
+// Breadth-first search for click-to-walk.
+export function findPath(map, sx, sy, tx, ty) {
+  if (isBlocked(map, tx, ty) && !portalAt(map, tx, ty)) return null
+  const key = (x, y) => y * map.w + x
+  const prev = new Map([[key(sx, sy), null]])
+  const q = [[sx, sy]]
+  while (q.length) {
+    const [x, y] = q.shift()
+    if (x === tx && y === ty) {
+      const path = []
+      let k = key(x, y)
+      while (k !== key(sx, sy)) {
+        path.unshift([k % map.w, Math.floor(k / map.w)])
+        k = prev.get(k)
+      }
+      return path
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx
+      const ny = y + dy
+      const k = key(nx, ny)
+      if (prev.has(k) || isBlocked(map, nx, ny)) continue
+      // only step onto a portal if it is the destination
+      if (portalAt(map, nx, ny) && !(nx === tx && ny === ty)) continue
+      prev.set(k, key(x, y))
+      q.push([nx, ny])
+    }
+  }
+  return null
+}
