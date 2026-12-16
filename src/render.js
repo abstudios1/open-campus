@@ -758,10 +758,12 @@ const EMOTE_MS = 3500
 export function drawAvatar(ctx, a, now, opts = {}) {
   const s = 0.8
   const cx = a.rx * TILE + TILE / 2
-  const by = a.ry * TILE + TILE - 3 // feet
+  // seated (see seats.js): a.sit.dy nudges the person onto the cushion
+  const sit = a.sit || null
+  const by = a.ry * TILE + TILE - 3 + (sit ? sit.dy || 0 : 0) // feet
   const L = lookOf(a.name)
-  const walk = a.moving ? Math.sin(now / 75) : 0
-  const bob = a.moving ? Math.abs(walk) * 1.5 : 0
+  const walk = a.moving && !sit ? Math.sin(now / 75) : 0
+  const bob = a.moving && !sit ? Math.abs(walk) * 1.5 : 0
   // "in conversation" ring on the ground
   if (opts.near) {
     ctx.strokeStyle = 'rgba(34,192,122,.9)'
@@ -778,13 +780,27 @@ export function drawAvatar(ctx, a, now, opts = {}) {
   }
   // shadow
   ctx.fillStyle = 'rgba(50,35,70,.2)'
-  ell(ctx, cx, by, 11, 4)
+  if (!sit) ell(ctx, cx, by, 11, 4)
   ctx.globalAlpha = a.away ? 0.6 : 1
-  // legs (they swing while walking)
   ctx.fillStyle = '#3a3550'
-  rr(ctx, cx - 6 * s, by - 11 * s + walk * 1.5, 5 * s, 11 * s - walk * 1.5, 2.5)
-  rr(ctx, cx + 1 * s, by - 11 * s - walk * 1.5, 5 * s, 11 * s + walk * 1.5, 2.5)
-  const top = by - 30 * s - bob
+  if (!sit) {
+    // legs (they swing while walking)
+    rr(ctx, cx - 6 * s, by - 11 * s + walk * 1.5, 5 * s, 11 * s - walk * 1.5, 2.5)
+    rr(ctx, cx + 1 * s, by - 11 * s - walk * 1.5, 5 * s, 11 * s + walk * 1.5, 2.5)
+  } else if (a.dir === 'down') {
+    // seated, facing us: knees and feet in front of the seat
+    rr(ctx, cx - 7 * s, by - 8 * s, 6 * s, 8 * s, 2.5)
+    rr(ctx, cx + 1 * s, by - 8 * s, 6 * s, 8 * s, 2.5)
+    ctx.fillStyle = '#2a2638'
+    rr(ctx, cx - 7.5 * s, by - 2 * s, 7 * s, 3.5 * s, 1.5)
+    rr(ctx, cx + 0.5 * s, by - 2 * s, 7 * s, 3.5 * s, 1.5)
+  } else if (a.dir === 'left' || a.dir === 'right') {
+    // seated, side on: thighs stick out sideways
+    const k = a.dir === 'left' ? -1 : 1
+    rr(ctx, cx + (k < 0 ? -12 : 2) * s, by - 10 * s, 10 * s, 5.5 * s, 2.5)
+    rr(ctx, cx + (k < 0 ? -12 : 7) * s, by - 10 * s, 5 * s, 10 * s, 2.5)
+  } // facing away: the legs are hidden under the desk or table
+  const top = by - (sit ? 25 : 30) * s - bob
   // body
   ctx.fillStyle = a.color
   rr(ctx, cx - 11 * s, top, 22 * s, 20 * s, 8 * s)
