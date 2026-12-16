@@ -16,125 +16,162 @@ function rr(ctx, x, y, w, h, r) {
   ctx.fill()
 }
 
+// World palette: light, soft colours. Change these to restyle the map.
+export const PALETTE = {
+  floorA: '#f6f1e8', floorB: '#f2ece2', floorSeam: 'rgba(120,96,60,.07)',
+  grassA: '#bfe7ab', grassB: '#b6e2a1', grassTuft: '#a3d58e',
+  pathA: '#f1eadf', pathB: '#ece4d7',
+  wall: '#dcdfea', wallTop: '#eef0f6', wallEdge: '#c6cada',
+  wood: '#e3c9a3', woodTop: '#ecd8b8', woodDark: '#c9a57a',
+  screen: '#3b4060', screenGlow: '#aee3ff',
+  counter: '#dfe3ea', counterTop: '#f3f5f8',
+  pot: '#f0b48e', leaf: '#5cbf72', leafLight: '#86d896',
+  tree: '#58b96c', treeLight: '#7ccf8c', trunk: '#b08160',
+  hedge: '#79c77a', hedgeLight: '#98da97',
+  water: '#9ad9f8', waterRim: '#dfe3ec',
+  facade: '#fdfbf7', window: '#cdeaf8', door: '#d4a57c', doorInner: '#e2b890',
+  label: '#5b6180', labelBg: 'rgba(255,255,255,.88)', privateLine: 'rgba(108,92,231,.5)'
+}
+const C = PALETTE
+
 function drawTile(ctx, map, ch, x, y) {
   const px = x * TILE
   const py = y * TILE
   const T = TILE
   const outdoor = map.kind === 'plaza'
-  const floor = (x + y) % 2 ? '#efe4d0' : '#eadfca'
-  const base = outdoor ? ((x * 7 + y * 13) % 5 ? '#93cf7c' : '#8bc874') : floor
+  const floor = (x + y) % 2 ? C.floorA : C.floorB
+  const base = outdoor ? ((x * 7 + y * 13) % 5 ? C.grassA : C.grassB) : floor
 
   // ground under objects
   const ground = {
-    r: (x + y) % 2 ? '#dcd4c4' : '#d6cdbc',
-    p: shade(map.color, 0.72),
-    '=': shade(map.color, (x + y) % 2 ? 0.62 : 0.58),
-    O: outdoor ? '#d6cdbc' : floor
+    r: (x + y) % 2 ? C.pathA : C.pathB,
+    p: shade(map.color, 0.86),
+    '=': shade(map.color, (x + y) % 2 ? 0.8 : 0.77),
+    O: outdoor ? C.pathB : floor
   }
   ctx.fillStyle = ground[ch] || base
   ctx.fillRect(px, py, T, T)
+  // soft plank seams on indoor floors
+  if (!outdoor && (ch === '.' || ch === 'D' || ch === 'P' || ch === 'K')) {
+    ctx.fillStyle = C.floorSeam
+    ctx.fillRect(px, py + T - 1, T, 1)
+    ctx.fillRect(px + ((y % 2) ? 0 : T / 2), py, 1, T)
+  }
 
   switch (ch) {
     case 'g':
       if ((x * 3 + y * 5) % 7 === 0) {
-        ctx.fillStyle = '#7dbb66'
+        ctx.fillStyle = C.grassTuft
         ctx.fillRect(px + 8, py + 12, 2, 5)
         ctx.fillRect(px + 12, py + 10, 2, 7)
         ctx.fillRect(px + 22, py + 20, 2, 5)
       }
       break
     case '#': {
-      ctx.fillStyle = '#4a4f63'
+      ctx.fillStyle = C.wall
       ctx.fillRect(px, py, T, T)
-      ctx.fillStyle = '#5d6379'
-      ctx.fillRect(px, py, T, 8)
+      ctx.fillStyle = C.wallTop
+      ctx.fillRect(px, py, T, 10)
+      ctx.fillStyle = C.wallEdge
+      ctx.fillRect(px, py + T - 3, T, 3)
       break
     }
     case 'B':
-      ctx.fillStyle = '#c9c2b5'
+      ctx.fillStyle = C.wall
       ctx.fillRect(px, py, T, T)
       break
     case 'D':
-      ctx.fillStyle = '#b07d4f'
-      rr(ctx, px + 2, py + 6, T - 4, T - 10, 3)
-      ctx.fillStyle = '#2b2f3a'
-      rr(ctx, px + 9, py + 8, 14, 10, 2)
-      ctx.fillStyle = '#7fd1ff'
-      ctx.fillRect(px + 11, py + 10, 10, 6)
+      ctx.fillStyle = 'rgba(31,35,53,.06)'
+      rr(ctx, px + 2, py + 9, T - 4, T - 10, 4)
+      ctx.fillStyle = C.wood
+      rr(ctx, px + 2, py + 6, T - 4, T - 11, 4)
+      ctx.fillStyle = C.woodTop
+      rr(ctx, px + 2, py + 6, T - 4, 4, 2)
+      ctx.fillStyle = C.screen
+      rr(ctx, px + 9, py + 7, 14, 10, 2)
+      ctx.fillStyle = C.screenGlow
+      ctx.fillRect(px + 11, py + 9, 10, 6)
       break
     case 'T':
-      ctx.fillStyle = '#9a6b42'
+      ctx.fillStyle = C.wood
       ctx.fillRect(px, py + 4, T, T - 8)
-      ctx.fillStyle = '#b4825a'
+      ctx.fillStyle = C.woodTop
       ctx.fillRect(px, py + 4, T, 4)
+      ctx.fillStyle = C.woodDark
+      ctx.fillRect(px, py + T - 6, T, 2)
       break
     case 'S':
-      ctx.fillStyle = shade(map.color, -0.15)
-      rr(ctx, px + 1, py + 6, T - 2, T - 10, 6)
-      ctx.fillStyle = shade(map.color, 0.15)
-      rr(ctx, px + 4, py + 10, T - 8, T - 18, 4)
+      ctx.fillStyle = shade(map.color, 0.25)
+      rr(ctx, px + 1, py + 6, T - 2, T - 10, 7)
+      ctx.fillStyle = shade(map.color, 0.5)
+      rr(ctx, px + 4, py + 10, T - 8, T - 18, 5)
       break
     case 'K':
-      ctx.fillStyle = '#9aa1ad'
+      ctx.fillStyle = C.counter
       ctx.fillRect(px, py + 2, T, T - 6)
-      ctx.fillStyle = '#c3c8d0'
-      ctx.fillRect(px, py + 2, T, 6)
+      ctx.fillStyle = C.counterTop
+      ctx.fillRect(px, py + 2, T, 7)
+      ctx.fillStyle = C.wallEdge
+      ctx.fillRect(px, py + T - 6, T, 2)
       break
     case 'P':
-      ctx.fillStyle = '#b0623b'
+      ctx.fillStyle = C.pot
       rr(ctx, px + 10, py + 18, 12, 11, 3)
-      ctx.fillStyle = '#3f9a4b'
+      ctx.fillStyle = C.leaf
       ctx.beginPath()
       ctx.arc(px + 16, py + 13, 10, 0, Math.PI * 2)
       ctx.fill()
-      ctx.fillStyle = '#56b862'
+      ctx.fillStyle = C.leafLight
       ctx.beginPath()
       ctx.arc(px + 13, py + 10, 5, 0, Math.PI * 2)
       ctx.fill()
       break
     case 't':
-      ctx.fillStyle = 'rgba(0,0,0,.15)'
+      ctx.fillStyle = 'rgba(40,80,40,.12)'
       ctx.beginPath()
       ctx.ellipse(px + 16, py + 26, 12, 5, 0, 0, Math.PI * 2)
       ctx.fill()
-      ctx.fillStyle = '#7a5434'
+      ctx.fillStyle = C.trunk
       ctx.fillRect(px + 13, py + 16, 6, 11)
-      ctx.fillStyle = '#2f8a46'
+      ctx.fillStyle = C.tree
       ctx.beginPath()
       ctx.arc(px + 16, py + 12, 12, 0, Math.PI * 2)
       ctx.fill()
-      ctx.fillStyle = '#3ea457'
+      ctx.fillStyle = C.treeLight
       ctx.beginPath()
       ctx.arc(px + 12, py + 8, 6, 0, Math.PI * 2)
       ctx.fill()
       break
     case 'h':
-      ctx.fillStyle = '#4f9e4f'
-      rr(ctx, px + 1, py + 1, T - 2, T - 2, 8)
-      ctx.fillStyle = '#62b562'
+      ctx.fillStyle = C.hedge
+      rr(ctx, px + 1, py + 1, T - 2, T - 2, 9)
+      ctx.fillStyle = C.hedgeLight
       rr(ctx, px + 4, py + 3, T - 10, 10, 5)
       break
     case 'b':
-      ctx.fillStyle = '#8a5a35'
+      ctx.fillStyle = C.wood
       ctx.fillRect(px + 2, py + 10, T - 4, 6)
       ctx.fillRect(px + 2, py + 18, T - 4, 6)
+      ctx.fillStyle = C.woodDark
+      ctx.fillRect(px + 2, py + 15, T - 4, 1)
+      ctx.fillRect(px + 2, py + 23, T - 4, 1)
       break
     case 'f':
-      ctx.fillStyle = '#7d8799'
+      ctx.fillStyle = C.waterRim
       ctx.fillRect(px, py, T, T)
-      ctx.fillStyle = '#58b6f0'
+      ctx.fillStyle = C.water
       ctx.fillRect(px + 3, py + 3, T - 6, T - 6)
-      ctx.fillStyle = 'rgba(255,255,255,.55)'
+      ctx.fillStyle = 'rgba(255,255,255,.6)'
       ctx.fillRect(px + 8, py + 9, 6, 2)
       break
     case 'd':
-      ctx.fillStyle = '#c9b08a'
+      ctx.fillStyle = C.woodTop
       ctx.fillRect(px + 2, py, T - 4, T)
       break
     case 'O':
-      ctx.fillStyle = outdoor ? '#7a4f2e' : '#5b6b8a'
-      rr(ctx, px + 3, py + 3, T - 6, T - 6, 4)
-      ctx.fillStyle = 'rgba(255,255,255,.35)'
+      ctx.fillStyle = outdoor ? C.door : '#a9b2cc'
+      rr(ctx, px + 3, py + 3, T - 6, T - 6, 6)
+      ctx.fillStyle = 'rgba(255,255,255,.55)'
       ctx.fillRect(px + 8, py + 14, T - 16, 3)
       break
   }
@@ -145,33 +182,36 @@ function drawBuilding(ctx, b) {
   const y = b.y * TILE
   const w = b.w * TILE
   const h = b.h * TILE
+  // soft ground shadow
+  ctx.fillStyle = 'rgba(31,35,53,.08)'
+  ctx.fillRect(x - 2, y + h - 4, w + 4, 8)
   // facade
-  ctx.fillStyle = '#efe9dd'
+  ctx.fillStyle = C.facade
   ctx.fillRect(x, y + h * 0.45, w, h * 0.55)
   // windows
-  ctx.fillStyle = '#9fd3f0'
+  ctx.fillStyle = C.window
   for (let i = 0; i < b.w; i += 2) {
     if (i === Math.floor(b.w / 2) || i + 1 === Math.floor(b.w / 2)) continue
-    ctx.fillRect(x + i * TILE + 8, y + h * 0.55, TILE + 16 > w ? 10 : 18, 22)
+    rr(ctx, x + i * TILE + 8, y + h * 0.55, TILE + 16 > w ? 10 : 18, 22, 3)
   }
   // roof
-  ctx.fillStyle = shade(b.color, -0.1)
-  ctx.fillRect(x - 4, y, w + 8, h * 0.45)
-  ctx.fillStyle = b.color
-  ctx.fillRect(x - 4, y, w + 8, h * 0.1)
+  ctx.fillStyle = shade(b.color, 0.12)
+  rr(ctx, x - 4, y, w + 8, h * 0.45, 6)
+  ctx.fillStyle = shade(b.color, -0.05)
+  rr(ctx, x - 4, y, w + 8, h * 0.1, 6)
   // entrance door (walk onto it to go inside)
   const dx = (b.x + Math.floor(b.w / 2)) * TILE
   const dy = (b.y + b.h - 1) * TILE
-  ctx.fillStyle = '#6b4428'
-  ctx.fillRect(dx + 2, dy - 10, TILE - 4, TILE + 10)
-  ctx.fillStyle = '#8a5a35'
-  ctx.fillRect(dx + 5, dy - 7, TILE - 10, TILE + 7)
-  ctx.fillStyle = '#f2c94c'
+  ctx.fillStyle = C.door
+  rr(ctx, dx + 2, dy - 10, TILE - 4, TILE + 10, 4)
+  ctx.fillStyle = C.doorInner
+  rr(ctx, dx + 5, dy - 7, TILE - 10, TILE + 7, 3)
+  ctx.fillStyle = '#fff'
   ctx.fillRect(dx + TILE - 11, dy + 8, 3, 3)
   ctx.fillStyle = b.color
-  ctx.fillRect(dx - 6, dy - 16, TILE + 12, 6)
+  rr(ctx, dx - 6, dy - 16, TILE + 12, 6, 3)
   // sign
-  ctx.font = '600 18px system-ui, sans-serif'
+  ctx.font = '700 18px system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#fff'
@@ -188,18 +228,23 @@ export function paintMap(map) {
   // zone labels
   ctx.font = '600 12px system-ui, sans-serif'
   ctx.textAlign = 'left'
-  ctx.textBaseline = 'top'
+  ctx.textBaseline = 'middle'
   for (const z of map.zones) {
     if (z.private) {
-      ctx.strokeStyle = 'rgba(80,60,160,.45)'
+      ctx.strokeStyle = C.privateLine
       ctx.setLineDash([6, 4])
       ctx.lineWidth = 2
-      ctx.strokeRect(z.x * TILE + 1, z.y * TILE + 1, z.w * TILE - 2, z.h * TILE - 2)
+      ctx.beginPath()
+      ctx.roundRect(z.x * TILE + 2, z.y * TILE + 2, z.w * TILE - 4, z.h * TILE - 4, 8)
+      ctx.stroke()
       ctx.setLineDash([])
     }
     const label = z.private ? `🔒 ${z.name}` : z.name
-    ctx.fillStyle = 'rgba(30,30,50,.55)'
-    ctx.fillText(label, z.x * TILE + 6, z.y * TILE + 4)
+    const tw = ctx.measureText(label).width + 14
+    ctx.fillStyle = C.labelBg
+    rr(ctx, z.x * TILE + 6, z.y * TILE + 6, tw, 20, 10)
+    ctx.fillStyle = C.label
+    ctx.fillText(label, z.x * TILE + 13, z.y * TILE + 16.5)
   }
   return c
 }
@@ -211,14 +256,14 @@ export function drawAvatar(ctx, a, now, opts = {}) {
   const y = a.ry * TILE + TILE / 2
   // ring for "in conversation"
   if (opts.near) {
-    ctx.strokeStyle = 'rgba(46,200,120,.9)'
+    ctx.strokeStyle = 'rgba(31,184,119,.9)'
     ctx.lineWidth = 3
     ctx.beginPath()
     ctx.arc(x, y + 2, 16, 0, Math.PI * 2)
     ctx.stroke()
   }
   // shadow
-  ctx.fillStyle = 'rgba(0,0,0,.2)'
+  ctx.fillStyle = 'rgba(31,35,53,.14)'
   ctx.beginPath()
   ctx.ellipse(x, y + 13, 10, 4, 0, 0, Math.PI * 2)
   ctx.fill()
@@ -248,11 +293,13 @@ export function drawAvatar(ctx, a, now, opts = {}) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   const label = (a.micOff ? '🔇 ' : '') + a.name + (a.away ? ' (away)' : '')
-  const tw = ctx.measureText(label).width + 10
-  ctx.fillStyle = opts.self ? 'rgba(40,50,120,.85)' : 'rgba(20,20,30,.7)'
-  rr(ctx, x - tw / 2, y - 31, tw, 15, 7)
-  ctx.fillStyle = '#fff'
-  ctx.fillText(label, x, y - 23.5)
+  const tw = ctx.measureText(label).width + 12
+  ctx.fillStyle = 'rgba(31,35,53,.12)'
+  rr(ctx, x - tw / 2, y - 30, tw, 16, 8)
+  ctx.fillStyle = opts.self ? '#6c5ce7' : 'rgba(255,255,255,.95)'
+  rr(ctx, x - tw / 2, y - 31, tw, 16, 8)
+  ctx.fillStyle = opts.self ? '#fff' : '#1f2335'
+  ctx.fillText(label, x, y - 23)
   // emote bubble
   if (a.emote && now - a.emoteAt < EMOTE_MS) {
     const t = (now - a.emoteAt) / EMOTE_MS
