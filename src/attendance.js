@@ -3,14 +3,16 @@
 //
 //  - Everyone can press "Check in" when they start work and "Check out" when
 //    they finish. Your status and times are shared live with everyone online.
-//  - There is no server, so nothing is stored centrally. Your own history is
-//    saved in YOUR browser (localStorage) and can be downloaded as a CSV file.
-//    Each browser also keeps a log of the team check-ins/outs it saw while it
-//    was open, which can be downloaded too.
+//  - Your own history is saved in YOUR browser (localStorage).
+//  - The shared team record (everyone's check-ins, also people who are offline
+//    or in another office) is kept on free public relays: see
+//    attendance-cloud.js. Both can be downloaded as CSV files.
 //  - Everything for this feature lives in this file (plus attendance.css), so
 //    it is easy to change or remove.
 // ---------------------------------------------------------------------------
 import './attendance.css'
+import config from './config.js'
+import {startCloud} from './attendance-cloud.js'
 
 const MAX_SHIFTS = 1000
 const MAX_EVENTS = 2000
@@ -67,6 +69,19 @@ export function initAttendance(opts) {
   attachAttendance(opts.room)
   buildUi()
   refreshAll()
+
+  const extra = new URLSearchParams(location.search).getAll('attrelay')
+  startCloud({
+    appId: config.appId, campusId: opts.campusId, password: config.campusPassword,
+    relays: extra.length ? extra : config.attendanceRelays,
+    onUpdate: () => refreshAll()
+  }).then(c => {
+    state.cloud = c
+    // re-share the last few days, so name changes and missed saves catch up
+    const recent = new Set(state.mine.shifts.filter(s => s.in > Date.now() - 3 * DAY).map(s => dayKey(s.in)))
+    recent.forEach(publishDay)
+    refreshAll()
+  }).catch(err => console.warn('Shared attendance record unavailable', err))
   setInterval(() => { state.shared.set(publicStatus()); refreshAll() }, 60000)
 }
 
@@ -96,6 +111,14 @@ export function attachAttendance(room) {
     }
     refreshAll()
   }, {replay: true})
+}
+
+function publishDay(day) {
+  if (!state.cloud) return
+  const shifts = state.mine.shifts.filter(s => dayKey(s.in) === day)
+  state.cloud.publish(day, {name: state.me.name, company: state.companyName(state.me.company), shifts})
+    .then(n => { if (!n) console.warn('Attendance not saved to any shared server') })
+    .catch(console.warn)
 }
 
 function current() {
@@ -141,6 +164,7 @@ function toggle() {
     state.toast(`Checked in at ${fmtTime(now)}. Have a good day!`)
   }
   save(state.key, state.mine)
+  publishDay(dayKey(cur ? cur.in : now))
   logTeam('me', cur ? 'out' : 'in', now)
   state.shared.set(publicStatus())
   refreshAll()
@@ -237,8 +261,10 @@ function renderPanel() {
   card.append(big)
   panel.append(card)
 
+  renderTeamRecord(panel, now)
+
   // --- team, live
-  panel.append(el('h4', 'att-h', 'Team right now'))
+  panel.append(el('h4', 'att-h', 'Online right now'))
   const rows = []
   for (const [id, o] of state.others) {
     if (!o.name) continue
@@ -263,7 +289,7 @@ function renderPanel() {
 
   // --- what this browser saw today
   const seen = state.team.filter(e => e.at >= today && e.u !== 'me')
-  if (seen.length) {
+  if (seen.length && !state.cloud) {
     panel.append(el('h4', 'att-h', 'Seen today'))
     for (const e of seen.slice(-30).reverse()) {
       panel.append(el('div', 'att-log', `${fmtTime(e.at)}  ${e.name} checked ${e.type}`))
@@ -291,13 +317,14 @@ function renderPanel() {
   const dl = el('div', 'att-dl')
   const b1 = el('button', 'pill', 'Download my history')
   b1.onclick = downloadMine
-  const b2 = el('button', 'pill', 'Download team log')
+  const b2 = el('button', 'pill', 'Download team record')
   b2.onclick = downloadTeam
   dl.append(b1, b2)
   panel.append(dl)
-  panel.append(el('p', 'att-note',
-    'Saved only in this browser on this computer. There is no server, so others see your status only while you are both online, ' +
-    'and clearing your browser data erases your history. Download it now and then to keep a copy.'))
+  panel.append(el('p', 'att-note', state.cloud
+    ? 'The team record is kept free on public servers (encrypted with your campus settings). They usually keep data for a long time ' +
+      'but promise nothing, so download a copy now and then.'
+    : 'Saved only in this browser on this computer. Others see your status only while you are both online. Download a copy now and then.'))
   panel.scrollTop = scroll
 }
 
@@ -324,6 +351,14 @@ function downloadMine() {
 }
 
 function downloadTeam() {
+  if (state.cloud) {
+    const rows = [['Date', 'Name', 'Company', 'Check in', 'Check out', 'Hours']]
+    const recs = state.cloud.records().sort((a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name))
+    for (const r of recs) for (const s of r.shifts) {
+      rows.push([r.day, r.name, r.company, fmtTime(s.in), s.out ? fmtTime(s.out) : '(still in)', (((s.out ?? Date.now()) - s.in) / 3600000).toFixed(2)])
+    }
+    return download(`team-attendance-${dayKey(Date.now())}.csv`, rows)
+  }
   const rows = [['Date', 'Time', 'Name', 'Company', 'Action']]
   for (const e of state.team) {
     const name = e.u === 'me' ? state.me.name : e.name
@@ -331,4 +366,49 @@ function downloadTeam() {
     rows.push([dayKey(e.at), fmtTime(e.at), name, company, e.type === 'in' ? 'Check in' : 'Check out'])
   }
   download(`team-attendance-${dayKey(Date.now())}.csv`, rows)
+}
+
+// ---------------------------------------------------------------------------
+//  Shared team record: one day at a time
+// ---------------------------------------------------------------------------
+function renderTeamRecord(panel, now) {
+  const head = el('div', 'att-head')
+  head.append(el('h4', 'att-h', 'Team record'))
+  if (!state.cloud) {
+    panel.append(head)
+    panel.append(el('p', 'att-empty', 'Connecting to the shared record…'))
+    return
+  }
+  const recs = state.cloud.records().filter(r => r.shifts.length)
+  const days = [...new Set([dayKey(now), ...recs.map(r => r.day)])].sort().reverse().slice(0, 31)
+  if (!days.includes(state.viewDay)) state.viewDay = days[0]
+  const pick = el('select', 'att-pick')
+  for (const d of days) {
+    const t = new Date(d + 'T12:00').getTime()
+    pick.add(new Option(d === dayKey(now) ? 'Today' : fmtDate(t), d))
+  }
+  pick.value = state.viewDay
+  pick.onchange = () => { state.viewDay = pick.value; renderPanel() }
+  head.append(pick)
+  panel.append(head)
+
+  const rows = recs.filter(r => r.day === state.viewDay)
+    .map(r => {
+      const open = r.shifts.find(s => !s.out)
+      const ms = r.shifts.reduce((t, s) => t + ((s.out ?? now) - s.in), 0)
+      return {...r, open, ms}
+    })
+    .sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || a.name.localeCompare(b.name))
+  if (!rows.length) panel.append(el('p', 'att-empty', state.cloud.status().loaded ? 'No check-ins on this day yet.' : 'Loading…'))
+  for (const r of rows) {
+    const row = el('div', 'att-row')
+    row.append(el('span', 'att-dot ' + (r.open ? 'in' : 'out')))
+    const meta = el('div', 'att-meta')
+    const times = r.shifts.map(s => `${fmtTime(s.in)}–${s.out ? fmtTime(s.out) : 'now'}`).join(', ')
+    meta.append(el('div', 'att-name', r.name + (r.mine ? ' (you)' : '')), el('div', 'att-sub', `${r.company ? r.company + ' · ' : ''}${times}`))
+    row.append(meta, el('b', 'att-total', fmtDur(r.ms)))
+    panel.append(row)
+  }
+  const st = state.cloud.status()
+  panel.append(el('div', 'att-conn', `Shared record: connected to ${st.connected} of ${st.total} free servers`))
 }

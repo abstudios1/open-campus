@@ -39,6 +39,10 @@ export default {
   // Example: [{urls: 'turn:your.turn.server:3478', username: 'u', credential: 'p'}]
   turnServers: [],
 
+  // Free public servers ("Nostr relays") that keep the shared team attendance
+  // record. Leave [] to use the built-in list, or put your own relay first.
+  attendanceRelays: [],
+
   // -------------------------------------------------------------------------
   // Companies. Each one gets a building on the shared plaza and its own office
   // inside. Add a line here to add a company.
