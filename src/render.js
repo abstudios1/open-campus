@@ -10,6 +10,10 @@ import * as PX from './pixel.js'
 import {resolveLook} from './avatars.js'
 import {drawCharacter} from './avatar-art.js' // the illustrated look's people
 
+// Time for one step of one tile, in ms. Walking speed: lower is faster.
+// (Was 140; made 1.5x faster on request.)
+export const STEP_MS = Math.round(140 / 1.5)
+
 // 'pixel' (default): detailed pixel art (pixel.js). 'illustrated': the soft
 // drawn look below. Set `artStyle` in config.js.
 export const PIXEL = (config.artStyle || 'pixel') === 'pixel'
@@ -592,6 +596,11 @@ function drawSign(ctx, b, roofH) {
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillText(name, sx + 29, sy + sh / 2 + 0.5, w - 70)
+  // the big logo board on the front of the building, under (or above) the name
+  if (!b.district) {
+    const top = roofH < 60 ? sy + sh + 14 : sy - BOARD - 12
+    drawLogoBoard(ctx, b, x + w / 2, top)
+  }
   if (b.district) {
     ctx.font = '600 10px Inter, system-ui, sans-serif'
     ctx.fillStyle = 'rgba(255,255,255,.95)'
@@ -672,6 +681,45 @@ function drawLogo(ctx, b, cx, cy, r) {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(b.district ? '⌂' : initials(b.name), cx, cy + 0.5, r * 1.7)
+  }
+}
+
+// A big square board with the company's logo (or its initials), mounted on
+// the front of its building so it can be read from far away.
+const BOARD = 112 // board size in map pixels (a building is 416 wide)
+function drawLogoBoard(ctx, b, cx, top) {
+  const col = b.color || '#7a8cff'
+  const left = cx - BOARD / 2
+  const url = logoOf(b)
+  const e = url ? logos.get(url) : null
+  const ok = e && e.ok
+  // two brackets holding it to the wall
+  ctx.fillStyle = '#2b3550'
+  ctx.fillRect(left + 18, top - 6, 6, 10)
+  ctx.fillRect(left + BOARD - 24, top - 6, 6, 10)
+  soft(ctx, () => { ctx.fillStyle = '#1c2236'; rr(ctx, left - 3, top - 3, BOARD + 6, BOARD + 6, 20) }, 12, 4, 0.35)
+  ctx.fillStyle = col
+  rr(ctx, left, top, BOARD, BOARD, 17)
+  ctx.fillStyle = ok ? '#fff' : shade(col, 0.08)
+  rr(ctx, left + 6, top + 6, BOARD - 12, BOARD - 12, 12)
+  if (ok) {
+    const box = BOARD - 24
+    const iw = e.img.naturalWidth || box
+    const ih = e.img.naturalHeight || box
+    const k = Math.min(box / iw, box / ih)
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(left + 6, top + 6, BOARD - 12, BOARD - 12, 12)
+    ctx.clip()
+    ctx.imageSmoothingEnabled = true
+    ctx.drawImage(e.img, cx - (iw * k) / 2, top + BOARD / 2 - (ih * k) / 2, iw * k, ih * k)
+    ctx.restore()
+  } else {
+    ctx.fillStyle = '#fff'
+    ctx.font = '800 46px Inter, system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(initials(b.name), cx, top + BOARD / 2 + 2, BOARD - 22)
   }
 }
 
@@ -917,7 +965,7 @@ function drawPixelAvatar(ctx, a, now, opts) {
     ell(ctx, cx, by - 1, 10, 3.5)
   }
   ctx.globalAlpha = a.away ? 0.6 : 1
-  PX.person(ctx, a, cx, by, now / 140)
+  PX.person(ctx, a, cx, by, now / STEP_MS)
   ctx.globalAlpha = 1
   if (opts.noTag) return // picker previews
   nameTag(ctx, a, now, opts, cx, by - TAG_LIFT + 2)
