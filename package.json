@@ -20,7 +20,8 @@
     "test:meeting": "node scripts/test-meeting.cjs",
     "test": "node scripts/test-all.mjs",
     "test:logo": "node scripts/test-logo.cjs",
-    "test:health": "node scripts/health-check.mjs"
+    "test:health": "node scripts/health-check.mjs",
+    "test:dominoes": "node scripts/test-dominoes.cjs"
   },
   "dependencies": {
     "@trystero-p2p/ws-relay": "0.27.0",

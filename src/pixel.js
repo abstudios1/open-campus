@@ -1178,6 +1178,27 @@ function car(ctx, cx, cy, c, vertical) {
 }
 // New: a fridge for kitchens.
 export const NEW_ITEMS = {
+  // a games table: press X next to it to play dominoes (dominoes.js)
+  gametable: {name: 'Games table (dominoes)', cat: 'fun', w: 2, draw(ctx, x, y) {
+    shadow(ctx, x + 32, y + 29, 28)
+    r(ctx, x + 6, y + 22, 3, 7, C.deskFront); r(ctx, x + 55, y + 22, 3, 7, C.deskFront)
+    box(ctx, x + 2, y + 4, 60, 20, C.deskD)
+    r(ctx, x + 3, y + 5, 58, 1, C.deskL)
+    r(ctx, x + 3, y + 20, 58, 3, C.deskFront)
+    r(ctx, x + 5, y + 7, 54, 12, '#256a4c')
+    r(ctx, x + 6, y + 8, 52, 10, '#2f7d5b')
+    for (let i = 0; i < 6; i++) r(ctx, x + 9 + i * 8, y + 9 + (i % 2) * 5, 1, 1, '#3a8f69')
+    // a short line of tiles and a stack of face-down ones
+    const tile = (tx, ty, v) => {
+      const w = v ? 4 : 7
+      const h = v ? 7 : 4
+      r(ctx, tx - 1, ty - 1, w + 2, h + 2, C.ol); r(ctx, tx, ty, w, h, '#f8f3e6')
+      if (v) r(ctx, tx, ty + 3, w, 1, '#9a8f78'); else r(ctx, tx + 3, ty, 1, h, '#9a8f78')
+      r(ctx, tx + 1, ty + 1, 1, 1, C.ol); r(ctx, tx + w - 2, ty + h - 2, 1, 1, C.ol)
+    }
+    tile(x + 14, y + 11, false); tile(x + 23, y + 11, false); tile(x + 32, y + 9, true); tile(x + 38, y + 11, false)
+    r(ctx, x + 49, y + 9, 6, 9, C.ol); r(ctx, x + 50, y + 10, 4, 3, '#3e5680'); r(ctx, x + 50, y + 14, 4, 3, '#2c3f5f')
+  }},
   fridge: {name: 'Fridge', cat: 'office', draw(ctx, x, y) {
     shadow(ctx, x + 16, y + 29, 12)
     box(ctx, x + 5, y - 12, 22, 41, '#c9ced8')

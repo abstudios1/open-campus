@@ -42,7 +42,7 @@ export const SEAT_ITEMS = {
 
 const FLOOR = new Set(['.', '=', 'w', ',']) // carpet, company carpet, wood, tiles
 const TABLES = new Set(['T'])
-const TABLE_ITEMS = new Set(['roundtable', 'umbrella', 'picnic', 'coffeetable', 'pingpong'])
+const TABLE_ITEMS = new Set(['roundtable', 'umbrella', 'picnic', 'coffeetable', 'pingpong', 'gametable'])
 
 // Every seat of a map, as a Map from tile key (y * w + x) to
 // {x, y, dir, kind, dy, solid}. Rebuilt only when the decorations change.
