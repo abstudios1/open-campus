@@ -5,6 +5,7 @@ import {paintMap, drawAvatar, drawThoughts, TILE} from './render.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
+import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
 
 const $ = s => document.querySelector(s)
@@ -50,6 +51,13 @@ const decor = createDecor({
   maps, hooks: worldHooks, campusId, me,
   toast: t => toast(t),
   onRepaint: id => { delete painted[id] }
+})
+
+// Company logos uploaded in the app (logo.js): a new one repaints the plazas.
+const logos = createLogos({
+  campusId, me,
+  toast: t => toast(t),
+  onRepaint: () => { for (const id in painted) if (maps[id]?.buildings) delete painted[id] }
 })
 
 // ---------------------------------------------------------------------------
@@ -163,6 +171,7 @@ async function enter() {
   setInterval(() => { try { computeNear() } catch (e) { reportError(e) } }, 200)
   requestAnimationFrame(frame)
   decor.startCloud()
+  logos.startCloud()
 }
 
 // ---------------------------------------------------------------------------
@@ -229,6 +238,7 @@ function wireRoom(rm) {
   rm.getSelf().then(s => { if (live()) me.id = s.userId }).catch(() => {})
   // chat and check-in/out are created once and re-attached to each new place
   decor.attach(rm)
+  logos.attach(rm)
   if (chat) chat.attach(rm)
   else chat = createChat({room: rm, me, others, maps, campusId, showTab})
   if (attendanceReady) attachAttendance(rm)
@@ -281,7 +291,7 @@ function wireRoom(rm) {
     const o = upsert(userId)
     const isNew = !o.name
     Object.assign(o, {name: v.name, color: v.color, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
-    if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId); decor.peerReady(userId) }
+    if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId); decor.peerReady(userId); logos.peerReady(userId) }
     refreshPeople()
     renderTiles()
   }, {replay: true})
@@ -967,7 +977,7 @@ function toast(text) {
 
 // Test hook (used by the automated browser test)
 window.__campus = {
-  me, others, maps, decor,
+  me, others, maps, decor, logos,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}

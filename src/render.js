@@ -226,6 +226,14 @@ function drawBuilding(ctx, b) {
 // with `logo:` in src/config.js (a file in public/logos/ or a web link). With
 // no logo (or one that fails to load), the badge shows the company's initials.
 const logos = new Map() // url -> {img, ok, waiters}
+const uploaded = new Map() // company id -> logo uploaded in the app (logo.js); wins over config
+
+/** Use `url` (or, with null, the config.js logo again) for company `id`. */
+export function setUploadedLogo(id, url) {
+  if (url) uploaded.set(id, url)
+  else uploaded.delete(id)
+}
+const logoOf = b => (b.district ? '' : uploaded.get(b.id) || b.logo)
 
 function loadLogo(url, onReady) {
   let e = logos.get(url)
@@ -240,7 +248,7 @@ function loadLogo(url, onReady) {
     }
     e.img.onload = () => finish(e.img.naturalWidth > 0)
     e.img.onerror = () => {
-      console.warn(`Open Campus: could not load logo "${url}", showing initials instead`)
+      console.warn(`Open Campus: could not load logo "${url.slice(0, 80)}", showing initials instead`)
       finish(false)
     }
     e.img.src = url
@@ -274,7 +282,8 @@ function drawLogo(ctx, b) {
   ctx.beginPath()
   ctx.roundRect(left + 1.5, top + 1.5, LOGO - 3, LOGO - 3, 12.5)
   ctx.stroke()
-  const e = b.logo ? logos.get(b.logo) : null
+  const url = logoOf(b)
+  const e = url ? logos.get(url) : null
   if (e && e.ok) {
     const pad = 7
     const box = LOGO - pad * 2
@@ -302,9 +311,10 @@ function drawLogo(ctx, b) {
 export function paintMap(map, onChange) {
   let waiting = 0
   for (const b of map.buildings || []) {
-    if (b.logo && !b.district && !loadLogo(b.logo).done) {
+    const url = logoOf(b)
+    if (url && !loadLogo(url).done) {
       waiting++
-      loadLogo(b.logo, () => {
+      loadLogo(url, () => {
         if (--waiting === 0 && onChange) onChange()
       })
     }
