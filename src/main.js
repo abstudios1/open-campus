@@ -1,7 +1,7 @@
 import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
-import {paintMap, drawAvatar, drawThoughts, TILE} from './render.js'
+import {paintMap, drawAvatar, drawThoughts, TILE, PIXEL} from './render.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
@@ -709,6 +709,8 @@ function resize() {
   canvas.width = canvas.clientWidth * dpr
   canvas.height = canvas.clientHeight * dpr
   zoom = Math.max(0.8, Math.min(1.6, canvas.clientHeight / (22 * TILE)))
+  // pixel art looks crisp only at whole-number scales on the screen
+  if (PIXEL) zoom = Math.max(1, Math.floor(dpr * zoom + 0.15)) / dpr
 }
 addEventListener('resize', resize)
 
@@ -755,15 +757,19 @@ function draw(now) {
   const ty = mh + padTop + padBottom <= vh
     ? (mh - vh) / 2 + (padBottom - padTop) / 2
     : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
-  cam = {x: tx, y: ty}
+  const k = dpr * zoom
+  cam = {x: Math.round(tx * k) / k, y: Math.round(ty * k) / k}
 
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.fillStyle = map.kind === 'plaza' ? '#c3e4b1' : '#e7e3ef'
+  ctx.fillStyle = PIXEL ? (map.kind === 'plaza' ? '#4f8a3d' : '#151a26') : map.kind === 'plaza' ? '#c3e4b1' : '#e7e3ef'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, -cam.x * dpr * zoom, -cam.y * dpr * zoom)
-  ctx.imageSmoothingEnabled = true
+  const pic = getPainted(me.map)
+  ctx.imageSmoothingEnabled = !pic.pixel
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(getPainted(me.map), 0, 0, mw, mh) // the picture is painted extra sharp
+  ctx.drawImage(pic, 0, 0, mw, mh) // the picture is painted extra sharp (or in crisp pixels)
+  ctx.imageSmoothingEnabled = true
+  pic.overlay?.(ctx) // signs and room names
 
   // proximity radius hint
   if (!zoneAt(map, me.x, me.y)?.private) {

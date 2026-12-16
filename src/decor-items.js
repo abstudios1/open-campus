@@ -21,7 +21,7 @@ export const TILE = 32
 const T = TILE
 
 // Tiles of the base map that you cannot walk through (see layouts.js).
-export const BLOCKED = new Set(['#', 'B', 'D', 'T', 'S', 'K', 'P', 't', 'b', 'f', 'h'])
+export const BLOCKED = new Set(['#', 'W', 'B', 'D', 'T', 'S', 'K', 'P', 't', 'b', 'f', 'h'])
 
 export const MAX_ITEMS = 400
 
@@ -637,16 +637,16 @@ for (const [k, it] of Object.entries(ITEMS)) {
 export const THEMES = {
   office: {
     oak: {name: 'Light oak', pal: {}},
-    walnut: {name: 'Warm walnut', pal: {floorA: '#eadac6', floorB: '#e4d2bb', floorSeam: 'rgba(110,80,45,.10)'}},
-    stone: {name: 'Stone tiles', pal: {floorA: '#eff1f4', floorB: '#e8ebf0', floorSeam: 'rgba(60,70,100,.08)'}},
-    sage: {name: 'Sage', pal: {floorA: '#e8f1e5', floorB: '#e1ebdd', floorSeam: 'rgba(60,100,60,.08)'}},
-    blush: {name: 'Blush', pal: {floorA: '#f8ebe8', floorB: '#f3e3df', floorSeam: 'rgba(120,70,60,.08)'}}
+    walnut: {name: 'Warm walnut', px: {wood: ['#6f4529', '#67401f', '#7a4d2e'], woodSeam: '#4a2c17', woodGrain: '#5e3a22'}, pal: {floorA: '#eadac6', floorB: '#e4d2bb', floorSeam: 'rgba(110,80,45,.10)'}},
+    stone: {name: 'Stone tiles', px: {carpet: ['#9aa1ad', '#959ca8'], carpetDot: '#a8afba', carpetDark: '#8a919d', wood: ['#b9b4aa', '#b1aca2', '#c1bcb2'], woodSeam: '#8f8a80', woodGrain: '#a7a297'}, pal: {floorA: '#eff1f4', floorB: '#e8ebf0', floorSeam: 'rgba(60,70,100,.08)'}},
+    sage: {name: 'Sage', px: {carpet: ['#5d7464', '#58705f'], carpetDot: '#6b8472', carpetDark: '#4f6556'}, pal: {floorA: '#e8f1e5', floorB: '#e1ebdd', floorSeam: 'rgba(60,100,60,.08)'}},
+    blush: {name: 'Blush', px: {carpet: ['#7a6170', '#745b6a'], carpetDot: '#8a7080', carpetDark: '#6a5260'}, pal: {floorA: '#f8ebe8', floorB: '#f3e3df', floorSeam: 'rgba(120,70,60,.08)'}}
   },
   plaza: {
     summer: {name: 'Summer', pal: {}},
-    spring: {name: 'Spring blossom', pal: {grassA: '#c9efb5', grassB: '#c1eba9', grassTuft: '#f6b8cc', tree: '#f2a7bf', treeLight: '#fbd3df', hedge: '#86cf85'}},
-    autumn: {name: 'Autumn', pal: {grassA: '#dfdc9f', grassB: '#d8d493', grassTuft: '#e2a95a', tree: '#e8964a', treeLight: '#f4c06e', hedge: '#c9a95a', hedgeLight: '#dcbf73', trunk: '#9c6c4c'}},
-    winter: {name: 'Winter snow', pal: {grassA: '#f1f5f9', grassB: '#e9eff5', grassTuft: '#d7e0ea', pathA: '#e6e9ef', pathB: '#dfe3ea', tree: '#5d9b78', treeLight: '#ffffff', hedge: '#8fb9a0', hedgeLight: '#ffffff', water: '#c8e6f6'}}
+    spring: {name: 'Spring blossom', px: {grass: ['#86cc62', '#80c75c'], leaf: '#d0709a', leafL: '#e895b8', leafD: '#a8527a', leafHi: '#fbd3df'}, pal: {grassA: '#c9efb5', grassB: '#c1eba9', grassTuft: '#f6b8cc', tree: '#f2a7bf', treeLight: '#fbd3df', hedge: '#86cf85'}},
+    autumn: {name: 'Autumn', px: {grass: ['#a9b25a', '#a2ab53'], grassD: '#8c9445', leaf: '#cc6f2c', leafL: '#e8964a', leafD: '#9a4f1f', leafHi: '#f6c26e'}, pal: {grassA: '#dfdc9f', grassB: '#d8d493', grassTuft: '#e2a95a', tree: '#e8964a', treeLight: '#f4c06e', hedge: '#c9a95a', hedgeLight: '#dcbf73', trunk: '#9c6c4c'}},
+    winter: {name: 'Winter snow', px: {grass: ['#eef3f8', '#e7eef5'], grassD: '#cfdbe6', grassL: '#ffffff', leafHi: '#ffffff'}, pal: {grassA: '#f1f5f9', grassB: '#e9eff5', grassTuft: '#d7e0ea', pathA: '#e6e9ef', pathB: '#dfe3ea', tree: '#5d9b78', treeLight: '#ffffff', hedge: '#8fb9a0', hedgeLight: '#ffffff', water: '#c8e6f6'}}
   }
 }
 export const themeGroup = map => (map.kind === 'plaza' ? 'plaza' : 'office')
