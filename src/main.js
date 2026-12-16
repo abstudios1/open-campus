@@ -736,17 +736,18 @@ function draw(now) {
   cam = {x: tx, y: ty}
 
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.fillStyle = '#eceef6'
+  ctx.fillStyle = map.kind === 'plaza' ? '#c3e4b1' : '#e7e3ef'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, -cam.x * dpr * zoom, -cam.y * dpr * zoom)
-  ctx.imageSmoothingEnabled = false
-  ctx.drawImage(getPainted(me.map), 0, 0)
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(getPainted(me.map), 0, 0, mw, mh) // the picture is painted extra sharp
 
   // proximity radius hint
   if (!zoneAt(map, me.x, me.y)?.private) {
-    ctx.fillStyle = 'rgba(108,92,231,.05)'
-    ctx.strokeStyle = 'rgba(108,92,231,.4)'
-    ctx.setLineDash([4, 6])
+    ctx.fillStyle = 'rgba(91,108,255,.06)'
+    ctx.strokeStyle = 'rgba(91,108,255,.38)'
+    ctx.setLineDash([5, 6])
     ctx.lineWidth = 1.5
     ctx.beginPath()
     ctx.arc(me.rx * TILE + TILE / 2, me.ry * TILE + TILE / 2, (R + 0.5) * TILE, 0, Math.PI * 2)
@@ -803,7 +804,7 @@ function walkTo(o) {
 let lastZone = null
 function updateHud() {
   const map = maps[me.map]
-  $('#loc').textContent = '📍 ' + map.name + (area.copy > 1 ? ` · copy ${area.copy}` : '')
+  $('#loc').textContent = map.name + (area.copy > 1 ? ` · copy ${area.copy}` : '')
   const n = [...others.values()].filter(visible).length
   $('#conn').textContent = !room ? 'Connecting…' : n ? `${n + 1} here` : 'Only you here so far: share the invite link'
 }
@@ -909,7 +910,33 @@ function stopScreen() {
   renderTiles()
 }
 
+// reactions live in a small pop-up above the React button
+$('#btn-react').onclick = e => {
+  e.stopPropagation()
+  $('#emote-pop').hidden = !$('#emote-pop').hidden
+  $('#btn-react').classList.toggle('active', !$('#emote-pop').hidden)
+}
+addEventListener('click', e => {
+  if (!$('#emote-pop').hidden && !e.target.closest('#react-wrap')) { $('#emote-pop').hidden = true; $('#btn-react').classList.remove('active') }
+})
+// show / hide the people & chat panel (more room for the map when hidden)
+function setPanel(open) {
+  $('#app').classList.toggle('panel-closed', !open)
+  $('#btn-panel').classList.toggle('active', open)
+  try { localStorage.setItem('oc-panel', open ? '1' : '0') } catch {}
+  dispatchEvent(new Event('resize'))
+}
+// mirror the chat's unread count on the panel button while the panel is hidden
+new MutationObserver(() => {
+  const u = $('#unread')
+  $('#panel-unread').hidden = u.hidden
+  $('#panel-unread').textContent = u.textContent
+}).observe($('#unread'), {attributes: true, childList: true, characterData: true, subtree: true})
+$('#btn-panel').onclick = () => setPanel($('#app').classList.contains('panel-closed'))
+setPanel((() => { try { return localStorage.getItem('oc-panel') !== '0' } catch { return true } })() && innerWidth > 900)
 document.querySelectorAll('.emote').forEach(b => (b.onclick = () => {
+  $('#emote-pop').hidden = true
+  $('#btn-react').classList.remove('active')
   me.emote = b.dataset.e
   me.emoteAt = performance.now()
   emoteAction?.send(me.emote)
