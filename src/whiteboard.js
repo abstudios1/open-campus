@@ -489,10 +489,11 @@ export function createWhiteboard({campusId, me, others, maps, toast}) {
   let color = COLORS[0]
   let size = 1
 
-  const btn = el('button', 'round')
+  // a labelled button, so it is easy to find among the round icon buttons
+  const btn = el('button', 'pill')
   btn.id = 'btn-board'
-  btn.title = 'Whiteboard (B)'
-  btn.innerHTML = icon('board')
+  btn.title = 'Open the shared whiteboard (B)'
+  btn.innerHTML = icon('board') + '<span>Whiteboard</span>'
   btn.onclick = () => (cur ? close() : open())
   const toolbar = document.querySelector('#toolbar')
   const anchor = document.querySelector('#btn-screen')
