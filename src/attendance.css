@@ -1,0 +1,23 @@
+/* Check in / check out (see attendance.js) */
+#btn-attend.attend-out { background: #22a874; color: #fff; }
+#btn-attend.attend-in { background: #e6f6ef; color: #137a52; }
+.att-card { background: #f4f5fb; border-radius: 12px; padding: 12px; margin-top: 4px; }
+.att-card.in { background: #e6f6ef; }
+.att-status { font-weight: 700; font-size: 15px; }
+.att-sub { font-size: 12px; color: #6b7090; margin-top: 2px; }
+.att-big { margin-top: 10px; }
+.att-card.in .att-big { background: #1d2033; }
+.att-h { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #6b7090; }
+.att-row { display: flex; align-items: center; gap: 8px; padding: 5px 2px; }
+.att-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #c9ccdb; }
+.att-dot.in { background: #22a874; }
+.att-dot.out { background: #f0a43c; }
+.att-meta { min-width: 0; }
+.att-name { font-weight: 600; font-size: 14px; }
+.att-log { font-size: 12px; color: #4a4f6a; padding: 2px 0; white-space: pre; }
+.att-day { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 4px 0; border-bottom: 1px solid #f0f1f6; }
+.att-day .att-times { flex: 1; font-size: 11px; color: #6b7090; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-empty { font-size: 13px; color: #6b7090; margin: 4px 0; }
+.att-dl { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 16px; }
+.att-dl .pill { padding: 8px 12px; font-size: 12px; }
+.att-note { font-size: 11px; color: #6b7090; line-height: 1.4; }

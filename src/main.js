@@ -2,6 +2,7 @@ import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
 import {paintMap, drawAvatar, TILE} from './render.js'
 import {joinCampus} from './net.js'
+import {initAttendance, attendanceLabel} from './attendance.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -194,6 +195,11 @@ async function enter() {
   emoteAction.onMessage((e, {userId}) => {
     const o = others.get(userId)
     if (o && typeof e === 'string' && e.length <= 4) { o.emote = e; o.emoteAt = performance.now() }
+  })
+
+  initAttendance({
+    room, campusId, me, others, toast, sysMsg, onChange: refreshPeople,
+    companyName: id => config.companies.find(c => c.id === id)?.name || 'Guest'
   })
 
   $('#lobby').hidden = true
@@ -624,7 +630,7 @@ function refreshPeople() {
       row.querySelector('.dot').textContent = (p.name || '?')[0].toUpperCase()
       row.querySelector('.nm').textContent = p.name + (p.self ? ' (you)' : '') + (p.away ? ' 💤' : '')
       const co = config.companies.find(c => c.id === p.company)
-      row.querySelector('.co').textContent = co ? co.name : 'Guest'
+      row.querySelector('.co').textContent = (co ? co.name : 'Guest') + attendanceLabel(p.self ? 'me' : p.id)
       if (!p.self) {
         row.querySelector('.goto').textContent = p.map === me.map ? 'walk to' : ''
         row.onclick = () => walkTo(others.get(p.id))
