@@ -14,6 +14,7 @@ import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
 import {initGuide} from './guide.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
+import {zombiesOn, drawZombie} from './zombies.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -907,6 +908,8 @@ function draw(now) {
   const list = [...others.values()].filter(o => visible(o) && o.map === me.map)
   const meA = {...me, micOff: !(micOn && hasAudio()), name: me.name}
   list.push(meA)
+  // wandering zombies (zombies.js): drawn in the same row order as people
+  for (const z of zombiesOn(map)) list.push({rx: z.rx, ry: z.ry, zombie: z})
   list.sort((a, b) => a.ry - b.ry)
   const shown = []
   for (const a of list) {
@@ -914,6 +917,7 @@ function draw(now) {
     const ax = a.rx * TILE
     const ay = a.ry * TILE
     if (ax < cam.x - 2 * TILE || ax > cam.x + vw + 2 * TILE || ay < cam.y - 2 * TILE || ay > cam.y + vh + 2 * TILE) continue
+    if (a.zombie) { drawZombie(ctx, a.zombie, TILE); continue }
     drawAvatar(ctx, a, now, {self: a === meA, near: a.near})
     shown.push(a)
   }
@@ -1167,7 +1171,7 @@ function toast(text) {
 
 // Test hook (used by the automated browser test)
 window.__campus = {
-  me, others, maps, decor, board, logos, cleanProfile,
+  me, others, maps, decor, board, logos, cleanProfile, zombiesOn,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
