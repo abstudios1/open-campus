@@ -1,11 +1,15 @@
 // Canvas drawing: each map is painted once to an off-screen canvas, then
 // avatars and labels are drawn on top every frame.
+//
+// Look: "Warm and lively". Flat 2D illustration seen slightly from the front
+// (walls and furniture show a front side and a soft shadow). Everything is
+// drawn with code, no image files, so nothing extra has to download.
 import {drawDecor, THEMES, themeGroup} from './decor-items.js'
 
 export const TILE = 32
 
-function shade(hex, amt) {
-  const n = parseInt(hex.slice(1), 16)
+export function shade(hex, amt) {
+  const n = parseInt(String(hex).slice(1), 16)
   const c = [n >> 16, (n >> 8) & 255, n & 255].map(v =>
     Math.max(0, Math.min(255, Math.round(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt)))
   )
@@ -17,210 +21,565 @@ function rr(ctx, x, y, w, h, r) {
   ctx.roundRect(x, y, w, h, r)
   ctx.fill()
 }
+function circ(ctx, x, y, r) {
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, Math.PI * 2)
+  ctx.fill()
+}
+function ell(ctx, x, y, rx, ry, a = 0) {
+  ctx.beginPath()
+  ctx.ellipse(x, y, rx, ry, a, 0, Math.PI * 2)
+  ctx.fill()
+}
+// Same pseudo-random value for the same tile on every computer.
+function hash(a, b) {
+  let h = (a * 374761393 + b * 668265263) >>> 0
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0
+  return (h & 0xffff) / 0xffff
+}
+// A soft drop shadow under something that stands on the floor.
+function soft(ctx, fn, blur = 6, dy = 2, a = 0.2) {
+  ctx.save()
+  ctx.shadowColor = `rgba(50,35,70,${a})`
+  ctx.shadowBlur = blur * K
+  ctx.shadowOffsetY = dy * K
+  fn()
+  ctx.restore()
+}
+let K = 1 // paint scale, so blurs look the same at any resolution
 
-// World palette: light, soft colours. Change these to restyle the map.
+// World palette. Change these to restyle the map.
 export const PALETTE = {
-  floorA: '#f6f1e8', floorB: '#f2ece2', floorSeam: 'rgba(120,96,60,.07)',
-  grassA: '#bfe7ab', grassB: '#b6e2a1', grassTuft: '#a3d58e',
-  pathA: '#f1eadf', pathB: '#ece4d7',
-  wall: '#dcdfea', wallTop: '#eef0f6', wallEdge: '#c6cada',
-  wood: '#e3c9a3', woodTop: '#ecd8b8', woodDark: '#c9a57a',
-  screen: '#3b4060', screenGlow: '#aee3ff',
-  counter: '#dfe3ea', counterTop: '#f3f5f8',
-  pot: '#f0b48e', leaf: '#5cbf72', leafLight: '#86d896',
-  tree: '#58b96c', treeLight: '#7ccf8c', trunk: '#b08160',
-  hedge: '#79c77a', hedgeLight: '#98da97',
-  water: '#9ad9f8', waterRim: '#dfe3ec',
-  facade: '#fdfbf7', window: '#cdeaf8', door: '#d4a57c', doorInner: '#e2b890',
-  label: '#5b6180', labelBg: 'rgba(255,255,255,.88)', privateLine: 'rgba(108,92,231,.5)'
+  // indoor floors (wood planks); the Decorate panel's floor themes change these
+  floorA: '#f0dfc8', floorB: '#ecd8bd', floorSeam: 'rgba(140,100,60,.12)',
+  // outdoors
+  grassA: '#c9e8b8', grassB: '#c3e4b1', grassTuft: '#acd699',
+  pathA: '#f1ece5', pathB: '#ebe5dc', curb: '#d9d3ca',
+  road: '#aeb2c1', roadLine: 'rgba(255,255,255,.9)',
+  // walls
+  wallFace: '#fbf7f1', wallLow: '#efe6da', base: '#d6c4ac', cap: '#d6cfe2', capEdge: '#ada3c4',
+  // furniture
+  wood: '#d6bd9c', woodTop: '#f3e6d3', woodDark: '#b99670',
+  screen: '#2f2c3c', screenGlow: '#9fd0ff',
+  counter: '#a9c3b6', counterTop: '#fbfaf8',
+  pot: '#e9967a', leaf: '#4fae74', leafLight: '#69c38a',
+  tree: '#5db67a', treeLight: '#7ccb91', trunk: '#a7795a',
+  hedge: '#6fbf86', hedgeLight: '#8fd2a1',
+  water: '#9fd8f5', waterRim: '#e4ddd2',
+  facade: '#fdfaf5', window: '#bfe0f7', door: '#3d3a52', doorInner: '#b9e0f7',
+  label: '#5b5675', labelBg: 'rgba(255,255,255,.9)', privateLine: 'rgba(91,108,255,.45)'
 }
 let C = PALETTE // the palette in use (PALETTE plus the map's floor / season look)
 
-function drawTile(ctx, map, ch, x, y) {
-  const px = x * TILE
-  const py = y * TILE
+const WALLS = new Set(['#'])
+const isWall = (map, x, y) => y >= 0 && y < map.h && x >= 0 && x < map.w && WALLS.has(map.grid[y][x])
+
+// ---------------------------------------------------------------- ground
+// First pass: what you walk on. Nothing here sticks out of its tile.
+function drawGround(ctx, map, ch, x, y) {
   const T = TILE
+  const px = x * T
+  const py = y * T
   const outdoor = map.kind === 'plaza'
-  const floor = (x + y) % 2 ? C.floorA : C.floorB
-  const base = outdoor ? ((x * 7 + y * 13) % 5 ? C.grassA : C.grassB) : floor
-
-  // ground under objects
-  const ground = {
-    r: (x + y) % 2 ? C.pathA : C.pathB,
-    p: shade(map.color, 0.86),
-    '=': shade(map.color, (x + y) % 2 ? 0.8 : 0.77),
-    O: outdoor ? C.pathB : floor
-  }
-  ctx.fillStyle = ground[ch] || base
-  ctx.fillRect(px, py, T, T)
-  // soft plank seams on indoor floors
-  if (!outdoor && (ch === '.' || ch === 'D' || ch === 'P' || ch === 'K')) {
-    ctx.fillStyle = C.floorSeam
-    ctx.fillRect(px, py + T - 1, T, 1)
-    ctx.fillRect(px + ((y % 2) ? 0 : T / 2), py, 1, T)
-  }
-
-  switch (ch) {
-    case 'g':
-      if ((x * 3 + y * 5) % 7 === 0) {
-        ctx.fillStyle = C.grassTuft
-        ctx.fillRect(px + 8, py + 12, 2, 5)
-        ctx.fillRect(px + 12, py + 10, 2, 7)
-        ctx.fillRect(px + 22, py + 20, 2, 5)
-      }
-      break
-    case '#': {
-      ctx.fillStyle = C.wall
-      ctx.fillRect(px, py, T, T)
-      ctx.fillStyle = C.wallTop
-      ctx.fillRect(px, py, T, 10)
-      ctx.fillStyle = C.wallEdge
-      ctx.fillRect(px, py + T - 3, T, 3)
-      break
+  if (outdoor) {
+    if (ch === 'a' || ch === 'z' || ch === 'Z') return road(ctx, map, ch, x, y)
+    if (ch === 'r' || ch === 'O' || ch === 'b' || ch === 'T' || ch === 'K' || ch === 'f') return paving(ctx, map, x, y)
+    if (ch === 'p') return carpet(ctx, px, py, '#dfe5f5')
+    // grass with a few tufts
+    ctx.fillStyle = hash(x, y) < 0.5 ? C.grassA : C.grassB
+    ctx.fillRect(px, py, T, T)
+    if (hash(y + 7, x) < 0.2) {
+      ctx.fillStyle = C.grassTuft
+      ctx.fillRect(px + 9, py + 13, 1.5, 5)
+      ctx.fillRect(px + 12, py + 11, 1.5, 7)
+      ctx.fillRect(px + 15, py + 14, 1.5, 4)
     }
-    case 'B':
-      ctx.fillStyle = C.wall
-      ctx.fillRect(px, py, T, T)
-      break
-    case 'D':
-      ctx.fillStyle = 'rgba(31,35,53,.06)'
-      rr(ctx, px + 2, py + 9, T - 4, T - 10, 4)
-      ctx.fillStyle = C.wood
-      rr(ctx, px + 2, py + 6, T - 4, T - 11, 4)
-      ctx.fillStyle = C.woodTop
-      rr(ctx, px + 2, py + 6, T - 4, 4, 2)
-      ctx.fillStyle = C.screen
-      rr(ctx, px + 9, py + 7, 14, 10, 2)
-      ctx.fillStyle = C.screenGlow
-      ctx.fillRect(px + 11, py + 9, 10, 6)
-      break
-    case 'T':
-      ctx.fillStyle = C.wood
-      ctx.fillRect(px, py + 4, T, T - 8)
-      ctx.fillStyle = C.woodTop
-      ctx.fillRect(px, py + 4, T, 4)
-      ctx.fillStyle = C.woodDark
-      ctx.fillRect(px, py + T - 6, T, 2)
-      break
-    case 'S':
-      ctx.fillStyle = shade(map.color, 0.25)
-      rr(ctx, px + 1, py + 6, T - 2, T - 10, 7)
-      ctx.fillStyle = shade(map.color, 0.5)
-      rr(ctx, px + 4, py + 10, T - 8, T - 18, 5)
-      break
-    case 'K':
-      ctx.fillStyle = C.counter
-      ctx.fillRect(px, py + 2, T, T - 6)
-      ctx.fillStyle = C.counterTop
-      ctx.fillRect(px, py + 2, T, 7)
-      ctx.fillStyle = C.wallEdge
-      ctx.fillRect(px, py + T - 6, T, 2)
-      break
-    case 'P':
-      ctx.fillStyle = C.pot
-      rr(ctx, px + 10, py + 18, 12, 11, 3)
-      ctx.fillStyle = C.leaf
-      ctx.beginPath()
-      ctx.arc(px + 16, py + 13, 10, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = C.leafLight
-      ctx.beginPath()
-      ctx.arc(px + 13, py + 10, 5, 0, Math.PI * 2)
-      ctx.fill()
-      break
-    case 't':
-      ctx.fillStyle = 'rgba(40,80,40,.12)'
-      ctx.beginPath()
-      ctx.ellipse(px + 16, py + 26, 12, 5, 0, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = C.trunk
-      ctx.fillRect(px + 13, py + 16, 6, 11)
-      ctx.fillStyle = C.tree
-      ctx.beginPath()
-      ctx.arc(px + 16, py + 12, 12, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = C.treeLight
-      ctx.beginPath()
-      ctx.arc(px + 12, py + 8, 6, 0, Math.PI * 2)
-      ctx.fill()
-      break
-    case 'h':
-      ctx.fillStyle = C.hedge
-      rr(ctx, px + 1, py + 1, T - 2, T - 2, 9)
-      ctx.fillStyle = C.hedgeLight
-      rr(ctx, px + 4, py + 3, T - 10, 10, 5)
-      break
-    case 'b':
-      ctx.fillStyle = C.wood
-      ctx.fillRect(px + 2, py + 10, T - 4, 6)
-      ctx.fillRect(px + 2, py + 18, T - 4, 6)
-      ctx.fillStyle = C.woodDark
-      ctx.fillRect(px + 2, py + 15, T - 4, 1)
-      ctx.fillRect(px + 2, py + 23, T - 4, 1)
-      break
-    case 'f':
-      ctx.fillStyle = C.waterRim
-      ctx.fillRect(px, py, T, T)
-      ctx.fillStyle = C.water
-      ctx.fillRect(px + 3, py + 3, T - 6, T - 6)
-      ctx.fillStyle = 'rgba(255,255,255,.6)'
-      ctx.fillRect(px + 8, py + 9, 6, 2)
-      break
-    case 'd':
-      ctx.fillStyle = C.woodTop
-      ctx.fillRect(px + 2, py, T - 4, T)
-      break
-    case 'O':
-      ctx.fillStyle = outdoor ? C.door : '#a9b2cc'
-      rr(ctx, px + 3, py + 3, T - 6, T - 6, 6)
-      ctx.fillStyle = 'rgba(255,255,255,.55)'
-      ctx.fillRect(px + 8, py + 14, T - 16, 3)
-      break
+    return
+  }
+  if (ch === '=') return carpet(ctx, px, py, shade(map.color, 0.84))
+  // wood planks: 4 planks per tile, staggered joints
+  const ph = T / 4
+  for (let j = 0; j < 4; j++) {
+    const row = y * 4 + j
+    const k = hash(x * 3 + (row % 3), row)
+    ctx.fillStyle = k < 0.45 ? C.floorA : k < 0.9 ? C.floorB : shade(C.floorA, 0.12)
+    ctx.fillRect(px, py + j * ph, T, ph)
+    ctx.fillStyle = C.floorSeam
+    ctx.fillRect(px, py + j * ph + ph - 1, T, 1)
+    if ((x + row * 2) % 3 === 0) ctx.fillRect(px + ((row * 11) % T), py + j * ph, 1, ph)
+  }
+  // a soft shade along walls above
+  if (isWall(map, x, y - 1)) {
+    const g = ctx.createLinearGradient(0, py, 0, py + T * 0.6)
+    g.addColorStop(0, 'rgba(60,40,80,.13)')
+    g.addColorStop(1, 'rgba(60,40,80,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(px, py, T, T * 0.6)
   }
 }
 
+function carpet(ctx, px, py, color) {
+  const T = TILE
+  ctx.fillStyle = color
+  ctx.fillRect(px, py, T, T)
+  ctx.fillStyle = 'rgba(70,80,140,.06)'
+  for (let j = 2; j < T; j += 6) for (let i = (j / 2) % 6; i < T; i += 6) ctx.fillRect(px + i, py + j, 2, 2)
+}
+
+function paving(ctx, map, x, y) {
+  const T = TILE
+  const px = x * T
+  const py = y * T
+  ctx.fillStyle = (x + y) % 2 ? C.pathA : C.pathB
+  ctx.fillRect(px, py, T, T)
+  ctx.fillStyle = 'rgba(120,100,80,.09)'
+  ctx.fillRect(px, py, T, 1)
+  ctx.fillRect(px, py, 1, T)
+  // kerb where the paving meets a road
+  const g = map.grid
+  ctx.fillStyle = C.curb
+  if ('azZ'.includes(g[y + 1]?.[x])) ctx.fillRect(px, py + T - 3, T, 3)
+  if ('azZ'.includes(g[y - 1]?.[x])) ctx.fillRect(px, py, T, 3)
+  if ('azZ'.includes(g[y]?.[x + 1])) ctx.fillRect(px + T - 3, py, 3, T)
+  if ('azZ'.includes(g[y]?.[x - 1])) ctx.fillRect(px, py, 3, T)
+}
+
+function road(ctx, map, ch, x, y) {
+  const T = TILE
+  const px = x * T
+  const py = y * T
+  const g = map.grid
+  const isRoad = (i, j) => 'azZ'.includes(g[j]?.[i])
+  ctx.fillStyle = C.road
+  ctx.fillRect(px, py, T, T)
+  ctx.fillStyle = 'rgba(255,255,255,.04)'
+  if (hash(x, y) < 0.3) ctx.fillRect(px + 6, py + 9, 3, 2)
+  ctx.fillStyle = C.roadLine
+  if (ch === 'z') { // crossing a north-south road: bars run up and down
+    for (let i = 3; i < T; i += 8) ctx.fillRect(px + i, py + 4, 4, T - 8)
+    return
+  }
+  if (ch === 'Z') {
+    for (let j = 3; j < T; j += 8) ctx.fillRect(px + 4, py + j, T - 8, 4)
+    return
+  }
+  // dashed centre line: between the two lanes of a 2-tile road, away from junctions
+  const ns = isRoad(x, y - 1) && isRoad(x, y + 1) && !isRoad(x - 1, y) !== !isRoad(x + 1, y)
+  const ew = isRoad(x - 1, y) && isRoad(x + 1, y) && !isRoad(x, y - 1) !== !isRoad(x, y + 1)
+  const junction = (isRoad(x - 1, y) || isRoad(x + 1, y)) && (isRoad(x, y - 1) || isRoad(x, y + 1)) && !(ns || ew)
+  if (junction) return
+  if (ew) {
+    if (x % 2) ctx.fillRect(px + 4, isRoad(x, y + 1) ? py + T - 1.5 : py, T - 8, 1.5)
+  } else if (ns) {
+    if (y % 2) ctx.fillRect(isRoad(x + 1, y) ? px + T - 1.5 : px, py + 4, 1.5, T - 8)
+  }
+}
+
+// ---------------------------------------------------------------- objects
+// Second pass, row by row from the top, so things lower down overlap the
+// ones behind them. Objects may stick up out of their tile.
+function drawThing(ctx, map, ch, x, y) {
+  const T = TILE
+  const px = x * T
+  const py = y * T
+  const g = map.grid
+  switch (ch) {
+    case '#': return wall(ctx, map, x, y)
+    case 'D': return desk(ctx, map, x, y)
+    case 'T': return table(ctx, map, x, y)
+    case 'S': return sofa(ctx, map, x, y)
+    case 'K': return counter(ctx, map, x, y)
+    case 'P': return plant(ctx, px + 16, py + 28, 30)
+    case 't': return tree(ctx, px + 16, py + 28, 1)
+    case 'h': {
+      // hedge: joins up with its neighbours
+      const L = g[y][x - 1] === 'h'
+      const R = g[y][x + 1] === 'h'
+      soft(ctx, () => { ctx.fillStyle = shade(C.hedge, -0.12); rr(ctx, px + (L ? 0 : 2), py + 8, T - (L ? 0 : 2) - (R ? 0 : 2), T - 10, 9) }, 5, 2, 0.15)
+      ctx.fillStyle = C.hedge
+      rr(ctx, px + (L ? 0 : 2), py + 3, T - (L ? 0 : 2) - (R ? 0 : 2), T - 12, 9)
+      ctx.fillStyle = C.hedgeLight
+      circ(ctx, px + 10, py + 9, 4)
+      circ(ctx, px + 22, py + 11, 3)
+      return
+    }
+    case 'b': return bench(ctx, px, py)
+    case 'f': return fountain(ctx, map, x, y)
+    case 'd': { // inner doorway: a light frame on the floor
+      ctx.fillStyle = 'rgba(120,100,80,.18)'
+      ctx.fillRect(px + 2, py + 2, T - 4, 3)
+      return
+    }
+    case 'O': {
+      if (map.kind === 'plaza') {
+        if (map.buildings?.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)) return // drawn with the building
+        // gate in the hedge (district exit)
+        ctx.fillStyle = '#b8a7d9'
+        rr(ctx, px + 2, py + 6, 5, T - 6, 2)
+        rr(ctx, px + T - 7, py + 6, 5, T - 6, 2)
+        ctx.fillStyle = 'rgba(91,108,255,.18)'
+        rr(ctx, px + 7, py + 8, T - 14, T - 10, 4)
+        return
+      }
+      // office exit: an opening in the wall with a doormat
+      ctx.fillStyle = C.wallLow
+      ctx.fillRect(px, py, T, T)
+      ctx.fillStyle = shade(C.floorA, -0.08)
+      ctx.fillRect(px + 2, py, T - 4, T)
+      ctx.fillStyle = '#cbb79c'
+      rr(ctx, px + 3, py + 4, T - 6, T - 10, 4)
+      return
+    }
+  }
+}
+
+function wall(ctx, map, x, y) {
+  const T = TILE
+  const px = x * T
+  const py = y * T
+  const below = y + 1 < map.h ? map.grid[y + 1][x] : null
+  // a wall shows its painted front when there is room below it, except where a
+  // north-south wall passes over a doorway (there you only see its top)
+  const vertical = !isWall(map, x - 1, y) && !isWall(map, x + 1, y) && isWall(map, x, y - 1)
+  const face = below != null && !WALLS.has(below) && !vertical
+  if (face) {
+    // front of the wall, seen from the room: cap, painted wall, wainscot, skirting
+    ctx.fillStyle = C.wallFace
+    ctx.fillRect(px, py, T, T)
+    ctx.fillStyle = 'rgba(150,130,110,.06)'
+    if (x % 2) ctx.fillRect(px, py, 1, T)
+    ctx.fillStyle = C.wallLow
+    ctx.fillRect(px, py + T * 0.62, T, T * 0.38)
+    ctx.fillStyle = 'rgba(255,255,255,.75)'
+    ctx.fillRect(px, py + T * 0.62, T, 1.5)
+    ctx.fillStyle = C.base
+    ctx.fillRect(px, py + T - 3, T, 3)
+    ctx.fillStyle = C.cap
+    ctx.fillRect(px, py, T, 7)
+    ctx.fillStyle = C.capEdge
+    ctx.fillRect(px, py + 6, T, 1.5)
+    // where a wall face ends next to a vertical wall, show its edge
+    if (isWall(map, x - 1, y + 1)) { ctx.fillStyle = C.capEdge; ctx.fillRect(px, py, 1.5, T) }
+    if (isWall(map, x + 1, y + 1)) { ctx.fillStyle = C.capEdge; ctx.fillRect(px + T - 1.5, py, 1.5, T) }
+    return
+  }
+  // seen from above: the top of the wall
+  ctx.fillStyle = C.cap
+  ctx.fillRect(px, py, T, T)
+  ctx.fillStyle = C.capEdge
+  const open = (i, j) => !isWall(map, i, j) && i >= 0 && j >= 0 && i < map.w && j < map.h
+  if (open(x - 1, y)) ctx.fillRect(px, py, 1.5, T)
+  if (open(x + 1, y)) ctx.fillRect(px + T - 1.5, py, 1.5, T)
+  if (open(x, y - 1)) ctx.fillRect(px, py, T, 1.5)
+  if (y === map.h - 1 || open(x, y + 1)) ctx.fillRect(px, py + T - 1.5, T, 1.5)
+}
+
+// Desks come in pairs (DD): the monitor faces the open side.
+function desk(ctx, map, x, y) {
+  const T = TILE
+  const px = x * T
+  const py = y * T
+  const g = map.grid
+  const L = g[y][x - 1] === 'D'
+  const R = g[y][x + 1] === 'D'
+  soft(ctx, () => { ctx.fillStyle = C.wood; rr(ctx, px + (L ? 0 : 2), py + 8, T - (L ? 0 : 2) - (R ? 0 : 2), T - 9, L ? (R ? 0 : [0, 4, 4, 0]) : R ? [4, 0, 0, 4] : 4) })
+  ctx.fillStyle = C.woodTop
+  rr(ctx, px + (L ? 0 : 2), py + 4, T - (L ? 0 : 2) - (R ? 0 : 2), T - 13, L ? (R ? 0 : [0, 4, 4, 0]) : R ? [4, 0, 0, 4] : 4)
+  // monitor (one per desk tile)
+  ctx.fillStyle = '#6c6880'
+  ctx.fillRect(px + 15, py + 6, 2, 5)
+  ctx.fillStyle = C.screen
+  rr(ctx, px + 7, py - 6, 18, 13, 2.5)
+  const gr = ctx.createLinearGradient(px + 7, 0, px + 25, 0)
+  gr.addColorStop(0, C.screenGlow)
+  gr.addColorStop(1, '#c4b4ff')
+  ctx.fillStyle = gr
+  rr(ctx, px + 9, py - 4, 14, 8, 1.5)
+  ctx.fillStyle = 'rgba(255,255,255,.7)'
+  ctx.fillRect(px + 11, py - 2, 7, 1.5)
+  ctx.fillRect(px + 11, py + 1, 4, 1.5)
+  // keyboard and a mug
+  ctx.fillStyle = '#fff'
+  rr(ctx, px + 9, py + 13, 14, 3.5, 1)
+  ctx.fillStyle = (x + y) % 3 ? '#ff9f7a' : '#7cc6a4'
+  circ(ctx, px + (L ? 27 : 5), py + 12, 2.5)
+  // chair in front (drawn on the floor tile below, if it is free)
+  if (y + 1 < map.h && '.='.includes(g[y + 1][x])) chair(ctx, px + 16, py + T + 10, (x + y) % 2 ? '#3f4a6e' : '#4b5683')
+}
+
+// a chair on the far side of a table: you see its seat and its back
+function chairBack(ctx, cx, cy, c) {
+  ctx.fillStyle = c
+  rr(ctx, cx - 8, cy - 6, 16, 8, 4)
+  ctx.fillStyle = shade(c, 0.18)
+  rr(ctx, cx - 8, cy - 1, 16, 6, 3)
+}
+
+function chair(ctx, cx, cy, c) {
+  ctx.fillStyle = 'rgba(50,35,70,.14)'
+  ell(ctx, cx, cy + 8, 9, 3)
+  ctx.fillStyle = shade(c, 0.15)
+  rr(ctx, cx - 8, cy - 5, 16, 9, 4)
+  ctx.fillStyle = c
+  rr(ctx, cx - 8, cy - 1, 16, 9, 4)
+}
+
+// Meeting / café tables join up into one big table.
+function table(ctx, map, x, y) {
+  const T = TILE
+  const px = x * T
+  const py = y * T
+  const g = map.grid
+  const L = g[y][x - 1] === 'T'
+  const R = g[y][x + 1] === 'T'
+  const U = g[y - 1]?.[x] === 'T'
+  const Dn = g[y + 1]?.[x] === 'T'
+  const r = [!L && !U ? 10 : 0, !R && !U ? 10 : 0, !R && !Dn ? 10 : 0, !L && !Dn ? 10 : 0]
+  const x0 = px + (L ? 0 : 3)
+  const w = T - (L ? 0 : 3) - (R ? 0 : 3)
+  if (!Dn) soft(ctx, () => { ctx.fillStyle = C.wood; rr(ctx, x0, py + (U ? 0 : 6), w, T - (U ? 0 : 6) - 2, [0, 0, r[2], r[3]]) })
+  ctx.fillStyle = '#f6ead8'
+  rr(ctx, x0, py + (U ? 0 : 3), w, T - (U ? 0 : 3) - (Dn ? 0 : 8), r)
+  if (map.kind === 'plaza' && !L && !R && !U && !Dn) { // café table: a cup
+    ctx.fillStyle = '#fff'
+    circ(ctx, px + 13, py + 12, 3.5)
+  }
+  if (!U && !L && hash(x, y) < 0.6) { ctx.fillStyle = '#b3a9c9'; rr(ctx, px + 8, py + 8, 10, 7, 1.5) }
+  // chairs along the long sides of meeting tables
+  if (map.kind !== 'plaza') {
+    const free = ch => ch === '.' || ch === '='
+    if (!U && free(g[y - 1]?.[x])) chairBack(ctx, px + 16, py - 4, '#ef8a62')
+    if (!Dn && free(g[y + 1]?.[x])) chair(ctx, px + 16, py + T + 6, '#ef8a62')
+  }
+}
+
+function sofa(ctx, map, x, y) {
+  const T = TILE
+  const px = x * T
+  const py = y * T
+  const g = map.grid
+  const L = g[y][x - 1] === 'S'
+  const R = g[y][x + 1] === 'S'
+  const base = /^#[0-9a-f]{6}$/i.test(map.color || '') ? map.color : '#7fb6a4'
+  const c = '#' + [1, 3, 5].map(i => Math.round(parseInt(base.slice(i, i + 2), 16) * 0.55 + 255 * 0.45).toString(16).padStart(2, '0')).join('')
+  const x0 = px + (L ? 0 : 1)
+  const w = T - (L ? 0 : 1) - (R ? 0 : 1)
+  const rad = [L ? 0 : 8, R ? 0 : 8, R ? 0 : 8, L ? 0 : 8]
+  soft(ctx, () => { ctx.fillStyle = shade(c, -0.14); rr(ctx, x0, py + 4, w, T - 6, rad) })
+  ctx.fillStyle = shade(c, -0.05)
+  rr(ctx, x0, py + 2, w, 12, rad)
+  ctx.fillStyle = shade(c, 0.12)
+  rr(ctx, x0 + (L ? 0 : 5), py + 13, w - (L ? 0 : 5) - (R ? 0 : 5), 11, 4)
+  ctx.fillStyle = shade(c, -0.18)
+  if (!L) rr(ctx, x0, py + 8, 6, T - 12, 3)
+  if (!R) rr(ctx, x0 + w - 6, py + 8, 6, T - 12, 3)
+  if (!L) { ctx.fillStyle = '#ffd57e'; rr(ctx, x0 + 7, py + 6, 9, 8, 3) }
+}
+
+function counter(ctx, map, x, y) {
+  const T = TILE
+  const px = x * T
+  const py = y * T
+  const g = map.grid
+  const L = g[y][x - 1] === 'K'
+  const R = g[y][x + 1] === 'K'
+  ctx.fillStyle = C.counter
+  ctx.fillRect(px, py + 10, T, T - 12)
+  ctx.fillStyle = 'rgba(255,255,255,.35)'
+  ctx.fillRect(px + T / 2 - 0.75, py + 16, 1.5, 8)
+  ctx.fillStyle = 'rgba(50,35,70,.12)'
+  ctx.fillRect(px, py + T - 3, T, 3)
+  ctx.fillStyle = C.counterTop
+  ctx.fillRect(px, py + 2, T, 10)
+  ctx.fillStyle = 'rgba(0,0,0,.06)'
+  ctx.fillRect(px, py + 11, T, 1)
+  if (!L) ctx.fillRect(px, py + 2, 1, T - 4)
+  if (!R) ctx.fillRect(px + T - 1, py + 2, 1, T - 4)
+  // a few things on top
+  const k = (x * 7 + y) % 4
+  if (k === 0) { ctx.fillStyle = '#dfe3ea'; rr(ctx, px + 6, py + 4, 20, 6, 2); ctx.fillStyle = '#9aa3b5'; ctx.fillRect(px + 15, py - 2, 2, 7) }
+  if (k === 2) { ctx.fillStyle = '#3a3646'; rr(ctx, px + 9, py - 6, 13, 15, 3); ctx.fillStyle = '#ff8a5b'; circ(ctx, px + 15.5, py - 2, 1.8) }
+  if (k === 3) { ctx.fillStyle = '#f5c45e'; circ(ctx, px + 12, py + 6, 3); ctx.fillStyle = '#ef6b5b'; circ(ctx, px + 17, py + 6, 3); ctx.fillStyle = '#7cc6a4'; circ(ctx, px + 14.5, py + 3.5, 3) }
+}
+
+export function plant(ctx, cx, by, s) {
+  const k = s / 30
+  ctx.fillStyle = 'rgba(50,35,70,.16)'
+  ell(ctx, cx, by, 9 * k, 3 * k)
+  ctx.fillStyle = C.pot
+  rr(ctx, cx - 7 * k, by - 11 * k, 14 * k, 11 * k, 3 * k)
+  ctx.fillStyle = shade(C.pot, 0.15)
+  rr(ctx, cx - 8 * k, by - 12 * k, 16 * k, 3.5 * k, 2 * k)
+  const leaves = [[-8, -21, -0.6], [8, -22, 0.6], [0, -27, 0], [-5, -17, -1.1], [6, -16, 1.1], [-2, -24, -0.25], [3, -24, 0.3]]
+  leaves.forEach(([dx, dy, a], i) => {
+    ctx.fillStyle = i % 2 ? C.leaf : C.leafLight
+    ell(ctx, cx + dx * k, by + dy * k, 4 * k, 9.5 * k, a)
+  })
+}
+
+export function tree(ctx, cx, by, s = 1) {
+  ctx.fillStyle = 'rgba(40,60,40,.16)'
+  ell(ctx, cx, by - 1, 13 * s, 4.5 * s)
+  ctx.fillStyle = C.trunk
+  rr(ctx, cx - 2.5 * s, by - 15 * s, 5 * s, 15 * s, 2)
+  ctx.fillStyle = shade(C.tree, -0.1)
+  circ(ctx, cx - 9 * s, by - 20 * s, 9.5 * s)
+  circ(ctx, cx + 9 * s, by - 20 * s, 9.5 * s)
+  ctx.fillStyle = C.tree
+  circ(ctx, cx, by - 29 * s, 13 * s)
+  circ(ctx, cx, by - 19 * s, 10 * s)
+  ctx.fillStyle = C.treeLight
+  circ(ctx, cx - 4 * s, by - 33 * s, 4.5 * s)
+}
+
+function bench(ctx, px, py) {
+  ctx.fillStyle = 'rgba(40,40,70,.14)'
+  rr(ctx, px + 3, py + 24, 26, 4, 2)
+  ctx.fillStyle = '#c99b6d'
+  rr(ctx, px + 2, py + 9, 28, 5, 2)
+  rr(ctx, px + 2, py + 16, 28, 6, 2)
+  ctx.fillStyle = '#6f6a85'
+  ctx.fillRect(px + 5, py + 21, 3, 5)
+  ctx.fillRect(px + 24, py + 21, 3, 5)
+}
+
+// The fountain is a 2 x 2 block of 'f': draw it once, from its top-left tile.
+function fountain(ctx, map, x, y) {
+  const g = map.grid
+  if (g[y][x - 1] === 'f' || g[y - 1]?.[x] === 'f') return
+  let w = 0
+  while (g[y][x + w] === 'f') w++
+  let h = 0
+  while (g[y + h]?.[x] === 'f') h++
+  const T = TILE
+  const cx = (x + w / 2) * T
+  const cy = (y + h / 2) * T
+  const rx = (w / 2) * T + 10
+  const ry = (h / 2) * T + 4
+  ctx.fillStyle = 'rgba(40,40,70,.12)'
+  ell(ctx, cx, cy + 8, rx + 2, ry)
+  ctx.fillStyle = shade(C.waterRim, -0.08)
+  ell(ctx, cx, cy + 4, rx, ry)
+  ctx.fillStyle = C.waterRim
+  ell(ctx, cx, cy, rx, ry)
+  const gr = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx)
+  gr.addColorStop(0, '#e2f6ff')
+  gr.addColorStop(1, C.water)
+  ctx.fillStyle = gr
+  ell(ctx, cx, cy, rx - 7, ry - 6)
+  ctx.strokeStyle = 'rgba(255,255,255,.7)'
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.ellipse(cx, cy + 3, rx * 0.5, ry * 0.45, 0, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.fillStyle = C.waterRim
+  ell(ctx, cx, cy - 2, 9, 6)
+  ctx.fillStyle = 'rgba(255,255,255,.9)'
+  ell(ctx, cx, cy - 12, 3.5, 10)
+}
+
+// ---------------------------------------------------------------- buildings
+// A company building on the city map: roof with its name sign and logo on
+// top, a front with windows, an awning and the entrance (walk onto it).
 function drawBuilding(ctx, b) {
-  const x = b.x * TILE
-  const y = b.y * TILE
-  const w = b.w * TILE
-  const h = b.h * TILE
-  // soft ground shadow
-  ctx.fillStyle = 'rgba(31,35,53,.08)'
-  ctx.fillRect(x - 2, y + h - 4, w + 4, 8)
-  // facade
+  const T = TILE
+  const x = b.x * T
+  const y = b.y * T
+  const w = b.w * T
+  const h = b.h * T
+  const faceH = T * 2.55
+  const roofH = h - faceH
+  const col = b.color || '#7a8cff'
+  // ground shadow
+  ctx.fillStyle = 'rgba(40,40,70,.14)'
+  rr(ctx, x + 5, y + h - 5, w, 10, 6)
+  // front wall
   ctx.fillStyle = C.facade
-  ctx.fillRect(x, y + h * 0.45, w, h * 0.55)
-  // windows
-  ctx.fillStyle = C.window
-  for (let i = 0; i < b.w; i += 2) {
-    if (i === Math.floor(b.w / 2) || i + 1 === Math.floor(b.w / 2)) continue
-    rr(ctx, x + i * TILE + 8, y + h * 0.55, TILE + 16 > w ? 10 : 18, 22, 3)
+  ctx.fillRect(x, y + roofH, w, faceH)
+  ctx.fillStyle = shade(col, 0.86)
+  ctx.fillRect(x, y + h - 9, w, 9)
+  // windows, two floors; the ground floor leaves room for the door
+  const doorW = T * 1.15
+  const dx = x + w / 2 - doorW / 2
+  const cols = Math.max(3, Math.round(b.w * 0.9))
+  const cw = (w - 20) / cols
+  for (let r = 0; r < 2; r++) {
+    for (let i = 0; i < cols; i++) {
+      const wx = x + 10 + i * cw + 3
+      const ww = cw - 6
+      if (r === 1 && wx + ww > dx - 8 && wx < dx + doorW + 8) continue
+      const wy = y + roofH + 9 + r * 30
+      const gr = ctx.createLinearGradient(0, wy, 0, wy + 20)
+      gr.addColorStop(0, '#d3ecfc')
+      gr.addColorStop(1, '#a9d3f2')
+      ctx.fillStyle = gr
+      rr(ctx, wx, wy, ww, 20, 2.5)
+      ctx.fillStyle = 'rgba(255,255,255,.55)'
+      ctx.beginPath()
+      ctx.moveTo(wx + 3, wy + 17)
+      ctx.lineTo(wx + ww * 0.42, wy + 2)
+      ctx.lineTo(wx + ww * 0.58, wy + 2)
+      ctx.lineTo(wx + 8, wy + 17)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(120,110,150,.18)'
+      ctx.fillRect(wx - 1, wy + 20, ww + 2, 2.5) // sill
+    }
+  }
+  // entrance: glass doors, coloured awning, two planters
+  ctx.fillStyle = C.door
+  rr(ctx, dx, y + h - T * 1.1, doorW, T * 1.1, [5, 5, 0, 0])
+  ctx.fillStyle = C.doorInner
+  rr(ctx, dx + 3, y + h - T * 1.1 + 3, doorW / 2 - 4.5, T * 1.1 - 3, [3, 0, 0, 0])
+  rr(ctx, dx + doorW / 2 + 1.5, y + h - T * 1.1 + 3, doorW / 2 - 4.5, T * 1.1 - 3, [0, 3, 0, 0])
+  ctx.fillStyle = col
+  rr(ctx, dx - 10, y + h - T * 1.1 - 9, doorW + 20, 10, 4)
+  ctx.fillStyle = shade(col, -0.18)
+  ctx.fillRect(dx - 10, y + h - T * 1.1, doorW + 20, 2)
+  for (const pxx of [dx - 17, dx + doorW + 5]) {
+    ctx.fillStyle = C.pot
+    rr(ctx, pxx, y + h - 12, 12, 10, 2.5)
+    ctx.fillStyle = C.leaf
+    circ(ctx, pxx + 6, y + h - 15, 6.5)
+    ctx.fillStyle = C.leafLight
+    circ(ctx, pxx + 4, y + h - 17, 2.5)
   }
   // roof
-  ctx.fillStyle = shade(b.color, 0.12)
-  rr(ctx, x - 4, y, w + 8, h * 0.45, 6)
-  ctx.fillStyle = shade(b.color, -0.05)
-  rr(ctx, x - 4, y, w + 8, h * 0.1, 6)
-  // entrance door (walk onto it to go inside)
-  const dx = (b.x + Math.floor(b.w / 2)) * TILE
-  const dy = (b.y + b.h - 1) * TILE
-  ctx.fillStyle = C.door
-  rr(ctx, dx + 2, dy - 10, TILE - 4, TILE + 10, 4)
-  ctx.fillStyle = C.doorInner
-  rr(ctx, dx + 5, dy - 7, TILE - 10, TILE + 7, 3)
-  ctx.fillStyle = '#fff'
-  ctx.fillRect(dx + TILE - 11, dy + 8, 3, 3)
-  ctx.fillStyle = b.color
-  rr(ctx, dx - 6, dy - 16, TILE + 12, 6, 3)
-  // sign
-  ctx.font = '700 18px system-ui, sans-serif'
-  ctx.textAlign = 'center'
+  ctx.fillStyle = shade(col, 0.22)
+  rr(ctx, x - 3, y, w + 6, roofH + 3, [9, 9, 2, 2])
+  ctx.fillStyle = shade(col, 0.42)
+  rr(ctx, x + 5, y + 5, w - 10, roofH - 9, 6)
+  ctx.fillStyle = shade(col, -0.12)
+  ctx.fillRect(x - 3, y + roofH - 2, w + 6, 5)
+  // rooftop: a little garden and an air unit
+  ctx.fillStyle = '#86c99a'
+  rr(ctx, x + 12, y + 11, 40, 18, 7)
+  ctx.fillStyle = '#6ab585'
+  for (let i = 0; i < 3; i++) circ(ctx, x + 20 + i * 12, y + 20, 5)
+  ctx.fillStyle = '#eef0f5'
+  rr(ctx, x + w - 40, y + 11, 26, 18, 3)
+  ctx.fillStyle = '#d5d8e3'
+  circ(ctx, x + w - 27, y + 20, 6)
+  // the name sign on the roof edge, with the logo in a circle
+  ctx.font = '700 13px Inter, system-ui, sans-serif'
+  const name = b.name
+  const tw = Math.min(ctx.measureText(name).width, w - 70)
+  const sw = tw + 46
+  const sh = 26
+  const sx = x + w / 2 - sw / 2
+  const sy = y + roofH - sh - 9
+  soft(ctx, () => { ctx.fillStyle = '#fff'; rr(ctx, sx, sy, sw, sh, sh / 2) }, 8, 3, 0.25)
+  drawLogo(ctx, b, sx + 13, sy + sh / 2, 10)
+  ctx.fillStyle = '#2c2a3a'
+  ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#fff'
-  ctx.fillText(b.name, x + w / 2, y + h * 0.3, w - 16)
-  if (!b.district) drawLogo(ctx, b)
+  ctx.fillText(name, sx + 29, sy + sh / 2 + 0.5, w - 70)
+  if (b.district) {
+    ctx.font = '600 10px Inter, system-ui, sans-serif'
+    ctx.fillStyle = 'rgba(255,255,255,.95)'
+    ctx.textAlign = 'center'
+    ctx.fillText('Whole district inside', x + w / 2, y + 40)
+  }
 }
-
 // ---- Company logos ---------------------------------------------------------
 // Each company's logo stands on a white badge on top of its building. Set it
 // with `logo:` in src/config.js (a file in public/logos/ or a web link). With
@@ -263,48 +622,48 @@ function initials(name) {
   return s.toUpperCase()
 }
 
-const LOGO = 56 // badge size in pixels
 
-function drawLogo(ctx, b) {
-  const cx = b.x * TILE + (b.w * TILE) / 2
-  const top = b.y * TILE - LOGO / 2 - 6 // half above the roof, half on it
-  const left = cx - LOGO / 2
-  // little post holding the sign
-  ctx.fillStyle = shade(b.color, -0.25)
-  ctx.fillRect(cx - 2, top + LOGO - 4, 4, 12)
-  // badge
-  ctx.fillStyle = 'rgba(31,35,53,.16)'
-  rr(ctx, left, top + 3, LOGO, LOGO, 14)
-  ctx.fillStyle = '#fff'
-  rr(ctx, left, top, LOGO, LOGO, 14)
-  ctx.strokeStyle = b.color
-  ctx.lineWidth = 3
-  ctx.beginPath()
-  ctx.roundRect(left + 1.5, top + 1.5, LOGO - 3, LOGO - 3, 12.5)
-  ctx.stroke()
+// A round logo badge: the company's picture, or its initials.
+function drawLogo(ctx, b, cx, cy, r) {
   const url = logoOf(b)
   const e = url ? logos.get(url) : null
+  ctx.fillStyle = b.color || '#7a8cff'
+  circ(ctx, cx, cy, r)
   if (e && e.ok) {
-    const pad = 7
-    const box = LOGO - pad * 2
-    const iw = e.img.naturalWidth || box
-    const ih = e.img.naturalHeight || box
+    ctx.fillStyle = '#fff'
+    circ(ctx, cx, cy, r)
+    const iw = e.img.naturalWidth || 1
+    const ih = e.img.naturalHeight || 1
+    const box = r * 1.7
     const k = Math.min(box / iw, box / ih)
-    const dw = iw * k
-    const dh = ih * k
     ctx.save()
     ctx.beginPath()
-    ctx.roundRect(left + 3, top + 3, LOGO - 6, LOGO - 6, 11)
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
     ctx.clip()
-    ctx.drawImage(e.img, cx - dw / 2, top + LOGO / 2 - dh / 2, dw, dh)
+    ctx.drawImage(e.img, cx - (iw * k) / 2, cy - (ih * k) / 2, iw * k, ih * k)
     ctx.restore()
+    ctx.strokeStyle = b.color || '#7a8cff'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.stroke()
   } else {
-    ctx.fillStyle = b.color
-    ctx.font = '800 22px system-ui, sans-serif'
+    ctx.fillStyle = '#fff'
+    ctx.font = `800 ${Math.round(r * 0.95)}px Inter, system-ui, sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(initials(b.name), cx, top + LOGO / 2 + 1, LOGO - 10)
+    ctx.fillText(b.district ? '⌂' : initials(b.name), cx, cy + 0.5, r * 1.7)
   }
+}
+
+// How sharp the cached map pictures are. Higher = crisper on big / retina
+// screens, but more memory; capped so huge maps stay light.
+function paintScale(map) {
+  const want = Math.min(2.5, (globalThis.devicePixelRatio || 1) * 1.6)
+  const px = map.w * TILE * map.h * TILE
+  let s = Math.max(1, Math.round(want * 4) / 4)
+  while (s > 1 && px * s * s > 16e6) s -= 0.25
+  return s
 }
 
 // `onChange` is called if the map should be painted again (a logo finished loading).
@@ -319,102 +678,202 @@ export function paintMap(map, onChange) {
       })
     }
   }
+  const S = paintScale(map)
+  K = S
   const c = document.createElement('canvas')
-  c.width = map.w * TILE
-  c.height = map.h * TILE
+  c.width = Math.round(map.w * TILE * S)
+  c.height = Math.round(map.h * TILE * S)
   const ctx = c.getContext('2d')
+  ctx.scale(S, S)
   C = {...PALETTE, ...(THEMES[themeGroup(map)][map.theme]?.pal || {})}
-  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) drawTile(ctx, map, map.grid[y][x], x, y)
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) drawGround(ctx, map, map.grid[y][x], x, y)
   for (const b of map.buildings || []) drawBuilding(ctx, b)
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) drawThing(ctx, map, map.grid[y][x], x, y)
   // decorations (decor-items.js): painted once here, so they cost nothing per frame
   if (map.decor?.length) drawDecor(ctx, map, C)
   // zone labels
-  ctx.font = '600 12px system-ui, sans-serif'
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
   for (const z of map.zones) {
     if (z.private) {
       ctx.strokeStyle = C.privateLine
-      ctx.setLineDash([6, 4])
-      ctx.lineWidth = 2
+      ctx.setLineDash([6, 5])
+      ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.roundRect(z.x * TILE + 2, z.y * TILE + 2, z.w * TILE - 4, z.h * TILE - 4, 8)
+      ctx.roundRect(z.x * TILE + 3, z.y * TILE + 3, z.w * TILE - 6, z.h * TILE - 6, 10)
       ctx.stroke()
       ctx.setLineDash([])
     }
-    const label = z.private ? `🔒 ${z.name}` : z.name
-    const tw = ctx.measureText(label).width + 14
-    ctx.fillStyle = C.labelBg
-    rr(ctx, z.x * TILE + 6, z.y * TILE + 6, tw, 20, 10)
+    ctx.font = '600 11px Inter, system-ui, sans-serif'
+    const label = z.name
+    const tw = ctx.measureText(label).width + (z.private ? 30 : 18)
+    const lx = z.x * TILE + 7
+    const ly = z.y * TILE + 7
+    soft(ctx, () => { ctx.fillStyle = C.labelBg; rr(ctx, lx, ly, tw, 20, 10) }, 4, 1, 0.12)
     ctx.fillStyle = C.label
-    ctx.fillText(label, z.x * TILE + 13, z.y * TILE + 16.5)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    if (z.private) lock(ctx, lx + 10, ly + 10)
+    ctx.fillText(label, lx + (z.private ? 20 : 9), ly + 10.5)
   }
   C = PALETTE
+  K = 1
+  c.scale = S
   return c
+}
+
+function lock(ctx, cx, cy) {
+  ctx.fillStyle = C.label
+  rr(ctx, cx - 4, cy - 1, 8, 6, 1.5)
+  ctx.strokeStyle = C.label
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  ctx.arc(cx, cy - 2, 2.6, Math.PI, 0)
+  ctx.stroke()
+}
+
+// ---------------------------------------------------------------- people
+// Each person's skin tone, hair colour and hair style are picked from their
+// name, so everyone looks the same to everybody, with no extra data sent.
+const SKIN = ['#f6d3b8', '#f2c9a5', '#e7b48f', '#d9a07b', '#b9825e', '#8a5a3c', '#6e4630']
+const HAIR = ['#2b2118', '#1c1c1c', '#4a3020', '#6b3b20', '#8b5a2b', '#c58b4b', '#e7c27a', '#a84a3a', '#5b5b6b']
+const STYLES = ['short', 'long', 'bun', 'curly', 'short', 'bob']
+function strHash(s) {
+  let h = 2166136261
+  for (const ch of String(s)) h = Math.imul(h ^ ch.codePointAt(0), 16777619)
+  return h >>> 0
+}
+const looks = new Map()
+export function lookOf(name) {
+  let l = looks.get(name)
+  if (!l) {
+    const h = strHash(name || '?')
+    l = {skin: SKIN[h % SKIN.length], hair: HAIR[(h >>> 5) % HAIR.length], style: STYLES[(h >>> 11) % STYLES.length]}
+    if (looks.size > 500) looks.clear()
+    looks.set(name, l)
+  }
+  return l
 }
 
 const EMOTE_MS = 3500
 
 export function drawAvatar(ctx, a, now, opts = {}) {
-  const x = a.rx * TILE + TILE / 2
-  const y = a.ry * TILE + TILE / 2
-  // ring for "in conversation"
+  const s = 0.8
+  const cx = a.rx * TILE + TILE / 2
+  const by = a.ry * TILE + TILE - 3 // feet
+  const L = lookOf(a.name)
+  const walk = a.moving ? Math.sin(now / 75) : 0
+  const bob = a.moving ? Math.abs(walk) * 1.5 : 0
+  // "in conversation" ring on the ground
   if (opts.near) {
-    ctx.strokeStyle = 'rgba(31,184,119,.9)'
-    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(34,192,122,.9)'
+    ctx.lineWidth = 2.5
     ctx.beginPath()
-    ctx.arc(x, y + 2, 16, 0, Math.PI * 2)
+    ctx.ellipse(cx, by, 15, 6, 0, 0, Math.PI * 2)
+    ctx.stroke()
+  } else if (opts.self) {
+    ctx.strokeStyle = 'rgba(91,108,255,.55)'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.ellipse(cx, by, 14, 5.5, 0, 0, Math.PI * 2)
     ctx.stroke()
   }
   // shadow
-  ctx.fillStyle = 'rgba(31,35,53,.14)'
-  ctx.beginPath()
-  ctx.ellipse(x, y + 13, 10, 4, 0, 0, Math.PI * 2)
-  ctx.fill()
+  ctx.fillStyle = 'rgba(50,35,70,.2)'
+  ell(ctx, cx, by, 11, 4)
+  ctx.globalAlpha = a.away ? 0.6 : 1
+  // legs (they swing while walking)
+  ctx.fillStyle = '#3a3550'
+  rr(ctx, cx - 6 * s, by - 11 * s + walk * 1.5, 5 * s, 11 * s - walk * 1.5, 2.5)
+  rr(ctx, cx + 1 * s, by - 11 * s - walk * 1.5, 5 * s, 11 * s + walk * 1.5, 2.5)
+  const top = by - 30 * s - bob
   // body
-  const bob = a.moving ? Math.sin(now / 70) * 1.5 : 0
   ctx.fillStyle = a.color
-  rr(ctx, x - 9, y - 2 + bob, 18, 15, 6)
+  rr(ctx, cx - 11 * s, top, 22 * s, 20 * s, 8 * s)
+  ctx.fillStyle = shade(a.color, -0.15)
+  rr(ctx, cx - 11 * s, top + 13 * s, 22 * s, 7 * s, [0, 0, 6 * s, 6 * s])
+  // arms
+  ctx.fillStyle = shade(a.color, -0.08)
+  rr(ctx, cx - 14 * s, top + 3 * s - walk, 5 * s, 13 * s, 2.5)
+  rr(ctx, cx + 9 * s, top + 3 * s + walk, 5 * s, 13 * s, 2.5)
+  ctx.fillStyle = L.skin
+  circ(ctx, cx - 11.5 * s, top + 16 * s - walk, 2.6 * s)
+  circ(ctx, cx + 11.5 * s, top + 16 * s + walk, 2.6 * s)
   // head
-  ctx.fillStyle = '#f3d2b3'
-  ctx.beginPath()
-  ctx.arc(x, y - 7 + bob, 8, 0, Math.PI * 2)
-  ctx.fill()
-  // hair
-  ctx.fillStyle = shade(a.color, -0.55)
-  ctx.beginPath()
-  ctx.arc(x, y - 9 + bob, 8, Math.PI, Math.PI * 2)
-  ctx.fill()
-  // eyes, facing direction
-  if (a.dir !== 'up') {
-    const off = a.dir === 'left' ? -3 : a.dir === 'right' ? 3 : 0
-    ctx.fillStyle = '#2a2a2a'
-    ctx.fillRect(x - 4 + off, y - 7 + bob, 2, 2)
-    ctx.fillRect(x + 2 + off, y - 7 + bob, 2, 2)
+  const hy = top - 10 * s
+  const hr = 13 * s
+  const back = a.dir === 'up'
+  const side = a.dir === 'left' ? -1 : a.dir === 'right' ? 1 : 0
+  ctx.fillStyle = L.hair
+  if (L.style === 'long') rr(ctx, cx - hr - 1, hy - 3 * s, hr * 2 + 2, 22 * s, 7 * s)
+  if (L.style === 'bob') rr(ctx, cx - hr - 1.5, hy - 4 * s, hr * 2 + 3, 15 * s, 7 * s)
+  ctx.fillStyle = L.skin
+  circ(ctx, cx, hy, hr)
+  ctx.fillStyle = L.hair
+  if (back) circ(ctx, cx, hy, hr + 0.5)
+  else {
+    ctx.beginPath()
+    ctx.arc(cx, hy - 1.5 * s, hr + 0.5, Math.PI * 1.03, Math.PI * 1.97)
+    ctx.fill()
+    ell(ctx, cx - side * 3 * s, hy - 6.5 * s, hr * 0.95, 6.5 * s)
   }
-  // name tag
-  ctx.font = '600 11px system-ui, sans-serif'
+  if (L.style === 'bun') circ(ctx, cx, hy - hr - 2 * s, 5.5 * s)
+  if (L.style === 'curly') for (let i = -2; i <= 2; i++) circ(ctx, cx + i * 5 * s, hy - hr + 2 * s - (2 - Math.abs(i)) * 1.5 * s, 4.5 * s)
+  if (!back) {
+    const off = side * 3.5 * s
+    ctx.fillStyle = '#2c2a3a'
+    ell(ctx, cx - 4.5 * s + off, hy + 2 * s, 1.8 * s, 2.4 * s)
+    ell(ctx, cx + 4.5 * s + off, hy + 2 * s, 1.8 * s, 2.4 * s)
+    ctx.fillStyle = 'rgba(255,120,120,.28)'
+    circ(ctx, cx - 8.5 * s + off, hy + 6.5 * s, 2.6 * s)
+    circ(ctx, cx + 8.5 * s + off, hy + 6.5 * s, 2.6 * s)
+  }
+  ctx.globalAlpha = 1
+  // name tag: a white pill (yours is blue), with a status dot
+  const tagY = hy - hr - 22
+  ctx.font = '600 10.5px Inter, system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  const label = (a.micOff ? '🔇 ' : '') + a.name + (a.away ? ' (away)' : '')
-  const tw = ctx.measureText(label).width + 12
-  ctx.fillStyle = 'rgba(31,35,53,.12)'
-  rr(ctx, x - tw / 2, y - 30, tw, 16, 8)
-  ctx.fillStyle = opts.self ? '#6c5ce7' : 'rgba(255,255,255,.95)'
-  rr(ctx, x - tw / 2, y - 31, tw, 16, 8)
-  ctx.fillStyle = opts.self ? '#fff' : '#1f2335'
-  ctx.fillText(label, x, y - 23)
+  const label = a.name + (a.away ? ' · away' : '')
+  const tw = ctx.measureText(label).width + 22 + (a.micOff ? 12 : 0)
+  ctx.fillStyle = 'rgba(50,35,70,.14)'
+  rr(ctx, cx - tw / 2, tagY + 1.5, tw, 17, 8.5)
+  ctx.fillStyle = opts.self ? '#5b6cff' : 'rgba(255,255,255,.97)'
+  rr(ctx, cx - tw / 2, tagY, tw, 17, 8.5)
+  ctx.fillStyle = a.away ? '#f5b84a' : '#22c07a'
+  circ(ctx, cx - tw / 2 + 8, tagY + 8.5, 3)
+  ctx.fillStyle = opts.self ? '#fff' : '#2c2a3a'
+  ctx.fillText(label, cx + 3 - (a.micOff ? 6 : 0), tagY + 9)
+  if (a.micOff) micOff(ctx, cx + tw / 2 - 11, tagY + 8.5, opts.self ? '#fff' : '#e5484d')
   // thought bubbles are drawn afterwards by drawThoughts(), on top of every avatar;
   // here we only need their height so emotes float above them
-  const top = a.thought ? drawThought(ctx, a.thought, x, y - 33, true).top : y - 33
+  const above = a.thought ? drawThought(ctx, a.thought, cx, tagY - 2, true).top : tagY
   // emote bubble
   if (a.emote && now - a.emoteAt < EMOTE_MS) {
     const t = (now - a.emoteAt) / EMOTE_MS
     ctx.globalAlpha = t > 0.8 ? (1 - t) * 5 : 1
-    ctx.font = '22px system-ui, sans-serif'
-    ctx.fillText(a.emote, x, top - 13 - t * 8)
+    const ey = above - 18 - t * 8
+    ctx.fillStyle = '#fff'
+    circ(ctx, cx, ey, 14)
+    ctx.beginPath()
+    ctx.moveTo(cx - 4, ey + 11)
+    ctx.lineTo(cx, ey + 18)
+    ctx.lineTo(cx + 4, ey + 11)
+    ctx.fill()
+    ctx.font = '17px system-ui, sans-serif'
+    ctx.fillText(a.emote, cx, ey + 1)
     ctx.globalAlpha = 1
   }
+}
+
+function micOff(ctx, x, y, c) {
+  ctx.strokeStyle = c
+  ctx.fillStyle = c
+  ctx.lineWidth = 1.3
+  rr(ctx, x - 1.8, y - 4.5, 3.6, 6, 1.8)
+  ctx.beginPath()
+  ctx.arc(x, y, 3.6, 0.1, Math.PI - 0.1)
+  ctx.moveTo(x - 4.5, y - 5)
+  ctx.lineTo(x + 4.5, y + 4)
+  ctx.stroke()
 }
 
 // Thought bubble: a rounded card with two small "thinking" dots under it.
@@ -422,7 +881,7 @@ export function drawAvatar(ctx, a, now, opts = {}) {
 // (to dodge a neighbour's bubble). Returns the card's box {top, left, right, bottom}
 // (measureOnly: work that out without drawing).
 // Every colour and size lives here so a restyle only touches this function.
-const THOUGHT = {font: '500 11px system-ui, sans-serif', maxW: 120, lineH: 14, pad: 7, bg: 'rgba(255,255,255,.97)', line: 'rgba(31,35,53,.14)', text: '#1f2335'}
+const THOUGHT = {font: '500 11px Inter, system-ui, sans-serif', maxW: 120, lineH: 14, pad: 7, bg: 'rgba(255,255,255,.97)', line: 'rgba(60,40,110,.14)', text: '#2c2a3a'}
 export function drawThought(ctx, text, x, bottom, measureOnly, lift = 0) {
   const T = THOUGHT
   ctx.save()
@@ -476,7 +935,7 @@ export function drawThoughts(ctx, list) {
   for (const a of list) {
     if (!a.thought) continue
     const x = a.rx * TILE + TILE / 2
-    const bottom = a.ry * TILE + TILE / 2 - 33
+    const bottom = a.ry * TILE + TILE - 69 // just above the name tag (see drawAvatar)
     let lift = 0
     for (let i = 0; i < 6; i++) {
       const p = hits(drawThought(ctx, a.thought, x, bottom, true, lift))

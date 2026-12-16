@@ -476,6 +476,8 @@ export const ITEMS = {
     ell(ctx, x + 22, y + 22, 6, 5, '#c9ced9')
     ell(ctx, x + 11, y + 17, 4, 2.5, '#dfe3ea')
   }},
+  car: {name: 'Parked car', cat: 'outdoor', w: 2, tint: true, draw(ctx, x, y, o) { drawCar(ctx, x + 32, y + 16, o.tint, false) }},
+  carv: {name: 'Parked car (up)', cat: 'outdoor', h: 2, tint: true, draw(ctx, x, y, o) { drawCar(ctx, x + 16, y + 32, o.tint, true) }},
   bikerack: {name: 'Bike rack', cat: 'outdoor', draw(ctx, x, y) {
     rr(ctx, x + 2, y + 24, 28, 3, 1.5, '#9aa0b5')
     for (const bx of [6, 16, 26]) {
@@ -796,6 +798,25 @@ export function setDecor(map, list, theme) {
 
 // Short form [k, x, y, c?] for writing default decorations by hand.
 export const expand = list => list.map(([k, x, y, c, t]) => ({k, x, y, ...(c ? {c} : {}), ...(t ? {t} : {})}))
+
+// A small car seen from above (cars are 2 tiles long).
+function drawCar(ctx, cx, cy, c, vertical) {
+  ctx.save()
+  ctx.translate(cx, cy)
+  if (vertical) ctx.rotate(Math.PI / 2)
+  const L = 52
+  const W = 24
+  rr(ctx, -L / 2 + 2, -W / 2 + 4, L, W, 9, 'rgba(30,30,60,.2)')
+  rr(ctx, -L / 2, -W / 2, L, W, 9, c)
+  rr(ctx, 3, -W / 2 + 3.5, 10, W - 7, 3, '#3d4a66')
+  rr(ctx, -19, -W / 2 + 4, 7, W - 8, 3, '#56648a')
+  rr(ctx, -11, -W / 2 + 3, 13, W - 6, 4, shade(c, 0.22))
+  rr(ctx, L / 2 - 3, -W / 2 + 3, 2, 5, 1, '#fff6c8')
+  rr(ctx, L / 2 - 3, W / 2 - 8, 2, 5, 1, '#fff6c8')
+  rr(ctx, -L / 2 + 1, -W / 2 + 3, 2, 5, 1, '#ff8a8a')
+  rr(ctx, -L / 2 + 1, W / 2 - 8, 2, 5, 1, '#ff8a8a')
+  ctx.restore()
+}
 
 export function drawItem(ctx, map, d, pal, dx = 0, dy = 0) {
   const it = ITEMS[d.k]

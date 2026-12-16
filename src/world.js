@@ -8,8 +8,8 @@ export {BLOCKED}
 
 const BUILDING_W = 13
 const BUILDING_H = 6
-const COL_STEP = 16
-const ROW_STEP = 9
+const COL_STEP = 17 // building + sidewalk + 2-lane road + sidewalk
+const ROW_STEP = 10
 
 // Small deterministic random generator, so every visitor sees the same trees.
 function rng(seed) {
@@ -30,7 +30,7 @@ function slot(n, i) {
   const cols = Math.max(3, Math.min(n, 4))
   const col = i % cols
   const row = Math.floor(i / cols)
-  const x0 = 3 + col * COL_STEP
+  const x0 = 4 + col * COL_STEP
   const y0 = 2 + row * ROW_STEP
   const doorX = x0 + Math.floor(BUILDING_W / 2)
   const doorY = y0 + BUILDING_H - 1
@@ -46,7 +46,7 @@ function buildPlaza(cfg, node) {
   const rows = Math.max(1, Math.ceil(items.length / cols))
   const W = cols * COL_STEP + 4
   const commonsTop = 2 + rows * ROW_STEP
-  const H = commonsTop + 17
+  const H = commonsTop + 21 // commons park + the ring road round it
   const g = blankGrid(W, H, 'g')
   const portals = []
   const buildings = []
@@ -55,14 +55,33 @@ function buildPlaza(cfg, node) {
   for (let x = 0; x < W; x++) g[0][x] = g[H - 1][x] = 't'
   for (let y = 0; y < H; y++) g[y][0] = g[y][W - 1] = 't'
 
-  // street in front of every row of buildings
-  for (let r = 0; r < rows; r++) {
-    const y0 = 2 + r * ROW_STEP
-    fill(g, 1, y0 + BUILDING_H, W - 2, 2, 'r')
+  // --- city streets ------------------------------------------------------
+  //   a = road (asphalt)   r = sidewalk / paving   z, Z = zebra crossings
+  // Every building stands on its own block, with a sidewalk all round it,
+  // roads between the blocks and zebra crossings at the junctions.
+  const roadsX = [] // left column of each 2-lane north-south road
+  for (let c = 0; c <= cols; c++) roadsX.push(1 + c * COL_STEP)
+  const roadsY = [] // top row of each 2-lane east-west road
+  for (let r = 0; r < rows; r++) roadsY.push(2 + r * ROW_STEP + BUILDING_H + 1)
+  const cityBottom = commonsTop - 1 // last sidewalk row above the commons
+  // sidewalks: everything between the border and the commons starts as paving
+  fill(g, 1, 1, W - 2, cityBottom, 'r')
+  for (const y of roadsY) fill(g, 1, y, W - 2, 2, 'a')
+  for (const x of roadsX) fill(g, x, 1, 2, cityBottom - 1, 'a')
+  // zebra crossings next to every junction
+  for (const x of roadsX) for (const y of roadsY) {
+    for (const yy of [y - 1, y + 2]) if (yy >= 1 && yy < cityBottom) { g[yy][x] = 'z'; g[yy][x + 1] = 'z' }
+    for (const xx of [x - 1, x + 2]) if (xx >= 1 && xx < W - 1) { g[y][xx] = 'Z'; g[y + 1][xx] = 'Z' }
   }
-  // main avenue down the middle into the commons
   const midX = Math.floor(W / 2)
-  fill(g, midX - 1, 2 + BUILDING_H, 2, commonsTop - 2 - BUILDING_H + 3, 'r')
+
+  // empty blocks become small pocket parks
+  const emptyBlocks = []
+  for (let i = items.length; i < cols * rows; i++) {
+    const s = slot(cols * rows, i)
+    fill(g, s.x0, s.y0, BUILDING_W, BUILDING_H, 'g')
+    emptyBlocks.push(s)
+  }
 
   items.forEach((it, i) => {
     const s = slot(items.length, i)
@@ -90,7 +109,7 @@ function buildPlaza(cfg, node) {
   fill(g, pvX + 3, cy + 4, 4, 3, 'T')
 
   // cafe terrace on the left
-  const cfX = 3
+  const cfX = 5
   fill(g, cfX, cy + 2, 11, 8, 'r')
   for (const [tx, ty] of [[cfX + 2, cy + 3], [cfX + 6, cy + 3], [cfX + 2, cy + 7], [cfX + 6, cy + 7]]) {
     g[ty][tx] = 'T'
@@ -107,18 +126,47 @@ function buildPlaza(cfg, node) {
   }
 
   // --- default decorations (see decor-items.js); people can change them ----
+  // ring road round the commons park, so the whole plaza reads as a city
+  {
+    const top = cityBottom
+    const by = H - 5 // bottom road rows: by, by + 1
+    const edge = (x, y, ch) => { if (g[y][x] === 'g' || g[y][x] === 't' || g[y][x] === 'r') g[y][x] = ch }
+    for (let y = top; y < by + 2; y++) {
+      edge(1, y, 'a'); edge(2, y, 'a'); edge(3, y, 'r')
+      edge(W - 3, y, 'a'); edge(W - 2, y, 'a'); edge(W - 4, y, 'r')
+    }
+    for (let x = 1; x < W - 1; x++) {
+      if (x > 2 && x < W - 3) { edge(x, by - 1, 'r'); edge(x, by + 2, 'r') } edge(x, by, 'a'); edge(x, by + 1, 'a')
+    }
+    for (const x of [1, 2, W - 3, W - 2]) for (let y = top; y < by; y++) if (g[y][x] !== 'O') g[y][x] = 'a'
+    // crossings at the bottom corners and in front of the park gate
+    for (const x of [1, W - 3]) { g[by - 1][x] = g[by - 1][x + 1] = 'z' }
+    for (const x of [3, W - 4]) { g[by][x] = g[by + 1][x] = 'Z' }
+    for (const x of [midX - 1, midX]) if (g[by][x] === 'a') { g[by][x] = g[by + 1][x] = 'z' }
+  }
   const decor = []
   const put = (k, x, y, c, t) => decor.push({k, x, y, ...(c ? {c} : {}), ...(t ? {t} : {})})
+  // street lamps on the sidewalks, parked cars, pocket parks
   for (let r = 0; r < rows; r++) {
     const y0 = 2 + r * ROW_STEP
-    // lamp posts along each street, flower beds and bushes between buildings
-    for (let x = 4; x < W - 3; x += 7) if (Math.abs(x - midX) > 2) put('lamppost', x, y0 + BUILDING_H + 2)
-    for (let c = 0; c <= cols; c++) {
-      const gx = 3 + c * COL_STEP - 2
-      if (gx < 1 || gx > W - 2) continue
-      put('flowerbed', gx, y0 + 4, 1 + ((c + r) % 4))
-      put('bush', gx, y0 + 1)
+    for (let c = 0; c < cols; c++) {
+      const x0 = 4 + c * COL_STEP
+      put('lamppost', x0 + 1, y0 + BUILDING_H)
+      put('lamppost', x0 + BUILDING_W - 2, y0 + BUILDING_H)
     }
+    const ry = roadsY[r]
+    put('car', 6 + (r * 5) % 9, ry, 1 + (r % 7))
+    put('car', W - 14 - (r * 3) % 7, ry + 1, 3 + (r % 5))
+  }
+  roadsX.slice(1, -1).forEach((x, i) => put('carv', x + (i % 2), 3 + (i * 4) % 3, 2 + (i % 6)))
+  for (const s of emptyBlocks) {
+    put('tree', s.x0 + 1, s.y0 + 1)
+    put('tree', s.x0 + 11, s.y0 + 1)
+    put('tree', s.x0 + 6, s.y0 + 3)
+    put('bench', s.x0 + 3, s.y0 + 4)
+    put('bench', s.x0 + 9, s.y0 + 4)
+    put('flowerbed', s.x0 + 5, s.y0 + 1, 4)
+    put('flowerbed', s.x0 + 7, s.y0 + 1, 1)
   }
   // fountain square: flower pots in the corners, a notice board and a sign
   put('flowers', midX - 7, cy + 2, 4)
