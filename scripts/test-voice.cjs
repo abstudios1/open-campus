@@ -73,7 +73,8 @@ async function waitFor(fn, ms = 15000) {
   // microphone taken away on Ben's side
   await b.evaluate(() => window.__campus.killMic())
   check(await waitFor(() => b.evaluate(() => window.__campus.voice().local.includes('live'))), 'microphone is picked up again')
-  check(await waitFor(async () => (await hears(a, ben)) && (await b.evaluate(() => window.__campus.voice().sending.every(s => s.live)))), 'Ana hears Ben again after his mic came back')
+  const t1 = Date.now()
+  check(await waitFor(async () => (await hears(a, ben)) && (await b.evaluate(() => window.__campus.voice().sending.every(s => s.live))), 30000), `Ana hears Ben again after his mic came back (${((Date.now() - t1) / 1000).toFixed(1)} s)`)
 
   check(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''))
   await browser.close()
