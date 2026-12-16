@@ -5,6 +5,7 @@ import {paintMap, drawAvatar, drawThoughts, TILE} from './render.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
+import {createWhiteboard} from './whiteboard.js'
 import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
 
@@ -53,6 +54,8 @@ const decor = createDecor({
   onRepaint: id => { delete painted[id] }
 })
 
+// Shared whiteboard for meetings (whiteboard.js)
+const board = createWhiteboard({campusId, me, others, maps, toast: t => toast(t)})
 // Company logos uploaded in the app (logo.js): a new one repaints the plazas.
 const logos = createLogos({
   campusId, me,
@@ -238,6 +241,7 @@ function wireRoom(rm) {
   rm.getSelf().then(s => { if (live()) me.id = s.userId }).catch(() => {})
   // chat and check-in/out are created once and re-attached to each new place
   decor.attach(rm)
+  board.attach(rm)
   logos.attach(rm)
   if (chat) chat.attach(rm)
   else chat = createChat({room: rm, me, others, maps, campusId, showTab})
@@ -265,6 +269,7 @@ function wireRoom(rm) {
     remoteMedia.delete(userId)
     dropOutgoing(userId)
     chat.peerLeft(userId)
+    board.peerLeft(userId)
     refreshPeople()
     renderTiles()
   })
@@ -609,6 +614,7 @@ addEventListener('keydown', e => {
     if (e.key === 'Escape') document.activeElement.blur()
     return
   }
+  if (board.keydown(e)) { e.preventDefault(); return }
   if (decor.keydown(e)) { e.preventDefault(); return }
   const dir = KEYMAP[e.key]
   if (dir) {
@@ -681,7 +687,7 @@ function teleport(mapId, x, y) {
   me.y = me.ry = y
   me.path = []
   keys.length = 0
-  if (changedArea) { decor.placeChanged(); enterArea(mapId) }
+  if (changedArea) { decor.placeChanged(); board.placeChanged(); enterArea(mapId) }
   else posState?.set({m: me.map, x, y, d: 'down'})
   updateHud()
   refreshPeople()
@@ -785,6 +791,7 @@ function draw(now) {
   // thought bubbles on top of everyone; yours always in front
   drawThoughts(ctx, [...shown.filter(a => a !== meA), ...shown.filter(a => a === meA)])
   decor.drawOverlay(ctx, map)
+  board.drawOverlay(ctx, map, TILE)
 }
 
 canvas.addEventListener('mousedown', () => document.activeElement?.blur())
@@ -798,6 +805,7 @@ canvas.addEventListener('contextmenu', e => { if (decor.contextmenu(...tileAt(e)
 canvas.addEventListener('click', e => {
   const [x, y] = tileAt(e)
   if (decor.click(x, y)) return
+  if (board.click(x, y)) return
   const path = findPath(maps[me.map], me.x, me.y, x, y)
   if (path) { me.path = path; keys.length = 0 }
 })
@@ -977,7 +985,7 @@ function toast(text) {
 
 // Test hook (used by the automated browser test)
 window.__campus = {
-  me, others, maps, decor, logos,
+  me, others, maps, decor, board, logos,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
