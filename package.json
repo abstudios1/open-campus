@@ -21,6 +21,7 @@
     "test": "node scripts/test-all.mjs",
     "test:logo": "node scripts/test-logo.cjs",
     "test:health": "node scripts/health-check.mjs",
+    "test:zoom": "node scripts/test-zoom.cjs",
     "test:dominoes": "node scripts/test-dominoes.cjs"
   },
   "dependencies": {
