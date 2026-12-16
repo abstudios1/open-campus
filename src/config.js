@@ -46,6 +46,12 @@ export default {
   // Example: [{urls: 'turn:your.turn.server:3478', username: 'u', credential: 'p'}]
   turnServers: [],
 
+  // Optional: an address that hands out fresh TURN logins (a JSON list of
+  // iceServers), e.g. Metered's free Open Relay:
+  // 'https://YOUR-APP.metered.live/api/v1/turn/credentials?apiKey=YOUR_KEY'
+  // Any provider that answers with such a list works. ?turn=off turns it off.
+  turnCredentialsUrl: '',
+
   // Free public servers ("Nostr relays") that keep the shared team attendance
   // record. Leave [] to use the built-in list, or put your own relay first.
   attendanceRelays: [],
