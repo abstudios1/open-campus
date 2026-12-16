@@ -154,6 +154,7 @@ $('#lob-cam').onclick = () => { camOn = !camOn; applyTracks() }
 
 getMedia().then(s => {
   localStream = s
+  watchLocalTracks()
   $('#preview').srcObject = s
   applyTracks()
 })
@@ -290,8 +291,13 @@ function wireRoom(rm) {
   rm.onPeerJoin(({peerId, userId}) => {
     if (!live()) return
     const o = upsert(userId)
+    // Same person, new connection (their network dropped and came back):
+    // whatever we were sending went down with the old connection, so start
+    // over and send our voice again on the new one.
+    if (o.peerId && o.peerId !== peerId) { dropOutgoing(userId); o.near = false }
     o.peerId = peerId
     refreshPeople()
+    checkMediaSoon()
   }, {replay: true})
 
   rm.onPeerLeave(({userId}) => {
@@ -348,7 +354,14 @@ function wireRoom(rm) {
     const m = remoteMedia.get(userId) || {}
     m[type] = stream
     remoteMedia.set(userId, m)
-    stream.getTracks().forEach(t => { t.onunmute = renderTiles; t.onended = renderTiles })
+    stream.getTracks().forEach(t => {
+      t.onunmute = renderTiles
+      t.onended = () => {
+        // a stream whose tracks all ended is dead: forget it, a fresh one follows
+        if (m[type] === stream && stream.getTracks().every(x => x.readyState === 'ended')) delete m[type]
+        renderTiles()
+      }
+    })
     renderTiles()
   }, {replay: true})
 
@@ -504,8 +517,16 @@ function computeNear() {
   // upload bandwidth and CPU stay reasonable however many people gather.
   candidates.sort((a, b) => a.dist - b.dist || (a.id < b.id ? -1 : 1))
   for (const o of candidates.slice(0, MAX_VIDEO)) want.add(o)
+  const now = Date.now()
   for (const o of others.values()) {
-    const near = want.has(o)
+    let near = want.has(o)
+    // Walking a step too far (or someone squeezing in between) shouldn't cut
+    // the voice at once: keep talking for a moment before switching off.
+    if (!near && o.near && o.map === me.map && !me.away && !o.away && o.dist <= R + 3) {
+      o.farAt ||= now
+      if (now - o.farAt < LEAVE_GRACE_MS) near = true
+    } else if (near) o.farAt = 0
+    if (!near) o.farAt = 0
     if (near !== o.near) {
       o.near = near
       changed = true
@@ -513,9 +534,10 @@ function computeNear() {
       else stopMediaTo(o)
     }
   }
-  if (changed) renderTiles()
+  if (changed) { renderTiles(); keepAwake() }
   updateVolumes()
 }
+const LEAVE_GRACE_MS = 2000
 
 // Each person we meet gets their own copy (clone) of our camera/mic stream.
 // Walking away just switches that copy's tracks off, so nothing is sent to
@@ -530,18 +552,29 @@ function setOutgoing(o, on) {
   s.screen?.getTracks().forEach(t => (t.enabled = on))
 }
 
+// The browser connection (RTCPeerConnection) we currently have to a peer, or
+// null when we only reach them through someone else.
+const peerConn = peerId => (room && peerId && room.getPeers()[peerId]?.connection) || null
+
 function sendMediaTo(o) {
   if (!room) return
   let s = outgoing.get(o.id)
-  if (!s) outgoing.set(o.id, (s = {peerId: o.peerId}))
-  if (localStream && !s.cam) {
-    s.cam = localStream.clone()
-    room.addStream(s.cam, {target: o.peerId, metadata: {type: 'cam'}}).catch(console.warn)
+  if (!s) outgoing.set(o.id, (s = {peerId: o.peerId, pc: null, sending: 0}))
+  const rm = room
+  const send = (key, src, type) => {
+    const copy = s[key] = src.clone()
+    s.sending++
+    rm.addStream(copy, {target: o.peerId, metadata: {type}})
+      .then(() => { if (s[key] === copy) s.pc = peerConn(s.peerId) })
+      .catch(err => {
+        // could not reach them (yet): forget this copy so the next check retries
+        console.warn('[voice] send failed', err?.message || err)
+        if (s[key] === copy) { copy.getTracks().forEach(t => t.stop()); delete s[key] }
+      })
+      .finally(() => { s.sending-- })
   }
-  if (screenStream && !s.screen) {
-    s.screen = screenStream.clone()
-    room.addStream(s.screen, {target: o.peerId, metadata: {type: 'screen'}}).catch(console.warn)
-  }
+  if (localStream && !s.cam) send('cam', localStream, 'cam')
+  if (screenStream && !s.screen) send('screen', screenStream, 'screen')
   setOutgoing(o, true)
 }
 
@@ -552,10 +585,108 @@ function stopMediaTo(o) {
 function dropOutgoing(userId) {
   const s = outgoing.get(userId)
   if (!s) return
+  for (const st of [s.cam, s.screen]) if (st && room) { try { room.removeStream(st, {target: s.peerId}) } catch {} }
   s.cam?.getTracks().forEach(t => t.stop())
   s.screen?.getTracks().forEach(t => t.stop())
   outgoing.delete(userId)
 }
+
+// ---------------------------------------------------------------------------
+// Keeping voice alive. Phones switch between Wi-Fi and mobile data, lose
+// signal for a moment, or let another app borrow the microphone. Every two
+// seconds we check that each person we talk to still gets our voice on a live
+// connection, and quietly send it again when it doesn't.
+// ---------------------------------------------------------------------------
+function checkMedia() {
+  if (!room || !inGame) return
+  for (const o of others.values()) {
+    const s = outgoing.get(o.id)
+    if (!o.near) continue
+    if (!s) { sendMediaTo(o); continue }
+    if (s.sending) continue
+    const pc = peerConn(o.peerId)
+    const dead = s.peerId !== o.peerId || // they reconnected under a new id
+      (s.pc && pc !== s.pc) || // the connection we sent on was replaced or lost
+      (s.pc && ['failed', 'closed'].includes(s.pc.connectionState)) ||
+      (s.cam && s.cam.getTracks().some(t => t.readyState === 'ended'))
+    if (dead) {
+      console.info('[voice] reconnecting voice with', o.name || o.id)
+      dropOutgoing(o.id)
+      sendMediaTo(o)
+    } else if ((localStream && !s.cam) || (screenStream && !s.screen)) sendMediaTo(o) // a send that failed earlier
+  }
+  for (const [uid, m] of remoteMedia) {
+    for (const k of ['cam', 'screen']) {
+      if (m[k] && m[k].getTracks().every(t => t.readyState === 'ended')) delete m[k]
+    }
+    if (!others.has(uid)) remoteMedia.delete(uid)
+  }
+}
+let checkSoonTimer
+function checkMediaSoon() {
+  clearTimeout(checkSoonTimer)
+  checkSoonTimer = setTimeout(() => { try { checkMedia() } catch (e) { console.warn(e) } }, 300)
+}
+setInterval(() => { try { checkMedia() } catch (e) { console.warn(e) } }, 2000)
+
+// The microphone can be taken away: a phone call, another app, a headset
+// plugged in or out. When our mic stops, get it again and resend.
+let micRecovering = false
+async function recoverMic() {
+  if (micRecovering || !inGame) return
+  const audio = localStream?.getAudioTracks()[0]
+  if (audio && audio.readyState === 'live') return
+  micRecovering = true
+  try {
+    const s = await getMedia()
+    if (!s) return
+    const old = localStream
+    localStream = s
+    watchLocalTracks()
+    old?.getTracks().forEach(t => t.stop())
+    $('#preview').srcObject = s
+    for (const id of [...outgoing.keys()]) dropOutgoing(id)
+    applyTracks()
+    for (const o of others.values()) if (o.near) sendMediaTo(o)
+    toast('Microphone reconnected')
+  } finally { micRecovering = false }
+}
+function watchLocalTracks() {
+  localStream?.getTracks().forEach(t => t.addEventListener('ended', () => setTimeout(recoverMic, 500)))
+}
+
+// Phones pause videos (and their sound) in the background and may turn the
+// screen off mid-conversation. Resume everything when the app comes back, and
+// keep the screen on while someone is talking with us.
+let wakeLock = null
+async function keepAwake() {
+  const talking = [...others.values()].some(o => o.near)
+  try {
+    if (talking && !wakeLock && document.visibilityState === 'visible' && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen')
+      wakeLock.addEventListener('release', () => { wakeLock = null })
+    } else if (!talking && wakeLock) {
+      const w = wakeLock
+      wakeLock = null
+      await w.release()
+    }
+  } catch {}
+}
+function resumeMedia() {
+  for (const el of tiles.values()) {
+    const v = el.querySelector('video')
+    if (v.srcObject && v.paused) v.play().catch(() => {})
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return
+  resumeMedia()
+  recoverMic()
+  checkMediaSoon()
+  keepAwake()
+})
+// a tap anywhere also unblocks audio the browser refused to autoplay
+addEventListener('pointerdown', resumeMedia, {capture: true, passive: true})
 
 function updateVolumes() {
   for (const o of others.values()) {
@@ -1350,4 +1481,15 @@ window.__campus = {
   },
   view: () => ({zoom, baseZoom, zoomStep, cam: {...cam}}),
   setZoomStep,
-  teleport: (m, x, y) => teleport(m, x, y), area: () => ({...area, close: undefined, connected: !!room, peers: room ? Object.keys(room.getPeers()).length : 0})}
+  teleport: (m, x, y) => teleport(m, x, y),
+  R,
+  voice: () => ({
+    local: localStream?.getAudioTracks().map(t => t.readyState) || [],
+    sending: [...outgoing].map(([id, s]) => ({id, live: !!s.cam?.getAudioTracks().some(t => t.readyState === 'live' && t.enabled)})),
+    hearing: [...remoteMedia].map(([id, m]) => ({id, sid: m.cam?.id, live: !!m.cam?.getAudioTracks().some(t => t.readyState === 'live')}))
+  }),
+  dropConnection: userId => peerConn(others.get(userId)?.peerId)?.close(),
+  killMic: () => { // like a phone call taking the microphone: every copy of it stops
+    for (const s of outgoing.values()) s.cam?.getAudioTracks().forEach(t => t.stop())
+    localStream?.getAudioTracks().forEach(t => { t.stop(); t.dispatchEvent(new Event('ended')) })
+  }, area: () => ({...area, close: undefined, connected: !!room, peers: room ? Object.keys(room.getPeers()).length : 0})}
