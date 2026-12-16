@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
   # Also runs when the monitor itself is changed, as a test.
   pull_request:
-    paths: ['scripts/health-check.mjs', '.github/workflows/health.yml']
+    paths: ['scripts/health-check.mjs', '.github/workflows/health.yml', 'src/relays.js', 'src/config.js']
 permissions:
   contents: read
   actions: read
@@ -29,11 +29,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci --ignore-scripts
       - name: Run health check
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/health-check.mjs || true
+        run: |
+          node scripts/health-check.mjs || true
+          cat health-report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Open, update or close the alert
+        # a pull request only shows the report; alerts come from the real schedule
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
@@ -42,7 +47,6 @@ jobs:
         run: |
           set -u
           status=$(cat health-status.txt)
-          cat health-report.md >> "$GITHUB_STEP_SUMMARY"
           gh label create site-health --color d93f0b --description "Automatic site health alerts" 2>/dev/null || true
           issue=$(gh issue list --label site-health --state open --json number --jq '.[0].number // empty')
           whatsapp() {

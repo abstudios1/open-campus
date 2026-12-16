@@ -18,9 +18,10 @@ import config from './config.js'
 import {setUploadedLogo} from './render.js'
 import {generateSecretKey, finalizeEvent} from 'nostr-tools/pure'
 import {SimplePool} from 'nostr-tools/pool'
+import {SAVE_RELAYS} from './relays.js'
 
 const KIND = 30078
-const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://nostr.mom']
+const DEFAULT_RELAYS = SAVE_RELAYS
 const SIZE = 128 // logos are stored as SIZE x SIZE pictures
 const MAX_CHARS = 30000 // biggest stored picture (as text); public relays refuse big messages
 

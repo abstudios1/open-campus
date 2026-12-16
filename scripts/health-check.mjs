@@ -11,18 +11,18 @@ const SITE = process.env.SITE_URL || 'https://abstudios1.github.io/open-campus/'
 const REPO = process.env.GITHUB_REPOSITORY || 'abstudios1/open-campus'
 const TOKEN = process.env.GITHUB_TOKEN || ''
 
-// Servers people use to find each other (built into Trystero 0.27).
-const PEER_RELAYS = [
-  'wss://bucket.coracle.social', 'wss://fanfares.nostr1.com', 'wss://nostr-01.yakihonne.com',
-  'wss://nostr-pub.wellorder.net', 'wss://nostr.azzamo.net', 'wss://nostr.overmind.lol',
-  'wss://nostr.sathoarder.com', 'wss://relay.angor.io', 'wss://relay.masize.com',
-  'wss://relay.mostro.network', 'wss://relay.nostr.com', 'wss://relay.nostr.net',
-  'wss://relay.primal.net', 'wss://relay.snort.social', 'wss://relay.wavlake.com'
-]
-// Servers that keep the shared attendance record (src/attendance-cloud.js).
-const ATTENDANCE_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://nostr.mom']
+// The servers the app really uses, worked out the same way the app does:
+// config.relayUrls if set, otherwise the 5 that Trystero picks from its
+// built-in list for this appId. Shared-record servers come from src/relays.js.
+import config from '../src/config.js'
+import {SAVE_RELAYS} from '../src/relays.js'
+import {defaultRelayUrls} from '@trystero-p2p/nostr'
+import {getRelays} from '@trystero-p2p/core'
+import {generateSecretKey, finalizeEvent} from 'nostr-tools/pure'
+const PEER_RELAYS = config.relayUrls?.length ? config.relayUrls : getRelays({appId: config.appId}, defaultRelayUrls, 5, true)
+const ATTENDANCE_RELAYS = config.attendanceRelays?.length ? config.attendanceRelays : SAVE_RELAYS
 // Alert when fewer than this many still answer.
-const MIN_PEER_RELAYS = 4
+const MIN_PEER_RELAYS = Math.min(3, PEER_RELAYS.length)
 const MIN_ATTENDANCE_RELAYS = 2
 
 const problems = [] // things that need attention
@@ -70,36 +70,66 @@ async function checkPublish() {
   }
 }
 
-function probeRelay(url) {
+// A real test, not just "is it switched on": send a message through the
+// relay and check it comes back, the way the app uses it. Finding each other
+// uses short-lived messages (kinds 20000-29999, never stored); saved records
+// use kind 30078 (stored).
+function probeRelay(url, kind) {
   return new Promise(resolve => {
-    let ws, done = false
-    const finish = ok => { if (done) return; done = true; try { ws.close() } catch {} resolve(ok) }
-    const timer = setTimeout(() => finish(false), 10000)
+    const topic = 'oc-health-' + Math.random().toString(36).slice(2)
+    const ev = finalizeEvent({kind, created_at: Math.floor(Date.now() / 1000), tags: [['x', topic], ['d', topic]], content: 'health check'}, generateSecretKey())
+    let sub, pub, done = false
+    const finish = ok => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      for (const ws of [sub, pub]) try { ws?.close() } catch {}
+      resolve(ok)
+    }
+    const timer = setTimeout(() => finish(false), 12000)
     try {
-      ws = new WebSocket(url)
-      ws.onopen = () => ws.send(JSON.stringify(['REQ', 'health', {kinds: [1], limit: 1}]))
-      ws.onmessage = ev => {
-        try { const m = JSON.parse(ev.data); if (m[0] === 'EOSE' || m[0] === 'EVENT') { clearTimeout(timer); finish(true) } } catch {}
+      sub = new WebSocket(url)
+      sub.onopen = () => sub.send(JSON.stringify(['REQ', 'h', {kinds: [kind], '#x': [topic], since: ev.created_at - 60}]))
+      sub.onmessage = m => {
+        let d
+        try { d = JSON.parse(m.data) } catch { return }
+        if (d[0] === 'EOSE' && !pub) {
+          // subscribed: now publish from a second connection, like another person
+          pub = new WebSocket(url)
+          pub.onopen = () => pub.send(JSON.stringify(['EVENT', ev]))
+          pub.onmessage = r => { try { const x = JSON.parse(r.data); if (x[0] === 'OK' && x[2] === false) finish(false) } catch {} }
+          pub.onerror = () => finish(false)
+        } else if (d[0] === 'EVENT' && d[2]?.id === ev.id) finish(true)
+        else if (d[0] === 'CLOSED') finish(false)
       }
-      ws.onerror = () => { clearTimeout(timer); finish(false) }
-    } catch { clearTimeout(timer); finish(false) }
+      sub.onerror = () => finish(false)
+    } catch { finish(false) }
   })
 }
 
-async function checkRelays(list, min, label, what) {
-  const results = await Promise.all(list.map(async u => [u, await probeRelay(u) || await probeRelay(u)]))
+async function checkRelays(list, kind, min, label, what) {
+  const results = await Promise.all(list.map(async u => [u, await probeRelay(u, kind) || await probeRelay(u, kind)]))
   const up = results.filter(r => r[1]).map(r => r[0])
   const down = results.filter(r => !r[1]).map(r => r[0].replace('wss://', ''))
-  const line = `${label}: ${up.length} of ${list.length} answering` + (down.length ? ` (not answering: ${down.join(', ')})` : '') + '.'
+  const line = `${label}: ${up.length} of ${list.length} passing a real send-and-receive test` + (down.length ? ` (failing: ${down.join(', ')})` : '') + '.'
   if (up.length < min) problems.push(`${line} That is too few: ${what}`)
   else notes.push(line)
 }
 
+// Spare servers: which other relays from Trystero's list also pass, so a
+// failing one can be swapped for a working one (config.relayUrls).
+async function checkSpares() {
+  const spare = defaultRelayUrls.filter(u => !PEER_RELAYS.includes(u))
+  const ok = (await Promise.all(spare.map(async u => (await probeRelay(u, 24242)) && u))).filter(Boolean)
+  notes.push(`Spare servers that also pass (can replace a failing one): ${ok.length ? ok.map(u => u.replace('wss://', '')).join(', ') : 'none'}.`)
+}
+
 await Promise.all([
+  checkSpares(),
   checkSite(),
   checkPublish(),
-  checkRelays(PEER_RELAYS, MIN_PEER_RELAYS, 'Public servers people use to find each other', 'people may fail to see or hear each other.'),
-  checkRelays(ATTENDANCE_RELAYS, MIN_ATTENDANCE_RELAYS, 'Public servers that keep the attendance record', 'the shared check-in record may not save or load.')
+  checkRelays(PEER_RELAYS, 24242, MIN_PEER_RELAYS, 'Public servers people use to find each other', 'people may fail to see or hear each other.'),
+  checkRelays(ATTENDANCE_RELAYS, 30078, MIN_ATTENDANCE_RELAYS, 'Public servers that keep the attendance record', 'the shared check-in record may not save or load.')
 ])
 
 const ok = problems.length === 0

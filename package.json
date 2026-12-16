@@ -17,7 +17,10 @@
     "test:speed": "node scripts/test-speed.cjs",
     "test:avatars": "node scripts/test-avatars.cjs",
     "test:zombies": "node scripts/test-zombies.cjs",
-    "test:meeting": "node scripts/test-meeting.cjs"
+    "test:meeting": "node scripts/test-meeting.cjs",
+    "test": "node scripts/test-all.mjs",
+    "test:logo": "node scripts/test-logo.cjs",
+    "test:health": "node scripts/health-check.mjs"
   },
   "dependencies": {
     "@trystero-p2p/ws-relay": "0.27.0",

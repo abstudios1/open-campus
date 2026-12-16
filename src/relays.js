@@ -1,0 +1,10 @@
+// The free public Nostr relays the app uses, in one place.
+//
+// SAVE_RELAYS keep things that must last: the shared attendance record,
+// decorations and uploaded logos. Change them here (or per campus in
+// config.js: attendanceRelays / decorRelays) and every feature follows.
+//
+// Finding each other (who is in which room) uses config.relayUrls when it is
+// set, otherwise Trystero's built-in list. scripts/health-check.mjs tests
+// both lists for real (send a message, get it back) every 30 minutes.
+export const SAVE_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://nostr.mom']
