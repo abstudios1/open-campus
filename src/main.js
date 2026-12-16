@@ -518,7 +518,7 @@ function frame(now) {
   cam = {x: tx, y: ty}
 
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.fillStyle = '#2a2e44'
+  ctx.fillStyle = '#eceef6'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, -cam.x * dpr * zoom, -cam.y * dpr * zoom)
   ctx.imageSmoothingEnabled = false
@@ -526,8 +526,8 @@ function frame(now) {
 
   // proximity radius hint
   if (!zoneAt(map, me.x, me.y)?.private) {
-    ctx.fillStyle = 'rgba(120,140,255,.08)'
-    ctx.strokeStyle = 'rgba(79,107,255,.35)'
+    ctx.fillStyle = 'rgba(108,92,231,.05)'
+    ctx.strokeStyle = 'rgba(108,92,231,.4)'
     ctx.setLineDash([4, 6])
     ctx.lineWidth = 1.5
     ctx.beginPath()
