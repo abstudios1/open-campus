@@ -1000,6 +1000,10 @@ export function createWhiteboard({campusId, me, others, maps, toast}) {
     updateEmpty()
     send({t: 'here', b: b.key, on: true}, audience(b))
     send({t: 'req', b: b.key}, audience(b))
+    // the person has seen this board now: drop any invite and its 20 s quiet
+    // time, so a later "X opened the whiteboard" is not swallowed
+    hideInvite()
+    lastInvite = 0
   }
 
   function close() {

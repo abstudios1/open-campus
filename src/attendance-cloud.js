@@ -18,10 +18,11 @@
 // ---------------------------------------------------------------------------
 import {generateSecretKey, getPublicKey, finalizeEvent} from 'nostr-tools/pure'
 import {SimplePool} from 'nostr-tools/pool'
+import {SAVE_RELAYS} from './relays.js'
 
 const KIND = 30078 // "application data", one replaceable record per person per day
 const KEEP_DAYS = 62
-const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://nostr.mom']
+const DEFAULT_RELAYS = SAVE_RELAYS
 
 const enc = new TextEncoder()
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
