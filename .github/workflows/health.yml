@@ -1,0 +1,73 @@
+# Health monitor: every 30 minutes checks that the live site loads, the latest
+# publish succeeded, and the free public servers the app needs are answering.
+# When something is wrong it opens an issue titled "Site health alert"
+# assigned to the repository owner (GitHub emails them), and closes it with an
+# "all clear" note once things recover. Optional WhatsApp alerts: add the repo
+# secrets WHATSAPP_PHONE (e.g. +9715...) and WHATSAPP_APIKEY from CallMeBot.
+# Free on public repositories. Run it by hand from the Actions tab any time.
+name: Site health monitor
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  # Also runs when the monitor itself is changed, as a test.
+  pull_request:
+    paths: ['scripts/health-check.mjs', '.github/workflows/health.yml']
+permissions:
+  contents: read
+  actions: read
+  issues: write
+concurrency:
+  group: health
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run health check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/health-check.mjs || true
+      - name: Open, update or close the alert
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          WA_PHONE: ${{ secrets.WHATSAPP_PHONE }}
+          WA_KEY: ${{ secrets.WHATSAPP_APIKEY }}
+        run: |
+          set -u
+          status=$(cat health-status.txt)
+          cat health-report.md >> "$GITHUB_STEP_SUMMARY"
+          gh label create site-health --color d93f0b --description "Automatic site health alerts" 2>/dev/null || true
+          issue=$(gh issue list --label site-health --state open --json number --jq '.[0].number // empty')
+          whatsapp() {
+            [ -n "$WA_PHONE" ] && [ -n "$WA_KEY" ] || return 0
+            curl -sG "https://api.callmebot.com/whatsapp.php" --data-urlencode "phone=$WA_PHONE" \
+              --data-urlencode "apikey=$WA_KEY" --data-urlencode "text=$1" -o /dev/null || true
+          }
+          problems=$(sed -n '/\*\*Problems\*\*/,/^$/p' health-report.md | grep '^- ' | cut -d: -f1 || true)
+          if [ "$status" = problem ]; then
+            if [ -z "$issue" ]; then
+              gh issue create --title "Site health alert" --label site-health --assignee "$OWNER" --body-file health-report.md
+              whatsapp "Open Campus needs attention: $(sed -n '/\*\*Problems\*\*/,/^$/p' health-report.md | grep '^- ')"
+            else
+              # Only add a comment when the list of problems has changed, to avoid noise.
+              last=$(gh issue view "$issue" --json comments,body --jq '(.comments | last | .body) // .body')
+              lastp=$(printf '%s\n' "$last" | sed -n '/\*\*Problems\*\*/,/^$/p' | grep '^- ' | cut -d: -f1 || true)
+              if [ "$problems" != "$lastp" ]; then
+                gh issue comment "$issue" --body-file health-report.md
+                whatsapp "Open Campus update: $(sed -n '/\*\*Problems\*\*/,/^$/p' health-report.md | grep '^- ')"
+              fi
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "All clear: everything is working again.
+
+          $(cat health-report.md)"
+            gh issue close "$issue"
+            whatsapp "Open Campus: all clear, everything is working again."
+          fi

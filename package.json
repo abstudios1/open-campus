@@ -11,7 +11,8 @@
     "relay": "node scripts/relay.mjs",
     "test:areas": "node scripts/test-areas.cjs",
     "test:decor": "node scripts/test-decor.cjs",
-    "test:whiteboard": "node scripts/test-whiteboard.cjs"
+    "test:whiteboard": "node scripts/test-whiteboard.cjs",
+    "test:thought": "node scripts/test-thought.cjs"
   },
   "dependencies": {
     "@trystero-p2p/ws-relay": "0.27.0",

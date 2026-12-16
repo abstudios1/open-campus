@@ -81,7 +81,7 @@ Then share the link. Everyone who opens it lands in the same campus.
 | You want to… | Edit |
 |---|---|
 | Add / remove / rename a company, change its colour | `src/config.js` → `companies` (one line each) |
-| Put a company's logo above its building | drop the image in `public/logos/`, add `logo: 'logos/<file>'` to that company in `src/config.js` (see `public/logos/README.md`) |
+| Put a company's logo above its building | in the app: the picture button in the toolbar → **Upload logo** (people from that company; set who may with `logoUpload` in `src/config.js`). Or drop the image in `public/logos/` and add `logo: 'logos/<file>'` to that company in `src/config.js` (see `public/logos/README.md`) |
 | Rename the campus, set a password, change hearing distance | `src/config.js` |
 | Redesign an office (desks, rooms, size) | `src/layouts.js` (offices are drawn as text, one character per tile) |
 | Give one company a fully custom office | in `src/config.js` set `layout: {grid: [...], zones: [...]}` for that company |
@@ -112,6 +112,12 @@ K  counter     P  plant          d  inner doorway
 ```
 
 Every row of a layout must be the same width; the app tells you which row is off.
+
+## Health monitor (automatic alerts)
+
+`.github/workflows/health.yml` runs `scripts/health-check.mjs` every 30 minutes, free on GitHub. It checks that the live site loads, that the latest publish succeeded, and that enough of the free public servers (for finding people and for the attendance record) are answering. If something is wrong it opens an issue called **Site health alert** assigned to the repository owner, so GitHub sends you an email; when things recover it adds an "all clear" note and closes the issue. Run it by hand from the **Actions** tab, or locally with `node scripts/health-check.mjs`.
+
+Optional WhatsApp alerts: get a free key from CallMeBot (https://www.callmebot.com), then add two repository secrets, `WHATSAPP_PHONE` (with country code) and `WHATSAPP_APIKEY`.
 
 ## Good to know (limits of the free, serverless design)
 

@@ -1,11 +1,13 @@
 import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
-import {paintMap, drawAvatar, TILE} from './render.js'
+import {paintMap, drawAvatar, drawThoughts, TILE} from './render.js'
 import {joinArea} from './net.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
 import {createWhiteboard} from './whiteboard.js'
+import {createLogos} from './logo.js'
+import {initThought, cleanThought} from './thought.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -54,6 +56,12 @@ const decor = createDecor({
 
 // Shared whiteboard for meetings (whiteboard.js)
 const board = createWhiteboard({campusId, me, others, maps, toast: t => toast(t)})
+// Company logos uploaded in the app (logo.js): a new one repaints the plazas.
+const logos = createLogos({
+  campusId, me,
+  toast: t => toast(t),
+  onRepaint: () => { for (const id in painted) if (maps[id]?.buildings) delete painted[id] }
+})
 
 // ---------------------------------------------------------------------------
 // Lobby
@@ -166,6 +174,7 @@ async function enter() {
   setInterval(() => { try { computeNear() } catch (e) { reportError(e) } }, 200)
   requestAnimationFrame(frame)
   decor.startCloud()
+  logos.startCloud()
 }
 
 // ---------------------------------------------------------------------------
@@ -233,6 +242,7 @@ function wireRoom(rm) {
   // chat and check-in/out are created once and re-attached to each new place
   decor.attach(rm)
   board.attach(rm)
+  logos.attach(rm)
   if (chat) chat.attach(rm)
   else chat = createChat({room: rm, me, others, maps, campusId, showTab})
   if (attendanceReady) attachAttendance(rm)
@@ -285,8 +295,8 @@ function wireRoom(rm) {
     if (!v) return
     const o = upsert(userId)
     const isNew = !o.name
-    Object.assign(o, {name: v.name, color: v.color, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen})
-    if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId); decor.peerReady(userId) }
+    Object.assign(o, {name: v.name, color: v.color, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
+    if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId); decor.peerReady(userId); logos.peerReady(userId) }
     refreshPeople()
     renderTiles()
   }, {replay: true})
@@ -333,7 +343,7 @@ function cleanProfile(v) {
   if (!v || typeof v !== 'object') return null
   return {
     name: str(v.name, 24).trim() || 'Guest', color: isColor(v.color) ? v.color : '#888888',
-    company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen
+    company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen, thought: cleanThought(v.thought)
   }
 }
 
@@ -409,7 +419,7 @@ addEventListener('unhandledrejection', e => reportError(e.reason))
 function profile() {
   return {
     name: me.name, color: me.color, company: me.company,
-    mic: micOn && hasAudio(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream
+    mic: micOn && hasAudio(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream, thought: me.thought || ''
   }
 }
 
@@ -615,6 +625,9 @@ addEventListener('keydown', e => {
     e.preventDefault()
     showTab('chat')
     chat.focus()
+  } else if (e.key === 't' || e.key === 'T') {
+    e.preventDefault()
+    thought.open()
   } else if (e.key === 'm' || e.key === 'M') $('#btn-mic').click()
   else if (e.key === 'v' || e.key === 'V') $('#btn-cam').click()
 })
@@ -766,13 +779,17 @@ function draw(now) {
   const meA = {...me, micOff: !(micOn && hasAudio()), name: me.name}
   list.push(meA)
   list.sort((a, b) => a.ry - b.ry)
+  const shown = []
   for (const a of list) {
     // skip avatars that are off screen (matters in a crowded plaza)
     const ax = a.rx * TILE
     const ay = a.ry * TILE
     if (ax < cam.x - 2 * TILE || ax > cam.x + vw + 2 * TILE || ay < cam.y - 2 * TILE || ay > cam.y + vh + 2 * TILE) continue
     drawAvatar(ctx, a, now, {self: a === meA, near: a.near})
+    shown.push(a)
   }
+  // thought bubbles on top of everyone; yours always in front
+  drawThoughts(ctx, [...shown.filter(a => a !== meA), ...shown.filter(a => a === meA)])
   decor.drawOverlay(ctx, map)
   board.drawOverlay(ctx, map, TILE)
 }
@@ -924,6 +941,8 @@ document.querySelectorAll('.emote').forEach(b => (b.onclick = () => {
   emoteAction?.send(me.emote)
 }))
 
+const thought = initThought({me, toast, onChange: () => profState?.set(profile())})
+
 $('#btn-away').onclick = () => {
   me.away = !me.away
   $('#btn-away').className = 'round' + (me.away ? ' active' : '')
@@ -966,7 +985,7 @@ function toast(text) {
 
 // Test hook (used by the automated browser test)
 window.__campus = {
-  me, others, maps, decor, board,
+  me, others, maps, decor, board, logos,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
