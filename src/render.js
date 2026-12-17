@@ -1050,7 +1050,7 @@ function nameTag(ctx, a, now, opts, cx, tagY) {
 }
 
 // Height of the name tag above the feet (thought bubbles sit on top of it).
-export const TAG_LIFT = PIXEL ? 52 : 67
+export const TAG_LIFT = PIXEL ? 56 : 67
 
 export function drawAvatar(ctx, a, now, opts = {}) {
   if (PIXEL) return drawPixelAvatar(ctx, a, now, opts)

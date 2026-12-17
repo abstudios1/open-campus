@@ -7,6 +7,7 @@
 // small picture and the game scales it up with crisp (non-blurred) pixels.
 //
 // All colours live in PX below: change them to restyle the whole world.
+import {drawPerson, GW, GH, GTOP} from './person-art.js'
 import {ITEMS} from './decor-items.js'
 
 const T = 32
@@ -747,217 +748,17 @@ export function lookOf(name) {
   return l
 }
 
-// A person, drawn once per look / direction / pose and reused.
-// The body uses a 20 x 29 grid (feet at the bottom); hats may rise 7 above.
+// A person, drawn once per look / direction / pose and reused. The drawing
+// is in person-art.js, on a half-pixel grid; the sprite is shown at half size.
 // dir: down | up | left | right. step: 0 stand, 1 / 2 walking, 'sit'.
-// `L` is a look from lookOf() or avatars.js (outfit, hat, beard, …).
-const PW = 20
-const PH = 29
-const HEAD = 7 // room above the head for hats
+// `L` is a look from lookOf() or avatars.js (outfit, hat, beard, weapon, …).
+const PAD = 4 // grid units of room left and right (weapons, twin tails)
 export function personSprite(L, shirt, dir, step) {
-  const key = 'p|' + JSON.stringify(L) + '|' + shirt + '|' + dir + '|' + step
-  return sprite(key, PW + 4, PH + HEAD, c => {
-    c.translate(2, HEAD)
+  const key = 'p2|' + JSON.stringify(L) + '|' + shirt + '|' + dir + '|' + step
+  return sprite(key, GW + PAD * 2, GH + GTOP, c => {
+    c.translate(PAD, GTOP)
     drawPerson(c, L, hexOk(L.shirt || shirt), dir, step)
   })
-}
-
-function drawPerson(c, L, shirt, dir, step) {
-  const o = L.outfit || 'casual'
-  const shirtD = mix(shirt, '#000000', 0.25)
-  const shirtL = mix(shirt, '#ffffff', 0.25)
-  const skin = L.skin || '#efc39f'
-  const skinD = mix(skin, '#000000', 0.15)
-  const pants = L.pants || '#2a3348'
-  const accent = L.accent || mix(shirt, '#ffffff', 0.4)
-  const side = dir === 'left' ? -1 : dir === 'right' ? 1 : 0
-  const sit = step === 'sit'
-  const long = o === 'thobe' || o === 'abaya' || o === 'wizard' || o === 'coat'
-  const shoe = o === 'robot' ? '#5f6b80' : o === 'spacesuit' ? '#cfd5df' : '#1d1e26'
-  const lUp = step === 1 ? 1 : 0
-  const rUp = step === 2 ? 1 : 0
-  const dy = sit ? 3 : 0 // sitting: the body is lower
-  // cape hangs behind the body
-  if (o === 'cape') {
-    if (dir === 'up') r(c, 2, 12, 16, 14, accent)
-    else r(c, side ? (side > 0 ? 2 : 11) : 3, 12 + dy, side ? 7 : 14, sit ? 9 : 13, mix(accent, '#000000', 0.2))
-  }
-  // legs
-  if (sit) {
-    if (dir === 'down') { r(c, 5, 21, 10, 3, pants); r(c, 5, 24, 4, 2, shoe); r(c, 11, 24, 4, 2, shoe) }
-    else if (side) { r(c, side > 0 ? 8 : 4, 21, 8, 3, pants); r(c, side > 0 ? 15 : 3, 21, 2, 5, pants); r(c, side > 0 ? 15 : 2, 25, 3, 2, shoe) }
-  } else if (long) {
-    r(c, 4, 27 - lUp, 5, 2, shoe)
-    r(c, 11, 27 - rUp, 5, 2, shoe)
-  } else if (side) {
-    r(c, 7, 21, 7, 5 - lUp, pants)
-    r(c, side > 0 ? 9 : 6, 25 - lUp, 6, 3, shoe)
-    if (step) r(c, side > 0 ? 5 : 10, 21, 5, 5 - rUp, mix(pants, '#000000', 0.2))
-  } else {
-    r(c, 5, 21, 4, 6 - lUp, pants)
-    r(c, 11, 21, 4, 6 - rUp, pants)
-    r(c, 9, 21, 2, 2, pants)
-    r(c, 4, 27 - lUp, 5, 2, shoe)
-    r(c, 11, 27 - rUp, 5, 2, shoe)
-  }
-  // body
-  const bx = side ? 5 : 4
-  const bw = side ? 10 : 12
-  const bodyH = long && !sit ? 15 : 10
-  const bulky = o === 'spacesuit' || o === 'robot'
-  r(c, bx - (bulky ? 1 : 0), 12 + dy, bw + (bulky ? 2 : 0), bodyH, shirt)
-  r(c, bx + bw - 2, 12 + dy, 2, bodyH, shirtD)
-  r(c, bx, 12 + dy, bw, 1, shirtL)
-  if (dir !== 'up') {
-    const front = side ? (side > 0 ? 11 : 6) : 9
-    if (o === 'suit' || o === 'blazer' || o === 'fedora' || (L.collar && o === 'casual')) {
-      if (!side) { r(c, 8, 12 + dy, 4, 4, '#f4f5f7'); r(c, 7, 13 + dy, 1, 4, shirtL); r(c, 12, 13 + dy, 1, 4, shirtL) }
-      if (L.tie && !side) r(c, 9, 13 + dy, 2, 6, L.tie)
-      if (L.extra === 'pearls' && !side) for (let i = 7; i < 13; i += 2) r(c, i, 12 + dy, 1, 1, '#ffffff')
-      if (L.extra === 'pinstripe') for (let i = bx + 1; i < bx + bw - 2; i += 3) r(c, i, 14 + dy, 1, 7, mix(shirt, '#ffffff', 0.12))
-    }
-    if (o === 'gi') { r(c, front - 2, 12 + dy, 1, 5, mix(shirt, '#000', 0.3)); r(c, front + 2, 12 + dy, 1, 5, mix(shirt, '#000', 0.3)); r(c, bx, 19 + dy, bw, 2, accent) }
-    if (o === 'chef' || o === 'coat') { r(c, front, 13 + dy, 1, bodyH - 2, mix(shirt, '#000', 0.15)); r(c, front - 2, 15 + dy, 1, 1, '#9aa0ad'); r(c, front - 2, 18 + dy, 1, 1, '#9aa0ad') }
-    if (L.extra === 'stethoscope' && !side) { r(c, 7, 13 + dy, 1, 4, '#5e6778'); r(c, 12, 13 + dy, 1, 4, '#5e6778'); r(c, 9, 17 + dy, 2, 2, '#c5cbd6') }
-    if (o === 'thobe' && !side) r(c, 9, 12 + dy, 2, 6, mix(shirt, '#000', 0.1))
-    if (o === 'abaya') r(c, front, 13 + dy, 1, bodyH - 2, accent)
-    if (o === 'wizard') { r(c, bx, 19 + dy, bw, 1, accent); r(c, front - 1, 14 + dy, 2, 2, accent) }
-    if (o === 'robot') { r(c, bx + 2, 14 + dy, bw - 4, 4, '#5f6b80'); r(c, bx + 3, 15 + dy, 2, 2, accent); r(c, bx + 6, 15 + dy, 2, 2, '#f2c94c') }
-    if (o === 'spacesuit') { r(c, bx + 2, 14 + dy, 4, 3, accent); r(c, bx + bw - 5, 15 + dy, 3, 2, '#5b8def') }
-    if (L.extra === 'star' && !side) { r(c, 9, 14 + dy, 2, 3, '#f2c94c'); r(c, 8, 15 + dy, 4, 1, '#f2c94c') }
-    if (o === 'sporty' && !side) r(c, 5, 16 + dy, 10, 1, mix(shirt, '#ffffff', 0.5))
-  }
-  // arms
-  const swing = sit ? 0 : step === 1 ? 1 : step === 2 ? -1 : 0
-  const sleeve = o === 'sporty' ? skin : shirtD
-  const hand = o === 'robot' ? '#8a97ad' : o === 'spacesuit' ? '#e7eaf0' : skin
-  if (side) {
-    r(c, side > 0 ? 8 : 9, 13 + dy + swing, 3, 8, shirtD)
-    r(c, side > 0 ? 8 : 9, 20 + dy + swing, 3, 2, hand)
-  } else {
-    r(c, 2 - (bulky ? 1 : 0), 13 + dy + swing, 2, 7, shirtD)
-    r(c, 16 + (bulky ? 1 : 0), 13 + dy - swing, 2, 7, shirtD)
-    if (o === 'sporty') { r(c, 2, 16 + dy + swing, 2, 4, sleeve); r(c, 16, 16 + dy - swing, 2, 4, sleeve) }
-    r(c, 2 - (bulky ? 1 : 0), 20 + dy + swing, 2, 2, hand)
-    r(c, 16 + (bulky ? 1 : 0), 20 + dy - swing, 2, 2, hand)
-  }
-  // head
-  const hy = dy
-  const H = L.hair || '#2b2118'
-  const hl = mix(H, '#ffffff', 0.2)
-  const style = L.style || 'short'
-  if (o === 'robot') {
-    r(c, 4 + side, hy + 1, 12, 11, '#9fb0c8')
-    r(c, 4 + side, hy + 1, 12, 1, '#c5d0e0')
-    if (dir !== 'up') { r(c, 5 + side + (side > 0 ? 2 : 0), hy + 5, side ? 7 : 10, 3, '#1b2131'); r(c, 6 + side + (side > 0 ? 2 : 0), hy + 6, side ? 5 : 8, 1, L.accent || '#46d0e8') }
-    r(c, 9, hy - 3, 2, 4, '#5f6b80'); r(c, 8, hy - 5, 4, 2, L.accent || '#46d0e8')
-    return
-  }
-  r(c, 5 + side, hy + 1, 10, 11, skin)
-  r(c, 13 + side, hy + 2, 2, 9, skinD)
-  r(c, 8, hy + 11, 4, 1, skinD)
-  const covered = L.hat === 'ghutra' || L.hat === 'hijab' || L.hat === 'helmet'
-  if (!covered && style !== 'bald') {
-    if (dir === 'up') {
-      r(c, 4, hy, 12, 10, H)
-      if (style === 'long' || style === 'bob') r(c, 4, hy + 9, 12, style === 'long' ? 6 : 3, H)
-    } else {
-      r(c, 4 + side, hy, 12, 4, H)
-      r(c, 4 + side, hy + 3, 2, side < 0 ? 6 : 4, H)
-      r(c, 14 + side, hy + 3, 2, side > 0 ? 6 : 4, H)
-      r(c, 6 + side, hy + 1, 5, 1, hl)
-      if (style === 'long') { r(c, 3 + side, hy + 3, 2, 12, H); r(c, 15 + side, hy + 3, 2, 12, H) }
-      if (style === 'bob') { r(c, 3 + side, hy + 3, 2, 7, H); r(c, 15 + side, hy + 3, 2, 7, H) }
-      if (style === 'spiky') { r(c, 5 + side, hy - 1, 2, 2, H); r(c, 9 + side, hy - 2, 2, 3, H); r(c, 13 + side, hy - 1, 2, 2, H) }
-      if (style === 'curly') { r(c, 3 + side, hy + 1, 2, 5, H); r(c, 15 + side, hy + 1, 2, 5, H); r(c, 6 + side, hy - 1, 8, 1, H) }
-      // anime hair: big shapes, bright colours
-      if (style === 'wild') {
-        for (const [x0, h] of [[3, 3], [6, 5], [9, 6], [12, 5], [15, 3]]) r(c, x0 + side, hy - h + 1, 3, h, H)
-        r(c, 2 + side, hy + 2, 2, 5, H); r(c, 16 + side, hy + 2, 2, 5, H)
-        r(c, 7 + side, hy - 3, 2, 2, hl)
-      }
-      if (style === 'swept') {
-        r(c, 4 + side, hy + 3, 7, 2, H); r(c, 5 + side, hy + 5, 3, 2, H)
-        r(c, 3 + side, hy + 2, 2, 9, H); r(c, 15 + side, hy + 2, 2, 7, H)
-        r(c, 12 + side, hy - 1, 4, 2, H)
-      }
-      if (style === 'twin') {
-        r(c, 6 + side, hy + 3, 8, 1, H)
-        r(c, 0 + side, hy + 2, 4, 3, H); r(c, 0 + side, hy + 5, 3, 9, H); r(c, 1 + side, hy + 13, 2, 2, hl)
-        r(c, 16 + side, hy + 2, 4, 3, H); r(c, 17 + side, hy + 5, 3, 9, H); r(c, 17 + side, hy + 13, 2, 2, hl)
-      }
-    }
-    if (style === 'bun') r(c, 8, hy - 3, 4, 3, H)
-  } else if (style === 'bald' && !covered) {
-    r(c, 5 + side, hy + 1, 10, 2, mix(skin, '#ffffff', 0.15))
-    if (dir !== 'up') { r(c, 4 + side, hy + 4, 1, 3, H); r(c, 15 + side, hy + 4, 1, 3, H) }
-  }
-  // face
-  if (dir !== 'up') {
-    const ex = side ? [side > 0 ? 12 : 6] : [7, 11]
-    if (L.glasses === 'shades') r(c, side ? ex[0] - 1 : 6, hy + 6, side ? 4 : 8, 2, '#111318')
-    else if (L.anime) {
-      // big anime eyes: dark lash line, coloured iris, a bright highlight
-      for (const e of ex) {
-        r(c, e - (side ? 0 : 1) + (side ? 0 : (e < 9 ? 0 : 1)), hy + 5, 3, 1, '#1b1b24')
-        r(c, e - (side ? 0 : 1) + (side ? 0 : (e < 9 ? 0 : 1)), hy + 6, 3, 3, L.eyes || '#3a6ee8')
-        r(c, e - (side ? 0 : 1) + (side ? 0 : (e < 9 ? 0 : 1)), hy + 8, 3, 1, mix(L.eyes || '#3a6ee8', '#000000', 0.35))
-        r(c, e - (side ? 0 : 1) + (side ? 0 : (e < 9 ? 0 : 1)), hy + 6, 1, 1, '#ffffff')
-      }
-      if (L.blush) { r(c, 5 + side, hy + 9, 2, 1, '#ff9aa8'); r(c, 13 + side, hy + 9, 2, 1, '#ff9aa8') }
-    } else for (const e of ex) { r(c, e, hy + 6, 2, 2, '#1b1b24'); r(c, e, hy + 6, 1, 1, '#ffffff') }
-    if (L.beard) r(c, 6 + side, hy + 9, 8, 3, L.beard)
-    if (L.moustache) r(c, side ? (side > 0 ? 10 : 6) : 8, hy + 9, 4, 1, L.moustache)
-    if (!L.beard && !L.anime) r(c, side ? (side > 0 ? 11 : 7) : 9, hy + 9, 2, 1, mix(skin, '#8a3b3b', 0.45))
-    if (L.anime) r(c, side ? (side > 0 ? 11 : 7) : 9, hy + 10, 2, 1, '#b5444f')
-  }
-  // hats
-  const hc = L.hatColor || '#ffffff'
-  const hc2 = L.hatColor2 || '#d0242f'
-  switch (L.hat) {
-    case 'ghutra':
-      r(c, 3 + side, hy - 1, 14, 5, hc)
-      r(c, 3, hy + 3, 3, 11, hc); r(c, 14, hy + 3, 3, 11, hc)
-      if (dir === 'up') r(c, 3, hy + 3, 14, 11, hc)
-      for (let i = 4; i < 16; i += 3) r(c, i, hy + (i % 2), 1, 1, hc2)
-      r(c, 3 + side, hy + 1, 14, 2, '#1b1b22') // agal
-      break
-    case 'hijab':
-      r(c, 3 + side, hy - 1, 14, 5, hc)
-      r(c, 3, hy + 3, 3, 10, hc); r(c, 14, hy + 3, 3, 10, hc)
-      r(c, 5, hy + 11, 10, 3, hc)
-      if (dir === 'up') r(c, 3, hy + 3, 14, 11, hc)
-      break
-    case 'fedora':
-      r(c, 2 + side, hy + 1, 16, 2, hc)
-      r(c, 5 + side, hy - 4, 10, 5, hc)
-      r(c, 5 + side, hy - 1, 10, 1, hc2)
-      break
-    case 'chef':
-      r(c, 4 + side, hy - 1, 12, 3, '#f4f5f7')
-      r(c, 5 + side, hy - 7, 10, 7, '#ffffff')
-      r(c, 6 + side, hy - 7, 3, 2, '#f0f1f4')
-      break
-    case 'helmet':
-      r(c, 3 + side, hy - 2, 14, 2, '#a8dff2')
-      r(c, 2 + side, hy, 2, 12, '#a8dff2')
-      r(c, 16 + side, hy, 2, 12, '#a8dff2')
-      r(c, 4 + side, hy, 3, 3, '#ffffff')
-      if (dir === 'up') r(c, 4, hy, 12, 11, '#dfe3ea')
-      r(c, 2 + side, hy + 12, 16, 2, '#cfd5df')
-      break
-    case 'wizard':
-      r(c, 2 + side, hy + 1, 16, 2, hc)
-      r(c, 5 + side, hy - 2, 10, 3, hc)
-      r(c, 7 + side, hy - 5, 6, 3, hc)
-      r(c, 9 + side, hy - 7, 3, 2, hc)
-      r(c, 8 + side, hy - 1, 2, 2, hc2)
-      break
-    case 'headband':
-      r(c, 4 + side, hy + 3, 12, 2, hc)
-      break
-  }
-  if (L.extra === 'antenna') { r(c, 9, hy - 3, 2, 4, '#5f6b80'); r(c, 8, hy - 5, 4, 2, L.accent || '#46d0e8') }
 }
 
 let resolve = null // set by setLookResolver (avatars.js picks the character)
@@ -976,7 +777,8 @@ export function person(ctx, a, cx, by, t) {
   const fly = L.fly && !sit ? 7 + Math.round(Math.sin(t / 2) * 2) : 0
   const was = ctx.imageSmoothingEnabled
   ctx.imageSmoothingEnabled = false
-  ctx.drawImage(s, snap(cx) - 13, snap(by) - PH - HEAD - 1 - fly + (sit ? (a.sit.dy || 0) : 0))
+  // sprite: 1 outline unit + PAD + GW/2 to the middle; 1 + GTOP + GH to the feet
+  ctx.drawImage(s, snap(cx) - (1 + PAD + GW / 2) / 2, snap(by) - (1 + GTOP + GH) / 2 - fly + (sit ? (a.sit.dy || 0) : 0), s.width / 2, s.height / 2)
   ctx.imageSmoothingEnabled = was
 }
 
