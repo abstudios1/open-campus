@@ -1120,8 +1120,11 @@ function draw(now) {
     const padBottom = 110 / tz
     // while the Decorate panel is open on the left, keep the map out from under it
     const padLeft = decor.isActive() ? Math.min(324, canvas.clientWidth * 0.4) / tz : 0
-    const aw = vw - padLeft
-    tx = mw <= aw ? (mw - aw) / 2 - padLeft : Math.max(-padLeft, Math.min(mw - vw, me.rx * TILE + TILE / 2 - aw / 2 - padLeft))
+    // keep the map's right edge (where the entrance is) out from under the zoom buttons
+    const zcEl = document.getElementById('zoom-ctl')
+    const padRight = zcEl && !zcEl.hidden ? (zcEl.offsetWidth + 16) / tz : 0
+    const aw = vw - padLeft - padRight
+    tx = mw <= aw ? (mw - aw) / 2 - padLeft : Math.max(-padLeft, Math.min(mw - vw + padRight, me.rx * TILE + TILE / 2 - aw / 2 - padLeft))
     ty = mh + padTop + padBottom <= vh
       ? (mh - vh) / 2 + (padBottom - padTop) / 2
       : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
