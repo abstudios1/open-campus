@@ -17,8 +17,10 @@ import {ITEMS} from './decor-items.js'
 
 const T = 32
 const DEFAULTS = {everyMinutes: 30, lastsMinutes: 8, fadeSeconds: 60, darkness: 0.86}
-const SET = config.night === false ? null : {...DEFAULTS, ...(config.night || {})}
-const urlMode = new URLSearchParams(location.search).get('night') // now | off
+const urlMode = new URLSearchParams(location.search).get('night') // now | on | off
+// night: false in config.js turns it off; ?night=now or ?night=on still
+// shows it (to preview it, and for the automated test)
+const SET = config.night === false && urlMode !== 'now' && urlMode !== 'on' ? null : {...DEFAULTS, ...(config.night || {})}
 const ON = !!SET && urlMode !== 'off'
 const ALWAYS = urlMode === 'now'
 

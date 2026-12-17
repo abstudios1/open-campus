@@ -104,7 +104,7 @@ export default {
   // Night time: every `everyMinutes` the whole campus slowly goes dark for
   // `lastsMinutes`; rooms, desk screens, lamps, the fountain and the city's
   // windows glow through it. `darkness` is 0 (none) to 1 (pitch black).
-  // Add ?night=now to the address to see it, ?night=off to hide it.
+  // Add ?night=now to the address to see it (even when off), ?night=on for the normal schedule, ?night=off to hide it.
   // Set night: false to turn it off.
   night: false,
 
