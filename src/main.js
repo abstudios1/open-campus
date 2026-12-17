@@ -1064,9 +1064,12 @@ function mapPads() {
 function fitZoomFor(map) {
   const dpr = devicePixelRatio || 1
   const p = mapPads()
-  const z = Math.min(Math.max(
-    (canvas.clientWidth - p.left) / (map.w * TILE),
-    canvas.clientHeight / (map.h * TILE)), ZOOM_MAX_CSS)
+  const zw = (canvas.clientWidth - p.left) / (map.w * TILE)
+  const zh = canvas.clientHeight / (map.h * TILE)
+  // fill the screen; but when the whole office nearly fits, show all of it
+  // (a thin band beats cutting off the top or the sides)
+  const zc = Math.max(zw, zh)
+  const z = Math.min(Math.min(zw, zh) >= zc * 0.9 ? Math.min(zw, zh) : zc, ZOOM_MAX_CSS)
   // pixel art is crispest at whole screen pixels: snap up to one when it is
   // close, otherwise keep the exact size (drawn smoothly)
   if (PIXEL && dpr * z >= 1) {
