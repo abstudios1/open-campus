@@ -105,7 +105,7 @@ export default {
   // windows glow through it. `darkness` is 0 (none) to 1 (pitch black).
   // Add ?night=now to the address to see it, ?night=off to hide it.
   // Set night: false to turn it off.
-  night: {everyMinutes: 30, lastsMinutes: 8, fadeSeconds: 60, darkness: 0.86},
+  night: false,
 
   // -------------------------------------------------------------------------
   // Companies. Each one gets a building on the shared plaza and its own office
