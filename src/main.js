@@ -1,7 +1,7 @@
 import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
-import {paintMap, drawAvatar, drawThoughts, STEP_MS, TILE, PIXEL} from './render.js'
+import {paintMap, drawAvatar, drawThoughts, STEP_MS, START_MS, TILE, PIXEL, setPixelSnap} from './render.js'
 import {isAvatarId, isSkin, DEFAULT_AVATAR} from './avatars.js'
 import {createAvatarPicker} from './avatar-picker.js'
 import {watchForUpdates} from './update-check.js'
@@ -797,10 +797,6 @@ const KEYMAP = {
   w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right'
 }
 const DELTA = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]}
-// Walking is fast, so a quick tap of an arrow key moves exactly one tile:
-// after the first step, keep going only once the key has been held a moment.
-const TAP_HOLD_MS = 150
-const tap = {at: 0, steps: 0}
 const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
 
 addEventListener('keydown', e => {
@@ -815,7 +811,7 @@ addEventListener('keydown', e => {
   const dir = KEYMAP[e.key]
   if (dir) {
     e.preventDefault()
-    if (!keys.includes(dir)) { keys.push(dir); tap.at = performance.now(); tap.steps = 0 }
+    if (!keys.includes(dir)) keys.push(dir)
     me.path = []
     me.pendingSeat = null
   } else if ((e.key === '+' || e.key === '=') && !e.ctrlKey && !e.metaKey) {
@@ -847,8 +843,6 @@ function tryStep(now) {
   let dir = keys[keys.length - 1]
   let target = null
   if (dir) {
-    if (tap.steps && now - tap.at < TAP_HOLD_MS) return
-    tap.steps++
     target = [me.x + DELTA[dir][0], me.y + DELTA[dir][1]]
   } else if (me.path.length) {
     target = me.path.shift()
@@ -891,8 +885,13 @@ function stepTo(target, now) {
   me.from = [me.x, me.y]
   me.to = target
   // keep walking smoothly: the next step starts when the last one ended,
-  // not at the next screen frame, so the speed doesn't depend on frame rate
-  me.t0 = me.endAt && now - me.endAt < 40 ? me.endAt : now
+  // not at the next screen frame, so the speed doesn't depend on frame rate.
+  // Starting from standing still, the first tile speeds up gently (and a
+  // quick key tap, let go before that tile ends, moves just one tile).
+  const chain = me.chain || (me.endAt && now - me.endAt < 40)
+  me.t0 = chain ? me.endAt : now
+  me.dur = chain ? STEP_MS : START_MS
+  me.ease = !chain
   me.x = target[0]
   me.y = target[1]
 }
@@ -1073,16 +1072,35 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 
+// Move along the current step. When a step ends partway between two screen
+// frames, the next one starts right there in the same frame, so walking never
+// pauses on a tile (no stutter, even at high speed or on a slow phone).
+function advance(now) {
+  for (let i = 0; i < 8 && me.moving; i++) {
+    const t = (now - me.t0) / (me.dur || STEP_MS)
+    if (t < 1) {
+      const p = me.ease ? t * t : t // ease-in ends exactly at walking speed
+      me.rx = me.from[0] + (me.to[0] - me.from[0]) * p
+      me.ry = me.from[1] + (me.to[1] - me.from[1]) * p
+      return
+    }
+    const end = me.t0 + (me.dur || STEP_MS)
+    const map = me.map
+    me.rx = me.to[0]
+    me.ry = me.to[1]
+    me.endAt = end
+    arrive()
+    if (me.moving || me.map !== map) return
+    me.chain = true
+    try { tryStep(now) } finally { me.chain = false }
+  }
+}
+
 let lastFrame = 0
 function draw(now) {
   // local movement
-  if (me.moving) {
-    const t = Math.min(1, (now - me.t0) / STEP_MS)
-    me.rx = me.from[0] + (me.to[0] - me.from[0]) * t
-    me.ry = me.from[1] + (me.to[1] - me.from[1]) * t
-    if (t >= 1) { me.endAt = me.t0 + STEP_MS; arrive() }
-  }
-  if (!me.moving) tryStep(now)
+  if (me.moving) advance(now)
+  if (!me.moving) { tryStep(now); if (me.moving) advance(now) }
   if (!me.moving) settle()
 
   // remote smoothing: others glide at walking speed (a bit faster, to catch up),
@@ -1150,6 +1168,7 @@ function draw(now) {
   } else zoom = tz
   const k = dpr * zoom
   cam = {x: Math.round(tx * k) / k, y: Math.round(ty * k) / k}
+  setPixelSnap(k) // people snap to the same screen-pixel grid as the camera
   const vw = canvas.width / dpr / zoom
   const vh = canvas.height / dpr / zoom
 

@@ -16,6 +16,14 @@ export const STEP_MS = Math.round(140 / 3)
 // Leg-swing pace stays at the earlier step time, so fast walking doesn't
 // make legs flicker.
 const LEG_MS = Math.round(140 / 1.5)
+// The first tile from standing still: eases in over twice the step time, so it
+// ends exactly at full walking speed (no jolt).
+export const START_MS = STEP_MS * 2
+// People are placed on the same screen-pixel grid as the camera. Rounding them
+// to whole map pixels instead made them wobble against the view while walking.
+let snapK = 1
+export function setPixelSnap(k) { snapK = k > 0 ? k : 1; PX.setSnap(snapK) }
+const snap = v => Math.round(v * snapK) / snapK
 
 // 'pixel' (default): detailed pixel art (pixel.js). 'illustrated': the soft
 // drawn look below. Set `artStyle` in config.js.
@@ -954,8 +962,8 @@ export function lookOf(name) {
 const EMOTE_MS = 3500
 
 function drawPixelAvatar(ctx, a, now, opts) {
-  const cx = Math.round(a.rx * TILE + TILE / 2)
-  const by = Math.round(a.ry * TILE + TILE - 2) // feet
+  const cx = snap(a.rx * TILE + TILE / 2)
+  const by = snap(a.ry * TILE + TILE - 2) // feet
   if (!a.sit && (opts.near || opts.self)) {
     ctx.strokeStyle = opts.near ? 'rgba(34,192,122,.95)' : 'rgba(127,211,234,.9)'
     ctx.lineWidth = 2
