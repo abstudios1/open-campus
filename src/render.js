@@ -1136,14 +1136,14 @@ function micOff(ctx, x, y, c) {
 // (to dodge a neighbour's bubble). Returns the card's box {top, left, right, bottom}
 // (measureOnly: work that out without drawing).
 // Every colour and size lives here so a restyle only touches this function.
-const THOUGHT = {font: '500 11px Inter, system-ui, sans-serif', maxW: 120, lineH: 14, pad: 7, bg: 'rgba(255,255,255,.97)', line: 'rgba(60,40,110,.14)', text: '#2c2a3a'}
+const THOUGHT = {font: '600 15px Inter, system-ui, sans-serif', maxW: 190, lineH: 19, pad: 10, maxLines: 3, bg: 'rgba(255,255,255,.97)', line: 'rgba(60,40,110,.14)', text: '#2c2a3a'}
 export function drawThought(ctx, text, x, bottom, measureOnly, lift = 0) {
   const T = THOUGHT
   ctx.save()
   ctx.font = T.font
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  // wrap into at most 2 lines, ending in an ellipsis if it does not fit
+  // wrap into at most T.maxLines lines, ending in an ellipsis if it does not fit
   const lines = []
   let cur = ''
   for (const word of text.split(' ')) {
@@ -1152,27 +1152,27 @@ export function drawThought(ctx, text, x, bottom, measureOnly, lift = 0) {
     else { lines.push(cur); cur = word }
   }
   if (cur) lines.push(cur)
-  if (lines.length > 2) { lines.length = 2; lines[1] += '…' }
+  if (lines.length > T.maxLines) { lines.length = T.maxLines; lines[T.maxLines - 1] += '…' }
   for (let i = 0; i < lines.length; i++) {
     while (ctx.measureText(lines[i]).width > T.maxW && lines[i].length > 1) lines[i] = lines[i].slice(0, -2) + '…'
   }
   const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + T.pad * 2
   const h = lines.length * T.lineH + T.pad * 2 - 4
-  const by = bottom - 9 - h - lift
+  const by = bottom - 12 - h - lift
   const box = {top: by, left: x - w / 2, right: x + w / 2, bottom: by + h}
   if (measureOnly) { ctx.restore(); return box }
   // dots
   ctx.fillStyle = T.bg
   ctx.strokeStyle = T.line
   ctx.lineWidth = 1
-  for (const [dx, dy, r] of [[-4, -2.5, 2], [-1, -7, 3], ...(lift > 4 ? [[1, -7 - lift / 2, 3]] : [])]) {
+  for (const [dx, dy, r] of [[-5, -3, 2.5], [-1, -9, 3.5], ...(lift > 4 ? [[1, -9 - lift / 2, 3.5]] : [])]) {
     ctx.beginPath(); ctx.arc(x + dx, bottom + dy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
   }
   // card
   ctx.shadowColor = 'rgba(31,35,53,.12)'
   ctx.shadowBlur = 6
   ctx.shadowOffsetY = 2
-  ctx.beginPath(); ctx.roundRect(x - w / 2, by, w, h, 9); ctx.fill()
+  ctx.beginPath(); ctx.roundRect(x - w / 2, by, w, h, 12); ctx.fill()
   ctx.shadowColor = 'transparent'
   ctx.stroke()
   ctx.fillStyle = T.text
@@ -1195,7 +1195,7 @@ export function drawThoughts(ctx, list) {
     for (let i = 0; i < 6; i++) {
       const p = hits(drawThought(ctx, a.thought, x, bottom, true, lift))
       if (!p) break
-      lift = Math.max(lift + 1, bottom - 7 - p.top) // sit just above the bubble in the way
+      lift = Math.max(lift + 1, bottom - 9 - p.top) // sit just above the bubble in the way
     }
     placed.push(drawThought(ctx, a.thought, x, bottom, false, lift))
   }
