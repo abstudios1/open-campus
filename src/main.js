@@ -797,6 +797,10 @@ const KEYMAP = {
   w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right'
 }
 const DELTA = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]}
+// Walking is fast, so a quick tap of an arrow key moves exactly one tile:
+// after the first step, keep going only once the key has been held a moment.
+const TAP_HOLD_MS = 150
+const tap = {at: 0, steps: 0}
 const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
 
 addEventListener('keydown', e => {
@@ -811,7 +815,7 @@ addEventListener('keydown', e => {
   const dir = KEYMAP[e.key]
   if (dir) {
     e.preventDefault()
-    if (!keys.includes(dir)) keys.push(dir)
+    if (!keys.includes(dir)) { keys.push(dir); tap.at = performance.now(); tap.steps = 0 }
     me.path = []
     me.pendingSeat = null
   } else if ((e.key === '+' || e.key === '=') && !e.ctrlKey && !e.metaKey) {
@@ -843,6 +847,8 @@ function tryStep(now) {
   let dir = keys[keys.length - 1]
   let target = null
   if (dir) {
+    if (tap.steps && now - tap.at < TAP_HOLD_MS) return
+    tap.steps++
     target = [me.x + DELTA[dir][0], me.y + DELTA[dir][1]]
   } else if (me.path.length) {
     target = me.path.shift()
