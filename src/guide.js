@@ -79,8 +79,8 @@ const STEPS = [
     text: 'Show a short note above your head, like “In focus mode” or “Back at 3pm”, so people know what you are up to.'},
   {at: ['btn-more'], title: 'More',
     text: '<b>Change my avatar</b> (pick a character), <b>decorate this place</b>, upload your <b>company logo</b>, or <b>set yourself as away</b>.'},
-  {at: ['btn-help'], title: 'That’s it!',
-    text: 'Press <b>Help</b> any time to see this guide again. <b>Leave</b> (the red button) takes you out of the office.'},
+  {at: ['btn-help', 'btn-music'], title: 'That’s it!',
+    text: 'Press <b>Help</b> any time to see this guide again. <b>Music</b> (next to Help) plays or stops the calm study music. <b>Leave</b> (the red button) takes you out of the office.'},
 ]
 
 const SEEN_KEY = 'oc-guide-seen'

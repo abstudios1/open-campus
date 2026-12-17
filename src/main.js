@@ -15,6 +15,7 @@ import {createDominoes} from './dominoes.js'
 import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
 import {initGuide} from './guide.js'
+import {createMusic} from './music.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
 import {createMeeting} from './meeting.js'
 import {zombiesOn, drawZombie} from './zombies.js'
@@ -174,6 +175,7 @@ $('#join-form').onsubmit = async e => {
   savePrefs()
   $('#join-btn').disabled = true
   $('#join-btn').textContent = 'Joining…'
+  music.start() // the join press lets the browser play sound
   try {
     await enter()
   } catch (err) {
@@ -215,6 +217,7 @@ async function enter() {
   decor.startCloud()
   logos.startCloud()
   startCampusList()
+  music.mount($('#hud-top'))
   guide.firstTime()
 }
 
@@ -552,6 +555,7 @@ function computeNear() {
   }
   if (changed) { renderTiles(); keepAwake() }
   updateVolumes()
+  music.duck(want.size > 0)
 }
 const LEAVE_GRACE_MS = 2000
 
@@ -1607,6 +1611,7 @@ document.querySelectorAll('.emote').forEach(b => (b.onclick = () => {
 
 const thought = initThought({me, toast, onChange: () => profState?.set(profile())})
 const guide = initGuide()
+const music = createMusic()
 
 $('#btn-away').onclick = () => {
   me.away = !me.away
@@ -1651,7 +1656,7 @@ function toast(text, ms = 2500) {
 // Test hook (used by the automated browser test)
 window.__campus = {
   me, others, maps, decor, board, dominoes, logos, cleanProfile,
-  me, others, maps, decor, board, logos, meeting, cleanProfile, zombiesOn, nightLevel,
+  me, others, maps, decor, board, logos, meeting, cleanProfile, zombiesOn, nightLevel, music,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
