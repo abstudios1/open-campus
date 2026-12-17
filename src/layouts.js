@@ -112,7 +112,17 @@ export const LAYOUTS = {
       'WwwwTTTTTTwwwd,,,,,,,,,,,,,,dwwwwwwwwwwwwW',
       'Wwwwwwwwwwwww#,,,,,,,,,,,,,,#wwwwwwwwwwwwW',
       '#wwwwwwwwwwww#,,,,,,,,,,,,,,#wwwwwwwwwwSS#',
-      '####################11####################'
+      '##############,,,,,,,,,,,,,,##############',
+      '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+      '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+      '#####d#########d####11####d#########d#####',
+      '#####d#########d##########d#########d#####',
+      '#wDDwwDDww#wDDwwDDww##wDDwwDDww#wDDwwDDww#',
+      '#wwwwwwwww#wwwwwwwww##wwwwwwwww#wwwwwwwww#',
+      '#wwwwwwwww#wwwwwwwww##wwwwwwwww#wwwwwwwww#',
+      '#wwwwwwwww#wwwwwwwww##wwwwwwwww#wwwwwwwww#',
+      '#wwwwwwwww#wwwwwwwww##wwwwwwwww#wwwwwwwww#',
+      '##########################################'
     ],
     zones: [
       {name: 'Chill Zone', x: 1, y: 3, w: 12, h: 4},
@@ -122,7 +132,11 @@ export const LAYOUTS = {
       {name: 'Entrance', x: 14, y: 16, w: 14, h: 4},
       {name: 'Meeting Room', x: 29, y: 3, w: 12, h: 4, private: true},
       {name: 'Game Room', x: 29, y: 9, w: 12, h: 4},
-      {name: 'Break Room', x: 29, y: 15, w: 12, h: 5}
+      {name: 'Break Room', x: 29, y: 15, w: 12, h: 5},
+      {name: 'Office 1', x: 1, y: 25, w: 9, h: 5, private: true, custom: true},
+      {name: 'Office 2', x: 11, y: 25, w: 9, h: 5, private: true, custom: true},
+      {name: 'Office 3', x: 22, y: 25, w: 9, h: 5, private: true, custom: true},
+      {name: 'Office 4', x: 32, y: 25, w: 9, h: 5, private: true, custom: true}
     ],
     // pictures on the tall walls, drawn by the hall style
     art: [
