@@ -12,7 +12,7 @@ const URL_BASE = process.env.URL || 'http://localhost:4173/'
 const USERS = Number(process.env.USERS || 7)
 const CAP = Number(process.env.CAP || 3)
 const campus = 'test-' + Date.now()
-const url = `${URL_BASE}?campus=${campus}&relay=ws://localhost:8787&cap=${CAP}${process.env.MESH ? '&mesh=1' : ''}`
+const url = `${URL_BASE}?campus=${campus}&relay=ws://localhost:8787&plaza=city&hq=large&cap=${CAP}${process.env.MESH ? '&mesh=1' : ''}`
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 let failures = 0

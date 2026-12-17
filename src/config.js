@@ -29,6 +29,10 @@ export default {
   // Plazas hold up to this many buildings (max 12). With more companies than
   // that, buildings are grouped into districts, each with its own plaza.
   districtSize: 12,
+  // 'hall': the shared area is an indoor grand hall with shop-front entrances;
+  // 'city': streets and towers
+  // (?plaza=city or ?plaza=hall in the address overrides it)
+  plazaStyle: (typeof location !== 'undefined' && new URLSearchParams(location.search).get('plaza')) || 'hall',
 
   // Optional: your own Nostr relays for finding peers (more reliable than the
   // free public ones once you have many users). Example: ['wss://relay.example.com']
@@ -111,7 +115,8 @@ export default {
   //           company's initials.
   // -------------------------------------------------------------------------
   companies: [
-    {id: 'hq', name: 'Main Office', color: '#4f6bff', layout: 'large'},
+    // ?hq=large in the address shows the earlier office layout (used by the tests)
+    {id: 'hq', name: 'Main Office', color: '#4f6bff', layout: (typeof location !== 'undefined' && new URLSearchParams(location.search).get('hq')) || 'hall'},
     {id: 'northwind', name: 'Northwind Labs', color: '#f08a3c', layout: 'small', logo: 'logos/northwind.svg'},
     {id: 'cowork', name: 'Coworking Hub', color: '#22a874', layout: 'small'}
   ]

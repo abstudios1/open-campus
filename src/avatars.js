@@ -56,6 +56,20 @@ export const AVATARS = [
       hat: 'wizard', hatColor: '#5a3fa8', hatColor2: '#f2c94c', beard: '#d9d9e0'}},
   {id: 'robot', name: 'Robot',
     look: {outfit: 'robot', skin: '#b8c4d6', hair: '#9fb0c8', style: 'bald', shirt: '#9fb0c8', pants: '#7d8ca6', accent: '#46d0e8', extra: 'antenna'}},
+  // Original anime-style characters (big eyes, bright hair). Not based on
+  // any existing show's characters.
+  {id: 'anime-captain', name: 'Sky captain',
+    look: {anime: true, outfit: 'coat', hair: '#2fc4c4', style: 'wild', eyes: '#f0a020', shirt: '#ff7a2f', pants: '#2a3348', accent: '#ffd23f'}},
+  {id: 'anime-blade', name: 'Blade dancer',
+    look: {anime: true, outfit: 'gi', hair: '#8a5cf0', style: 'long', eyes: '#b04cff', shirt: '#fbf7f0', pants: '#c8323c', accent: '#c8323c', blush: true}},
+  {id: 'anime-scholar', name: 'Rune scholar',
+    look: {anime: true, outfit: 'coat', hair: '#ff7fb0', style: 'bob', eyes: '#3fa0ff', shirt: '#3157c8', pants: '#24306b', accent: '#ffd23f', blush: true}},
+  {id: 'anime-runner', name: 'Storm runner',
+    look: {anime: true, outfit: 'sporty', hair: '#ffb72f', style: 'twin', eyes: '#2fbf6a', shirt: '#ff4d6d', pants: '#20243a', blush: true}},
+  {id: 'anime-scout', name: 'Shadow scout',
+    look: {anime: true, outfit: 'cape', hair: '#2a3a7a', style: 'swept', eyes: '#e8453c', shirt: '#26262e', pants: '#1c1c24', accent: '#6b3fd0'}},
+  {id: 'anime-tamer', name: 'Beast tamer',
+    look: {anime: true, outfit: 'casual', hair: '#8a4a2a', style: 'wild', eyes: '#d98a2a', shirt: '#e8a020', pants: '#4a3b2f', hat: 'headband', hatColor: '#2fb5a8'}},
   {id: 'sporty', name: 'Sporty',
     look: {outfit: 'sporty', hair: '#2b2118', style: 'curly', shirt: '#22c07a', pants: '#1f2b45', hat: 'headband', hatColor: '#ffffff'}},
 ]

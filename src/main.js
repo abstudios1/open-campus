@@ -1221,7 +1221,7 @@ function draw(now) {
   const vh = canvas.height / dpr / zoom
 
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.fillStyle = PIXEL ? (map.kind === 'plaza' ? '#4f8a3d' : '#151a26') : map.kind === 'plaza' ? '#c3e4b1' : '#e7e3ef'
+  ctx.fillStyle = PIXEL ? (map.kind === 'plaza' && !map.indoor ? '#4f8a3d' : '#151a26') : map.kind === 'plaza' ? '#c3e4b1' : '#e7e3ef'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, -cam.x * dpr * zoom, -cam.y * dpr * zoom)
   const pic = getPainted(me.map)

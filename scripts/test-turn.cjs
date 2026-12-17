@@ -31,7 +31,7 @@ const isTurn = s => [].concat(s.urls).some(u => /^turns?:/.test(u))
   let asked = 0
   // Ana and Ben join with `extra` in the page address; `answer` plays the logins address.
   async function pair(label, extra, answer, wait = 20000, after) {
-    const url = `${URL_BASE}?campus=turn-${label}-${Date.now()}&relay=ws://localhost:8787&attrelay=ws://localhost:1${extra}`
+    const url = `${URL_BASE}?campus=turn-${label}-${Date.now()}&relay=ws://localhost:8787&plaza=city&hq=large&attrelay=ws://localhost:1${extra}`
     const pages = []
     for (const [name, x] of [['Ana', 20], ['Ben', 22]]) {
       const ctx = await browser.newContext({permissions: ['camera', 'microphone']})

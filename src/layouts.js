@@ -86,6 +86,102 @@ export const LAYOUTS = {
     ]
   },
 
+  // "Grand hall": a marble lobby with a crystal fountain, banners and a red
+  // carpet, and six rooms round it: chill zone, work space, library,
+  // meeting room, game room and break room. Made for the Grand hall style.
+  hall: {
+    theme: 'hall',
+    grid: [
+      '###WWWWWWWW#######WWWWWW##################',
+      '###WWWWWWWW#######WWWWWW##################',
+      '###WWWWWWWW#######WWWWWW##################',
+      '#wwwwwwwwwwww#,,,,,,,,,,,,,,#wwwwwwwwwwww#',
+      'Wwwwwwwwwwwww#,,,,,,,,,,,,,,#wwTTTTTTTTwwW',
+      'Wwwwwwwwwwwwwd,,,,,,,,,,,,,,dwwTTTTTTTTwwW',
+      '#wwwwwwwwwwww#,,,,,,,,,,,,,,#wwwwwwwwwwww#',
+      '##############,,,,,,,,,,,,,,##############',
+      '##############,,,,,,,,,,,,,,##############',
+      '#.DD..DD..DD.#,,,,,,,,,,,,,,#============#',
+      'W............#,,,,,,,,,,,,,,#============W',
+      'W.DD..DD..DD.d,,,,,,,,,,,,,,d============W',
+      '#............#,,,,,,,,,,,,,,#============#',
+      '##############,,,,,,,,,,,,,,##############',
+      '###################dddd###################',
+      '#wwwwwwwwwwww######dddd######wwwwwwwwwwww#',
+      'Wwwwwwwwwwwww#,,,,,,,,,,,,,,#wwwwwwwwwwwwW',
+      'WwwwTTTTTTwwwd,,,,,,,,,,,,,,dwwwwwwwwwwwwW',
+      'Wwwwwwwwwwwww#,,,,,,,,,,,,,,#wwwwwwwwwwwwW',
+      '#wwwwwwwwwwww#,,,,,,,,,,,,,,#wwwwwwwwwwSS#',
+      '##############,,,,,,,,,,,,,,##############',
+      '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+      '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+      '#####d#########d####11####d#########d#####',
+      '#####d#########d##########d#########d#####',
+      '#wDDwwDDww#wDDwwDDww##wDDwwDDww#wDDwwDDww#',
+      '#wwwwwwwww#wwwwwwwww##wwwwwwwww#wwwwwwwww#',
+      '#wwwwwwwww#wwwwwwwww##wwwwwwwww#wwwwwwwww#',
+      '#wwwwwwwww#wwwwwwwww##wwwwwwwww#wwwwwwwww#',
+      '#wwwwwwwww#wwwwwwwww##wwwwwwwww#wwwwwwwww#',
+      '##########################################'
+    ],
+    zones: [
+      {name: 'Chill Zone', x: 1, y: 3, w: 12, h: 4},
+      {name: 'Work Space', x: 1, y: 9, w: 12, h: 4},
+      {name: 'Library', x: 1, y: 15, w: 12, h: 5, private: true},
+      {name: 'Lobby', x: 14, y: 3, w: 14, h: 11},
+      {name: 'Entrance', x: 14, y: 16, w: 14, h: 4},
+      {name: 'Meeting Room', x: 29, y: 3, w: 12, h: 4, private: true},
+      {name: 'Game Room', x: 29, y: 9, w: 12, h: 4},
+      {name: 'Break Room', x: 29, y: 15, w: 12, h: 5},
+      {name: 'Office 1', x: 1, y: 25, w: 9, h: 5, private: true, custom: true},
+      {name: 'Office 2', x: 11, y: 25, w: 9, h: 5, private: true, custom: true},
+      {name: 'Office 3', x: 22, y: 25, w: 9, h: 5, private: true, custom: true},
+      {name: 'Office 4', x: 32, y: 25, w: 9, h: 5, private: true, custom: true}
+    ],
+    // pictures on the tall walls, drawn by the hall style
+    art: [
+      ['anime', 15, 2, 0], ['anime', 16, 2, 1], ['anime', 25, 2, 2], ['anime', 26, 2, 3], ['anime', 16, 15, 4], ['anime', 25, 15, 5],
+      ['citywin', 3, 7, 7], ['anime', 1, 7, 1], ['anime', 12, 7, 2],
+      ['shelves', 1, 13, 4], ['anime', 6, 13, 4], ['shelves', 8, 13, 4], ['anime', 12, 13, 3],
+      ['anime', 30, 0, 4], ['anime', 39, 0, 5], ['screen', 32, 0, 6],
+      ['bar', 31, 7, 4], ['dart', 36, 7], ['anime', 39, 7, 0],
+      ['anime', 38, 13, 1], ['anime', 40, 13, 2]
+    ],
+    decor: [
+      // lobby: painted art pieces (src/art.js, public/art/hall/)
+      ['pfountain', 18, 3], ['pstairs', 14, 3], ['pstairsr', 25, 3],
+      ['psconce', 17, 2], ['psconce', 24, 2],
+      ['plantern', 17, 6], ['plantern', 24, 6], ['pcaseblue', 14, 6], ['pcasepurple', 27, 6],
+      ['prugred', 14, 8], ['psofa3', 15, 8], ['parmchair', 14, 9], ['parmchair', 18, 9], ['pcoffeetable', 15, 9],
+      ['prugred', 23, 8], ['psofa3', 24, 8], ['parmchair', 23, 9], ['parmchair', 27, 9], ['pcoffeetable', 25, 9],
+      ['ppillar', 14, 12], ['ppillar', 27, 12], ['ppillar', 18, 12], ['ppillar', 23, 12],
+      // entrance
+      ['psconce', 18, 15], ['psconce', 23, 15],
+      ['panimehero', 17, 16], ['panimemage', 24, 16], ['predcarpet', 20, 16], ['panimecase', 14, 16], ['pcaseblue', 27, 16],
+      ['ppillar', 15, 16], ['ppillar', 26, 16], ['plantern', 18, 17], ['plantern', 23, 17],
+      ['pruground', 14, 17], ['pcoffeetable', 15, 18], ['pruground', 24, 17], ['pcoffeetable', 25, 18], 
+      // chill zone: bean bags on a green rug in front of the big window
+      ['rugp', 4, 4], ['roundtable', 6, 5], ['beanbag', 4, 5, 2], ['beanbag', 6, 4, 4], ['beanbag', 8, 5, 3],
+      ['mediadesk', 5, 3], ['pstandee', 1, 4], ['pcrystallamp', 10, 4], ['tallshelf', 11, 3], 
+      // work space
+      
+      // library
+      ['rug', 1, 16, 6], ['tallshelf', 1, 15], ['tallshelf', 2, 15], ['tallshelf', 3, 15], ['tallshelf', 9, 15], ['tallshelf', 10, 15],
+      ['bigstatue', 11, 15], ['roundtable', 11, 18], ['stool', 12, 18, 6], ['floorlamp', 1, 18], ['armchair', 1, 17, 5], 
+      // meeting room
+      
+      // game room
+      ['panimecase', 40, 12], ['pposter', 34, 8],
+      ['arcade', 29, 9, 3], ['arcade', 30, 9, 4], ['rugp', 32, 10], ['pooltable', 33, 11], ['beanbag', 30, 12, 2], ['beanbag', 37, 12, 3],
+      ['armchair', 39, 10, 2], 
+      // break room
+      ['pcrystallamp', 40, 18],
+      ['coffeebar', 29, 15], ['displaycase', 31, 15], ['displaycase', 33, 15], ['displaycase', 35, 15], ['cooler', 40, 16],
+      ['rugb8', 30, 17], ['roundtable', 32, 18], ['stool', 31, 18, 6], ['stool', 33, 18, 6], ['roundtable', 35, 18], ['stool', 34, 18, 6], ['stool', 36, 18, 6],
+      
+    ]
+  },
+
   small: {
     grid: [
       '###W##WW#####WWW###W#W##',
