@@ -146,6 +146,15 @@ Optional WhatsApp alerts: get a free key from CallMeBot (https://www.callmebot.c
   address to send every call through the relay (a way to test it) or
   `?turn=off` to switch it off. To try one login by hand:
   `node scripts/turn-probe.mjs turn:host:port USERNAME PASSWORD`.
+  The app says so on screen when it happens: if the campus list shows someone
+  in your office but your two devices never connected, or you are connected
+  and no sound arrives, a message explains it and what to try, and the People
+  list shows "No connection" next to their name.
+- **Music and calls.** The study music stops by itself while your microphone
+  is on near someone and comes back a few seconds after. A phone or laptop
+  speaker would otherwise feed it into the call: phones' echo cancelling does
+  not cover it, and the other person then hears your music as loud as a voice.
+  Muted, your music keeps playing (quieter while someone is near).
 - **Nothing is stored on a server.** No accounts, no database. Recent public
   messages are kept in each browser (and passed to newcomers by someone online);
   private messages and files go only to the person they are for and are gone
