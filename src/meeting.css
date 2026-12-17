@@ -1,7 +1,9 @@
 /* Meeting rooms (meeting.js): the room bar, the big meeting view, and the
    knock cards. Colours come from the variables in style.css. */
 
-#meet-bar { position: absolute; top: 12px; right: calc(var(--side) + 12px); z-index: 7;
+/* a second row under the top buttons (place name, people here, Help, Music),
+   so it never covers them */
+#meet-bar { position: absolute; top: 64px; left: 12px; z-index: 7;
   display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; border-radius: 18px; background: rgba(255,255,255,.96);
   box-shadow: 0 1px 2px rgba(31,35,53,.08), 0 10px 28px rgba(31,35,53,.16); border: 1px solid rgba(255,255,255,.9);
   font-size: 13px; color: var(--text); white-space: nowrap; animation: meet-in .25s var(--ease) both; max-width: calc(100% - var(--side) - 24px); }
@@ -30,7 +32,7 @@
 #meet-bar.locked .acts .lock { background: var(--danger); color: #fff; }
 
 /* Meeting view: everyone's video in a big grid over the map */
-#app.meeting-view #videos { top: 66px; bottom: 96px; padding: 16px; border-radius: 26px; pointer-events: auto;
+#app.meeting-view #videos { top: 118px; bottom: 96px; padding: 16px; border-radius: 26px; pointer-events: auto;
   background: rgba(17,21,34,.78); backdrop-filter: blur(8px); display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 14px;
   animation: meet-fade .25s var(--ease) both; z-index: 3; }
 @keyframes meet-fade { from { opacity: 0; } }
@@ -86,7 +88,7 @@
    The whiteboard in a meeting room: hangs on the left like a real one
    (aluminium frame, glossy white surface, a marker tray below), and the
    zoomed-in room shows to its right with the video tiles above it. */
-#app.wb-meeting #wb-panel.docked { top: 68px; bottom: 96px; left: 12px;
+#app.wb-meeting #wb-panel.docked { top: 118px; bottom: 96px; left: 12px;
   right: calc(var(--side) + (100% - var(--side)) * .38 + 4px);
   padding: 12px 12px 0; border-radius: 16px; border: 1px solid #a9b2bf; overflow: visible;
   background: linear-gradient(180deg, #f3f5f8 0%, #d9dee6 48%, #c7ced8 100%);
@@ -121,7 +123,7 @@
 #wb-panel.docked .wb-size.on { background: #fff; }
 
 /* video tiles sit above the room, to the right of the board */
-#app.wb-meeting #videos { left: calc((100% - var(--side)) * .62 + 4px); right: calc(var(--side) + 12px); top: 68px; justify-content: flex-start; }
+#app.wb-meeting #videos { left: calc((100% - var(--side)) * .62 + 4px); right: calc(var(--side) + 12px); top: 118px; justify-content: flex-start; }
 #app.wb-meeting .vtile { width: 120px; height: 90px; }
 
 @media (max-width: 900px) {
@@ -130,3 +132,6 @@
 }
 /* keep messages clear of the room bar */
 #app:has(#meet-bar:not([hidden])) #toast { top: auto; bottom: 104px; z-index: 9; }
+
+/* in a room on the map view, the video strip sits under the room bar */
+#app:has(#meet-bar:not([hidden])):not(.meeting-view):not(.wb-meeting) #videos { top: 116px; }

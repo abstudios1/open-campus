@@ -416,9 +416,13 @@ export function createMeeting({me, others, maps, board, toast, onWalk}) {
       const locked = isLocked(z)
       if (!n && !locked) continue
       const text = (locked ? 'Locked · ' : 'In use · ') + n + (n === 1 ? ' person' : ' people')
+      // right after the room's name tag (top-left), so it never covers the
+      // throne or desk that stands in the top-right of an office
+      ctx.font = '600 11px Inter, system-ui, sans-serif'
+      const nameW = ctx.measureText(zoneTitle(z)).width + 30
       ctx.font = '700 10px Inter, system-ui, sans-serif'
       const tw = ctx.measureText(text).width + 22
-      const x = (z.x + z.w) * TILE - tw - 7
+      const x = Math.min(z.x * TILE + 7 + nameW + 6, (z.x + z.w) * TILE - tw - 7)
       const y = z.y * TILE + 7
       ctx.fillStyle = locked ? 'rgba(220,64,84,.95)' : 'rgba(31,184,119,.95)'
       ctx.beginPath()
