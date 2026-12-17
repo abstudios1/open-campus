@@ -93,9 +93,9 @@ $('#campus-line').textContent = `Campus: "${campusId}" · peer-to-peer, no accou
 $('#in-name').value = prefs.name || ''
 
 const sel = $('#in-company')
-for (const c of config.companies) sel.add(new Option(c.name, c.id))
+for (const c of config.companies) if (!config.onlyOffice || c.id === config.onlyOffice) sel.add(new Option(c.name, c.id))
 sel.add(new Option('Guest (no company)', ''))
-sel.value = prefs.company ?? config.companies[0]?.id ?? ''
+sel.value = config.onlyOffice || (prefs.company ?? config.companies[0]?.id ?? '')
 // the closed "Company, avatar and colour" line says which company you'll join
 const showCompany = () => { $('#join-more-text').textContent = `${sel.selectedOptions[0]?.text || 'Guest'} · avatar and colour` }
 sel.addEventListener('change', showCompany)
@@ -188,7 +188,7 @@ $('#join-form').onsubmit = async e => {
 // Joining & networking
 // ---------------------------------------------------------------------------
 async function enter() {
-  const start = maps[me.company] || maps.plaza
+  const start = (config.onlyOffice && maps[config.onlyOffice]) || maps[me.company] || maps.plaza
   me.map = start.id
   const spot = freeSpotNear(start, start.spawn.x, start.spawn.y)
   me.x = me.rx = spot.x

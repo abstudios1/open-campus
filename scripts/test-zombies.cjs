@@ -4,7 +4,7 @@
 //   npm run relay  /  npm run build && npx vite preview  /  node scripts/test-zombies.cjs
 const {chromium} = require('playwright')
 const URL_BASE = process.env.URL || 'http://localhost:4173/'
-const base = `${URL_BASE}?campus=zombie-${Date.now()}&relay=ws://localhost:8787&plaza=city&hq=large&attrelay=ws://localhost:1`
+const base = `${URL_BASE}?campus=zombie-${Date.now()}&relay=ws://localhost:8787&plaza=city&hq=large&only=none&attrelay=ws://localhost:1`
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 let failures = 0
 const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!ok) failures++ }

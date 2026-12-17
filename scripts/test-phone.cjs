@@ -12,7 +12,7 @@ const URL_BASE = process.env.URL || 'http://localhost:4173/'
 const NOSTR = process.env.NOSTR || 'ws://localhost:7447'
 const SHOTS = process.env.SHOTS
 const campus = 'phone-' + Date.now()
-const url = `${URL_BASE}?campus=${campus}&relay=ws://localhost:8787&plaza=city&hq=large&attrelay=${NOSTR}`
+const url = `${URL_BASE}?campus=${campus}&relay=ws://localhost:8787&plaza=city&hq=large&only=none&attrelay=${NOSTR}`
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 let failures = 0
 const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!ok) failures++ }
@@ -43,7 +43,7 @@ async function waitFor(fn, ms = 15000) {
   check(await ph.isHidden('#avatar-choice') && await ph.isHidden('#in-company') && await ph.isHidden('#swatches'), 'company, avatar and colour are folded away')
   const joinBox = await ph.locator('#join-btn').boundingBox()
   check(joinBox && joinBox.y + joinBox.height < 915, 'Join button fits on the first phone screen, no scrolling')
-  check((await ph.textContent('#join-more summary')).includes('Main Office'), 'the folded line says which company you join')
+  check((await ph.textContent('#join-more summary')).includes('AB Studios'), 'the folded line says which company you join')
   if (SHOTS) await ph.screenshot({path: `${SHOTS}/1-phone-join.png`})
   await ph.click('#join-more summary')
   check(await ph.isVisible('#avatar-choice'), 'tapping it shows the avatars')
