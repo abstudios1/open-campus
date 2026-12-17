@@ -113,6 +113,8 @@ function buildHallPlaza(cfg, node) {
   put('prugred', 9, 8); put('psofa3', 10, 8); put('parmchair', 9, 9); put('parmchair', 13, 9); put('pcoffeetable', 10, 9)
   put('prugred', 28, 8); put('psofa3', 29, 8); put('parmchair', 28, 9); put('parmchair', 32, 9); put('pcoffeetable', 29, 9)
   put('ppillar', 15, 12); put('ppillar', 26, 12)
+  put('pcrystallamp', 9, 12); put('pcrystallamp', 32, 12); put('panimehero', 12, 4); put('panimemage', 29, 4)
+  put('pstandee', 8, 4); put('pposter', 1, 2); put('pposter', 36, 2)
   put('sign', 18, 11, 0, node.parentId ? node.name.split(' (')[0] : 'Welcome')
   put('noteboard', 23, 11, 0, 'Welcome! Walk up to someone to talk. Each glass door leads into a company office.')
   // café corner: stools round the tables
@@ -129,6 +131,7 @@ function buildHallPlaza(cfg, node) {
       put('ppillar', x0, y0 + 3)
       put('ppillar', x0 + 7, y0 + 3)
     }
+    put('panimecase', 19, y0 + 3); put('panimecase', 22, y0 + 3)
     put('psofa2', 20, y0 + 5); put('plantern', 19, y0 + 7); put('plantern', 22, y0 + 7)
 
   }

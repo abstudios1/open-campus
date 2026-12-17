@@ -61,7 +61,14 @@ const PIECES = [
   ['pstairsr', 'hall/stairs.webp', 'Stone stairs (other way)', 3, 3, 'floor', {fit: 'floor', flip: true}],
   ['predcarpet', 'hall/rugred.webp', 'Red carpet', 2, 4, 'floor', {fit: 'floor'}],
   ['pdoors', 'hall/doors.webp', 'Glass doors', 2, 1, 'wall', {sink: 2}],
-  ['psconce', 'hall/sconce.webp', 'Wall lamp', 1, 1, 'wall', {sink: -14}]
+  ['psconce', 'hall/sconce.webp', 'Wall lamp', 1, 1, 'wall', {sink: -14}],
+  // original anime-style pieces (our own characters)
+  ['panimehero', 'hall/anime_statue1.webp', 'Hero statue', 1, 1, 'obj', {sink: 4}],
+  ['panimemage', 'hall/anime_statue2.webp', 'Mage statue', 1, 1, 'obj', {sink: 4}],
+  ['pstandee', 'hall/anime_standee.webp', 'Anime standee', 1, 1, 'obj', {sink: 3}],
+  ['panimecase', 'hall/anime_case.webp', 'Figure case', 1, 1, 'obj', {sink: 4}],
+  ['pcrystallamp', 'hall/crystal_lamp.webp', 'Crystal lamp', 1, 1, 'obj', {sink: 3}],
+  ['pposter', 'hall/anime_poster.webp', 'Anime poster', 1, 1, 'wall', {sink: -6}]
 ]
 
 export function drawPiece(ctx, file, x, y, w, h, o = {}) {

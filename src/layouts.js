@@ -142,7 +142,7 @@ export const LAYOUTS = {
     art: [
       ['anime', 15, 2, 0], ['anime', 16, 2, 1], ['anime', 25, 2, 2], ['anime', 26, 2, 3], ['anime', 16, 15, 4], ['anime', 25, 15, 5],
       ['citywin', 3, 7, 7], ['anime', 1, 7, 1], ['anime', 12, 7, 2],
-      ['shelves', 1, 13, 4], ['landscape', 5, 13, 3], ['shelves', 8, 13, 4], ['anime', 12, 13, 3],
+      ['shelves', 1, 13, 4], ['anime', 6, 13, 4], ['shelves', 8, 13, 4], ['anime', 12, 13, 3],
       ['anime', 30, 0, 4], ['anime', 39, 0, 5], ['screen', 32, 0, 6],
       ['bar', 31, 7, 4], ['dart', 36, 7], ['anime', 39, 7, 0],
       ['anime', 38, 13, 1], ['anime', 40, 13, 2]
@@ -157,12 +157,12 @@ export const LAYOUTS = {
       ['ppillar', 14, 12], ['ppillar', 27, 12], ['ppillar', 18, 12], ['ppillar', 23, 12],
       // entrance
       ['psconce', 18, 15], ['psconce', 23, 15],
-      ['pstatue', 17, 16], ['pstatue2', 24, 16], ['predcarpet', 20, 16], ['pcasegreen', 14, 16], ['pcaseblue', 27, 16],
+      ['panimehero', 17, 16], ['panimemage', 24, 16], ['predcarpet', 20, 16], ['panimecase', 14, 16], ['pcaseblue', 27, 16],
       ['ppillar', 15, 16], ['ppillar', 26, 16], ['plantern', 18, 17], ['plantern', 23, 17],
       ['pruground', 14, 17], ['pcoffeetable', 15, 18], ['pruground', 24, 17], ['pcoffeetable', 25, 18], 
       // chill zone: bean bags on a green rug in front of the big window
-      ['rugg', 4, 4], ['roundtable', 6, 5], ['beanbag', 4, 5, 2], ['beanbag', 6, 4, 4], ['beanbag', 8, 5, 3],
-      ['mediadesk', 5, 3], ['tallshelf', 11, 3], 
+      ['rugp', 4, 4], ['roundtable', 6, 5], ['beanbag', 4, 5, 2], ['beanbag', 6, 4, 4], ['beanbag', 8, 5, 3],
+      ['mediadesk', 5, 3], ['pstandee', 1, 4], ['pcrystallamp', 10, 4], ['tallshelf', 11, 3], 
       // work space
       
       // library
@@ -171,9 +171,11 @@ export const LAYOUTS = {
       // meeting room
       
       // game room
+      ['panimecase', 40, 12], ['pposter', 34, 8],
       ['arcade', 29, 9, 3], ['arcade', 30, 9, 4], ['rugp', 32, 10], ['pooltable', 33, 11], ['beanbag', 30, 12, 2], ['beanbag', 37, 12, 3],
       ['armchair', 39, 10, 2], 
       // break room
+      ['pcrystallamp', 40, 18],
       ['coffeebar', 29, 15], ['displaycase', 31, 15], ['displaycase', 33, 15], ['displaycase', 35, 15], ['cooler', 40, 16],
       ['rugb8', 30, 17], ['roundtable', 32, 18], ['stool', 31, 18, 6], ['stool', 33, 18, 6], ['roundtable', 35, 18], ['stool', 34, 18, 6], ['stool', 36, 18, 6],
       

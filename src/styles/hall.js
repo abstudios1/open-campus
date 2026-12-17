@@ -533,11 +533,12 @@ function after(ctx, map) {
     const s = stack(map, x, y)
     if (!s.face) continue
     const gr = ctx.createLinearGradient(0, (y + 1) * T, 0, (y + 4) * T)
-    gr.addColorStop(0, 'rgba(255,250,225,.30)'); gr.addColorStop(1, 'rgba(255,250,225,0)')
+    gr.addColorStop(0, 'rgba(150,170,255,.22)'); gr.addColorStop(1, 'rgba(150,170,255,0)')
     ctx.fillStyle = gr
     ctx.fillRect(x * T - 6, (y + 1) * T, T + 12, 3 * T)
   }
   // warm lamps on the tall faces, between windows and pictures
+  const glows = []
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
     if (g[y][x] !== '#' || isWall(g[y + 1]?.[x]) || g[y + 1]?.[x] == null) continue
     const s = stack(map, x, y)
@@ -547,6 +548,7 @@ function after(ctx, map) {
     if (busy) continue
     const h = (s.bot + 1 - s.top) * T
     lamp(ctx, x * T + 16, s.top * T + CAP + Math.min(26, h * 0.4))
+    glows.push([x * T + 16, s.top * T + CAP + Math.min(26, h * 0.4), 70, 'warm'])
   }
   // soft shade in room corners
   for (const z of map.zones || []) {
@@ -558,11 +560,39 @@ function after(ctx, map) {
     ctx.fillStyle = gr
     ctx.fillRect(z.x * T, z.y * T, z.w * T, z.h * T)
   }
+  evening(ctx, map, glows)
+}
+
+// Evening mood: the hall a shade darker, with warm pools of light round the
+// lamps and lanterns and a cool glow from the fountain and display cases.
+const GLOW = {
+  psconce: [16, 8, 90, 'warm'], plantern: [16, 0, 80, 'warm'], ppillar: [16, 0, 70, 'warm'], floorlamp: [16, 0, 80, 'warm'],
+  pfountain: [96, 50, 150, 'cool'], pcaseblue: [16, 4, 55, 'cool'], pcasegreen: [16, 4, 55, 'cool'], pcasepurple: [16, 4, 55, 'violet'],
+  panimecase: [16, 4, 55, 'violet'], pcrystallamp: [16, 0, 90, 'violet']
+}
+const TINT = {warm: '255,190,110', cool: '120,220,255', violet: '190,140,255'}
+function evening(ctx, map, glows) {
+  ctx.save()
+  ctx.fillStyle = 'rgba(16,20,52,.30)'
+  ctx.fillRect(0, 0, map.w * T, map.h * T)
+  for (const d of map.decor || []) {
+    const gl = GLOW[d.k]
+    if (gl) glows.push([d.x * T + gl[0], d.y * T + gl[1], gl[2], gl[3]])
+  }
+  ctx.globalCompositeOperation = 'lighter'
+  for (const [x, y, rad, kind] of glows) {
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, rad)
+    gr.addColorStop(0, `rgba(${TINT[kind]},.30)`); gr.addColorStop(0.5, `rgba(${TINT[kind]},.10)`); gr.addColorStop(1, `rgba(${TINT[kind]},0)`)
+    ctx.fillStyle = gr
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2)
+  }
+  ctx.restore()
 }
 
 const decor = {
   beanbag: (ctx, x, y, o) => {
-    const c = o?.tint || '#3fae6a'
+    let c = o?.tint || '#7a4fd0'
+    { const n = parseInt(c.slice(1), 16); const R = n >> 16, G = (n >> 8) & 255, B = n & 255; if (G > R + 10 && G >= B - 10) c = '#7a4fd0' } // no green in the hall
     shadow(ctx, x + 16, y + 29, 15, 3)
     blob(ctx, x + 16, y + 20, 16, 12, K.ol)
     blob(ctx, x + 16, y + 20, 15, 11, mix(c, '#000000', 0.25))
