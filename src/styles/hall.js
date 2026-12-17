@@ -532,6 +532,7 @@ function after(ctx, map) {
     else if (k === 'bar') bar(ctx, map, x, y, w || 2)
     else if (k === 'bannerc') banner(ctx, map, x, y, 2)
   }
+  redrawDesks(ctx, map)
   const used = new Set((map.art || []).flatMap(([k, x, y, w]) => Array.from({length: k === 'banner' || k === 'bannerc' || k === 'anime' || k === 'dart' ? 1 : (w || 2)}, (_, i) => x + i + ',' + y)))
   // daylight pools under the big windows
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
@@ -599,8 +600,84 @@ function evening(ctx, map, glows) {
   ctx.restore()
 }
 
+// ------------------------------------------------- painted furniture
+// Desks, meeting tables and the side-room furniture use painted pictures
+// (public/art/hall/), drawn at half their pixel size like the other pieces.
+const F = SURFACES.furniture
+function pic(ctx, file, cx, by, scale = 1, flip = false) {
+  const img = artImage(file)
+  if (!img) return false
+  const w = img.naturalWidth / 2 * scale
+  const h = img.naturalHeight / 2 * scale
+  ctx.save()
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+  if (flip) { ctx.translate(Math.round(cx + w / 2), Math.round(by - h)); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, w, h) }
+  else ctx.drawImage(img, Math.round(cx - w / 2), Math.round(by - h), w, h)
+  ctx.restore()
+  return true
+}
+const seatFloor = ch => ch === '.' || ch === '=' || ch === 'w' || ch === ','
+// a run of desks (DD) is one painted desk with two screens; its chair stands
+// on each seat tile below
+function desk(ctx, map, x, y) {
+  const g = map.grid
+  if (!artImage(F.desk)) return PX.desk(ctx, map, x, y)
+  if (g[y][x - 1] !== 'D') {
+    let n = 1
+    while (g[y][x + n] === 'D') n++
+    shadow(ctx, x * T + n * T / 2, (y + 1) * T - 1, n * T / 2, 3)
+    pic(ctx, F.desk, x * T + n * T / 2, (y + 1) * T + 3, n / 2)
+  }
+  if (seatFloor(g[y + 1]?.[x])) { shadow(ctx, x * T + 16, (y + 2) * T - 4, 9, 2); pic(ctx, F.chair, x * T + 16, (y + 2) * T - 2, 0.62) }
+}
+// screens of a desk against a wall would hide behind the wall pictures,
+// so after() draws those desks again on top
+const lateDesk = (map, x, y) => isWall(map.grid[y - 1]?.[x]) && map.grid[y][x - 1] !== 'D'
+function redrawDesks(ctx, map) {
+  const g = map.grid
+  if (!artImage(F.desk)) return
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+    if (g[y][x] !== 'D' || !lateDesk(map, x, y)) continue
+    let n = 1
+    while (g[y][x + n] === 'D') n++
+    pic(ctx, F.desk, x * T + n * T / 2, (y + 1) * T + 3, n / 2)
+  }
+}
+// a block of T tiles is one long painted table with chairs round it
+function table(ctx, map, x, y) {
+  const g = map.grid
+  if (map.kind === 'plaza' || !artImage(F.table)) return PX.table(ctx, map, x, y)
+  if (g[y][x - 1] === 'T' || g[y - 1]?.[x] === 'T') return
+  let w = 1
+  let h = 1
+  while (g[y][x + w] === 'T') w++
+  while (g[y + h]?.[x] === 'T') h++
+  for (let i = 0; i < w; i++) if (seatFloor(g[y - 1]?.[x + i])) pic(ctx, F.chair, (x + i) * T + 16, y * T + 6, 0.62)
+  shadow(ctx, (x + w / 2) * T, (y + h) * T - 2, w * T / 2, 5)
+  const img = artImage(F.table)
+  ctx.save()
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, x * T - 4, y * T - 14, w * T + 8, h * T + 18)
+  ctx.restore()
+  for (let i = 0; i < w; i++) if (seatFloor(g[y + h]?.[x + i])) { shadow(ctx, (x + i) * T + 16, (y + h + 1) * T - 4, 9, 2); pic(ctx, F.chair, (x + i) * T + 16, (y + h + 1) * T - 2, 0.62) }
+}
+// decorations drawn from a painted picture: [file, scale, sink, footprint w]
+const painted = (file, scale = 1, sink = 3, w = 1) => (ctx, x, y) => {
+  shadow(ctx, x + w * 16, y + 30, w * 13, 3)
+  pic(ctx, file, x + w * 16, y + T + sink, scale)
+}
+
 const decor = {
+  tallshelf: painted(F.bookshelf, 1, 2),
+  coffeebar: painted(F.coffeebar, 1, 3, 2),
+  cooler: painted(F.fridge, 1, 3),
+  roundtable: painted(F.cafetable, 1, 2),
+  stool: painted(F.stool, 1, 0),
+  armchair: painted(F.armchair, 1, 2),
+  floorlamp: painted(F.lamp, 1, 2),
+  pooltable: painted(F.pool, 1.3, 6, 2),
   beanbag: (ctx, x, y, o) => {
+    if (artImage(F.beanbag)) { shadow(ctx, x + 16, y + 29, 15, 3); pic(ctx, F.beanbag, x + 16, y + T + 1); return }
     let c = o?.tint || '#7a4fd0'
     { const n = parseInt(c.slice(1), 16); const R = n >> 16, G = (n >> 8) & 255, B = n & 255; if (G > R + 10 && G >= B - 10) c = '#7a4fd0' } // no green in the hall
     shadow(ctx, x + 16, y + 29, 15, 3)
@@ -625,20 +702,8 @@ const decor = {
     r(ctx, x + 5, y + 11, 22, 18, mix(c, '#000000', 0.15)); r(ctx, x + 5, y + 11, 3, 18, mix(c, '#ffffff', 0.2))
     r(ctx, x + 12, y + 18, 8, 6, '#141826'); r(ctx, x + 13, y + 20, 6, 1, '#e3b54f')
   },
-  pooltable: (ctx, x, y) => {
-    shadow(ctx, x + 32, y + 31, 32, 3)
-    r(ctx, x + 5, y + 24, 4, 7, K.ol); r(ctx, x + 55, y + 24, 4, 7, K.ol)
-    ob(ctx, x, y - 4, 64, 30, '#5a3520')
-    r(ctx, x + 1, y - 3, 62, 3, '#8a5a35')
-    r(ctx, x + 5, y + 1, 54, 19, '#1f8a56')
-    r(ctx, x + 5, y + 1, 54, 2, '#16683f'); r(ctx, x + 5, y + 1, 2, 19, '#16683f')
-    for (const [a, b] of [[4, 0], [30, -1], [56, 0], [4, 18], [30, 19], [56, 18]]) r(ctx, x + a, y + b, 4, 4, K.ol)
-    for (const [a, b, c] of [[18, 10, '#ffffff'], [40, 8, '#e8453c'], [44, 11, '#ffd23f'], [40, 14, '#3a6ee8'], [47, 8, '#1c1c1c'], [47, 14, '#7a4fd0']]) { r(ctx, x + a, y + b, 3, 3, c); r(ctx, x + a, y + b, 1, 1, '#ffffff') }
-    r(ctx, x + 6, y + 11, 13, 1, '#d8b07a')
-    r(ctx, x, y + 21, 64, 5, '#3a2214')
-  },
   plant: (ctx, x, y) => plant(ctx, x + 16, y + 30),
   tallplant: (ctx, x, y) => plant(ctx, x + 16, y + 30, true)
 }
 
-export default {id: 'hall', scale: 2, floor, wall, doorway, exitDoor, sofa, plant, decor, beforeDecor, after}
+export default {id: 'hall', scale: 2, floor, wall, doorway, exitDoor, sofa, plant, desk, table, decor, beforeDecor, after}
