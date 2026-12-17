@@ -1229,6 +1229,17 @@ function draw(now) {
     ty = mh + padTop + padBottom <= vh
       ? (mh - vh) / 2 + (padBottom - padTop) / 2
       : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
+    if (fitOn) {
+      // the office fills the screen and runs under the top bar and toolbar,
+      // but never leave yourself hidden under them: when you stand in the
+      // bottom or top row the view slides just enough to show you
+      const topLimit = pads.top / tz
+      const bottomLimit = pads.bottom / tz
+      const head = me.ry * TILE - TILE * 1.6 // name tag and head
+      const feet = (me.ry + 1) * TILE + TILE * 0.3
+      if (feet > ty + vh - bottomLimit) ty = Math.min(feet - vh + bottomLimit, mh - vh + bottomLimit)
+      if (head < ty + topLimit) ty = Math.max(head - topLimit, -topLimit)
+    }
   }
   // glide between the normal view and the zoomed-in room
   const key = focus ? me.map + '#' + focus.zone.name : fitOn ? 'fit#' + me.map : 'zoom' + zoomStep
@@ -1373,9 +1384,10 @@ canvas.addEventListener('click', e => {
   if (decor.click(x, y)) return
   if (board.click(x, y)) return
   if (dominoes.click(x, y)) return
-  // clicking your own character opens the avatar picker
-  if (!me.sit && !me.path.length && x === me.x && (y === me.y || y === me.y - 1)) { avatarPicker.open(); return }
   const map = maps[me.map]
+  // clicking your own character opens the avatar picker (its head reaches the
+  // tile above, unless that tile is a seat: then the click sits you there)
+  if (!me.sit && !me.path.length && x === me.x && (y === me.y || (y === me.y - 1 && !seatAt(map, x, y)))) { avatarPicker.open(); return }
   me.pendingSeat = null
   // clicking a seat walks you there and sits you down
   const seat = seatAt(map, x, y)
