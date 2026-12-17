@@ -1055,19 +1055,19 @@ function mapPads() {
     right: zcEl && !zcEl.hidden ? zcEl.offsetWidth + 16 : 0
   }
 }
+// The office fills the whole screen (no empty bands at the sides or top):
+// the side that fits first decides, and the rest scrolls as you walk.
 function fitZoomFor(map) {
   const dpr = devicePixelRatio || 1
   const p = mapPads()
-  const m = 8
-  const z = Math.min(
-    (canvas.clientWidth - p.left - p.right - m * 2) / (map.w * TILE),
-    (canvas.clientHeight - p.top - p.bottom - m * 2) / (map.h * TILE),
-    ZOOM_MAX_CSS)
-  // pixel art is crispest at whole screen pixels: snap down to one when it
-  // costs little room, otherwise keep the exact fit (drawn smoothly)
+  const z = Math.min(Math.max(
+    (canvas.clientWidth - p.left) / (map.w * TILE),
+    canvas.clientHeight / (map.h * TILE)), ZOOM_MAX_CSS)
+  // pixel art is crispest at whole screen pixels: snap up to one when it is
+  // close, otherwise keep the exact size (drawn smoothly)
   if (PIXEL && dpr * z >= 1) {
-    const whole = Math.floor(dpr * z + 1e-6) / dpr
-    if (whole >= z * 0.9) return whole
+    const whole = Math.ceil(dpr * z - 1e-6) / dpr
+    if (whole <= z * 1.1 && whole <= ZOOM_MAX_CSS) return whole
   }
   return Math.max(0.12, z)
 }
@@ -1114,8 +1114,8 @@ function showZoom() {
   if (!el) return
   const lvl = el.querySelector('.zoom-level')
   const indoors = fitsHere()
-  lvl.textContent = fitOn ? 'All' : Math.round((zoomFor(zoomStep) / baseZoom) * 100) + '%'
-  lvl.title = indoors ? 'Show the whole place (0)' : 'Back to normal size (0)'
+  lvl.textContent = fitOn ? 'Full' : Math.round((zoomFor(zoomStep) / baseZoom) * 100) + '%'
+  lvl.title = indoors ? 'Fill the screen with the office (0)' : 'Back to normal size (0)'
   lvl.setAttribute('aria-label', lvl.title)
   el.querySelector('.zoom-in').disabled = fitOn ? isNaN(stepFrom(fitZoom, 1)) : !zoomOk(zoomStep + 1)
   el.querySelector('.zoom-out').disabled = fitOn ? isNaN(stepFrom(fitZoom, -1)) : !zoomOk(zoomStep - 1)
@@ -1211,10 +1211,12 @@ function draw(now) {
     // leave room for the video strip (top), toolbar (bottom), the Decorate
     // panel (left, while open) and the zoom buttons (right, where the entrance is)
     const pads = mapPads()
-    const padTop = pads.top / tz
-    const padBottom = pads.bottom / tz
+    // filling the screen: the office runs under the bars and buttons, with
+    // no empty bands around it
+    const padTop = fitOn ? 0 : pads.top / tz
+    const padBottom = fitOn ? 0 : pads.bottom / tz
     const padLeft = pads.left / tz
-    const padRight = pads.right / tz
+    const padRight = fitOn ? 0 : pads.right / tz
     const aw = vw - padLeft - padRight
     tx = mw <= aw ? (mw - aw) / 2 - padLeft : Math.max(-padLeft, Math.min(mw - vw + padRight, me.rx * TILE + TILE / 2 - aw / 2 - padLeft))
     ty = mh + padTop + padBottom <= vh
