@@ -228,6 +228,7 @@ async function enter() {
 // ---------------------------------------------------------------------------
 let inGame = false
 let attendanceReady = false
+let joinedAt = 0 // when we last joined the place we are in (see checkReach)
 
 async function enterArea(mapId, {copy = 0} = {}) {
   const token = ++areaToken
@@ -254,6 +255,7 @@ async function enterArea(mapId, {copy = 0} = {}) {
   if (token !== areaToken) { joined.close().catch(() => {}); return }
   room = joined.room
   area = {id: mapId, copy: joined.copy, close: joined.close}
+  joinedAt = Date.now()
   wireRoom(room)
   setStatus(null)
   updateHud()
@@ -465,10 +467,17 @@ function netError(err) {
 // relay server gets around (src/turn.js). Say so once per person, with what
 // to try, and mark them in the People list.
 // ---------------------------------------------------------------------------
-const CONNECT_WAIT_MS = 20000 // how long two devices get to connect before we say they can't
+// How long two devices get to connect before we say they can't. When a first
+// try gets lost, the app joins the place again by itself after 15 to 20
+// seconds (see HEAL_DELAYS below) and that second try needs a few seconds too.
+// The message must not come before all of that had its chance, or it would
+// blame a network for what was only a slow start.
+const CONNECT_WAIT_MS = 35000
+const REJOIN_WAIT_MS = 12000 // …and never sooner than this after we joined the place (again)
 const SOUND_WAIT_MS = 10000 // how long sound may stay away from someone we should hear
 const WHAT_TO_TRY = 'Try this: both of you on the same Wi-Fi, or one of you switches between Wi-Fi and mobile data.'
 const noLink = new Map() // pid -> {since, at0, told}: in this place, but not connected to us
+const wasBlocked = new Map() // pid -> {name, at}: people we said we could not connect to
 let noLinkArea = ''
 
 // People the campus list places in this very place whom we are not connected to.
@@ -491,6 +500,18 @@ function checkReach() {
   const pids = new Set(list.map(p => p.pid))
   let changed = false
   for (const [pid, t] of noLink) if (!pids.has(pid)) { noLink.delete(pid); changed ||= t.told } // connected, or gone
+  // Someone we could not reach got through after all (they changed network,
+  // or came in again): say so, it is the news both were waiting for.
+  if (wasBlocked.size) {
+    const linked = new Set([...others.values()].map(o => o.pid).filter(Boolean))
+    for (const [pid, w] of wasBlocked) {
+      if (linked.has(pid)) {
+        wasBlocked.delete(pid)
+        toast(`${w.name} is connected now`, 5000)
+        sysMsg(`${w.name} is connected now. Stand next to each other to talk.`)
+      } else if (now - w.at > 30 * 60000) wasBlocked.delete(pid)
+    }
+  }
   let waiting = false
   for (const p of list) {
     let t = noLink.get(p.pid)
@@ -500,9 +521,10 @@ function checkReach() {
     // Proof they are really here now: a newer note than the one we first saw.
     // (The first one can be left over from someone who has just closed the page.)
     const alive = p.at > t.at0
-    if (!alive || now - t.since < CONNECT_WAIT_MS) continue
+    if (!alive || now - t.since < CONNECT_WAIT_MS || now - joinedAt < REJOIN_WAIT_MS) continue
     t.told = true
     changed = true
+    wasBlocked.set(p.pid, {name: p.name, at: now})
     console.warn('[network] in the same place but not connected:', p.name)
     toast(`Can't connect to ${p.name}: a network is blocking direct calls. Open Chat to see what to try.`, 9000)
     sysMsg(`${p.name} is in ${maps[me.map]?.name || 'this place'} too, but your two devices could not connect, so you cannot see or hear each other. ` +
