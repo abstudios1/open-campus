@@ -37,8 +37,8 @@ async function waitFor(fn, ms = 15000) { const t = Date.now(); while (Date.now()
   await a.keyboard.up('ArrowRight')
   const tiles = (await me(a)).x - x0
   const perSec = tiles / 1.5
-  console.log(`walked ${tiles} tiles in 1.5 s = ${perSec.toFixed(1)} tiles/s (was about 7)`)
-  check(perSec > 9 && perSec < 12.5, 'walking is about 1.5x faster than before')
+  console.log(`walked ${tiles} tiles in 1.5 s = ${perSec.toFixed(1)} tiles/s (was about 10.7)`)
+  check(perSec > 18 && perSec < 24, 'walking is about 2x faster than before (about 21 tiles/s)')
 
   // others see you arrive where you stopped, smoothly and soon
   const end = await me(a)

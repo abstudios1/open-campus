@@ -23,6 +23,8 @@
 // replace this file: main.js only uses the small `room` API below
 // (makeUserState, makeAction, addStream, onPeerJoin, ...).
 
+import {turnServers} from './turn.js'
+
 const MAX_COPIES = 500
 
 let trystero = null
@@ -52,6 +54,7 @@ export async function joinArea({config, campusId, areaId, copy, relayUrl, capaci
   const {joinRoom, scale} = await lib(relayUrl)
   const start = copy || Math.max(1, lastFull(campusId, areaId) + 1)
   const n = Math.min(MAX_COPIES, start)
+  const turn = await turnServers(config)
   const base = {
     appId: config.appId,
     identity: 'none',
@@ -59,7 +62,9 @@ export async function joinArea({config, campusId, areaId, copy, relayUrl, capaci
     // maxDirectPeers: 0 turns scale() off (everyone connects to everyone)
     ...(!mesh && config.maxDirectPeers !== 0 ? {use: [scale({maxDirectPeers: config.maxDirectPeers || 8})]} : {}),
     ...(config.campusPassword ? {password: config.campusPassword} : {}),
-    ...(config.turnServers?.length ? {turnConfig: config.turnServers} : {})
+    ...(turn.length ? {turnConfig: turn} : {}),
+    // ?ice=relay sends every call through the relay server only (to test it)
+    ...(new URLSearchParams(location.search).get('ice') === 'relay' ? {rtcConfig: {iceTransportPolicy: 'relay'}} : {})
   }
   const relayConfig = relayUrl
     ? {urls: [relayUrl]}

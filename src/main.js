@@ -6,6 +6,7 @@ import {isAvatarId, isSkin, DEFAULT_AVATAR} from './avatars.js'
 import {createAvatarPicker} from './avatar-picker.js'
 import {watchForUpdates} from './update-check.js'
 import {joinArea} from './net.js'
+import {turnServers} from './turn.js'
 import {initAttendance, attendanceLabel, attachAttendance} from './attendance.js'
 import {createDecor} from './decor.js'
 import {zoneTitle} from './decor-items.js'
@@ -17,6 +18,8 @@ import {initGuide} from './guide.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
 import {createMeeting} from './meeting.js'
 import {zombiesOn, drawZombie} from './zombies.js'
+import {startPresence, presenceId} from './presence-cloud.js'
+import {isMeetingRoom} from './meeting.js'
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -92,6 +95,10 @@ const sel = $('#in-company')
 for (const c of config.companies) sel.add(new Option(c.name, c.id))
 sel.add(new Option('Guest (no company)', ''))
 sel.value = prefs.company ?? config.companies[0]?.id ?? ''
+// the closed "Company, avatar and colour" line says which company you'll join
+const showCompany = () => { $('#join-more-text').textContent = `${sel.selectedOptions[0]?.text || 'Guest'} · avatar and colour` }
+sel.addEventListener('change', showCompany)
+showCompany()
 
 function drawSwatches() {
   const box = $('#swatches')
@@ -154,6 +161,7 @@ $('#lob-cam').onclick = () => { camOn = !camOn; applyTracks() }
 
 getMedia().then(s => {
   localStream = s
+  watchLocalTracks()
   $('#preview').srcObject = s
   applyTracks()
 })
@@ -205,6 +213,7 @@ async function enter() {
   requestAnimationFrame(frame)
   decor.startCloud()
   logos.startCloud()
+  startCampusList()
   guide.firstTime()
 }
 
@@ -290,8 +299,13 @@ function wireRoom(rm) {
   rm.onPeerJoin(({peerId, userId}) => {
     if (!live()) return
     const o = upsert(userId)
+    // Same person, new connection (their network dropped and came back):
+    // whatever we were sending went down with the old connection, so start
+    // over and send our voice again on the new one.
+    if (o.peerId && o.peerId !== peerId) { dropOutgoing(userId); o.near = false }
     o.peerId = peerId
     refreshPeople()
+    checkMediaSoon()
   }, {replay: true})
 
   rm.onPeerLeave(({userId}) => {
@@ -336,7 +350,7 @@ function wireRoom(rm) {
     if (!v) return
     const o = upsert(userId)
     const isNew = !o.name
-    Object.assign(o, {name: v.name, color: v.color, avatar: v.avatar, skin: v.skin, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
+    Object.assign(o, {pid: v.pid, name: v.name, color: v.color, avatar: v.avatar, skin: v.skin, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
     if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId); decor.peerReady(userId); logos.peerReady(userId) }
     refreshPeople()
     renderTiles()
@@ -348,7 +362,14 @@ function wireRoom(rm) {
     const m = remoteMedia.get(userId) || {}
     m[type] = stream
     remoteMedia.set(userId, m)
-    stream.getTracks().forEach(t => { t.onunmute = renderTiles; t.onended = renderTiles })
+    stream.getTracks().forEach(t => {
+      t.onunmute = renderTiles
+      t.onended = () => {
+        // a stream whose tracks all ended is dead: forget it, a fresh one follows
+        if (m[type] === stream && stream.getTracks().every(x => x.readyState === 'ended')) delete m[type]
+        renderTiles()
+      }
+    })
     renderTiles()
   }, {replay: true})
 
@@ -385,7 +406,7 @@ function cleanProfile(v) {
   return {
     name: str(v.name, 24).trim() || 'Guest', color: isColor(v.color) ? v.color : '#888888',
     avatar: isAvatarId(v.avatar) ? v.avatar : DEFAULT_AVATAR, skin: isSkin(v.skin) ? v.skin : null,
-    company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen, thought: cleanThought(v.thought)
+    company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen, thought: cleanThought(v.thought), pid: str(v.pid, 16)
   }
 }
 
@@ -408,13 +429,19 @@ function setStatus(text, bad) {
   statusEl.style.background = bad ? 'rgba(180,40,40,.9)' : 'rgba(20,24,40,.85)'
 }
 
-let turnHintShown = false
+// 'peer-connect-failed': both sides tried and the call connection still failed.
+// The usual cause is a network that blocks direct calls (mobile data, strict
+// office Wi-Fi), which only a relay server gets around (see src/turn.js). Say
+// so once, in plain words, with something the person can try.
+let blockedHintShown = false
 function netError(err) {
   console.warn('[network]', err.code, err.message)
   if (err.code === 'relay-failed') setStatus('Connection to the meeting service is unstable. Retrying…', true)
-  if (err.code === 'peer-connect-failed' && !err.turnConfigured && !turnHintShown) {
-    turnHintShown = true
-    toast('Could not reach someone directly (strict firewall). A TURN server fixes this: see README.')
+  if (err.code === 'peer-connect-failed' && !blockedHintShown) {
+    blockedHintShown = true
+    const text = 'Could not connect the call with someone here. If you cannot hear them, your network may be blocking calls: try another Wi-Fi or mobile data.'
+    toast(text, 8000)
+    sysMsg(text)
   }
 }
 
@@ -458,10 +485,11 @@ function reportError(e) {
 addEventListener('error', e => reportError(e.error || e.message))
 addEventListener('unhandledrejection', e => reportError(e.reason))
 
+const MY_PID = presenceId()
 function profile() {
   return {
     name: me.name, color: me.color, avatar: me.avatar, skin: me.skin, company: me.company,
-    mic: micOn && hasAudio(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream, thought: me.thought || ''
+    mic: micOn && hasAudio(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream, thought: me.thought || '', pid: MY_PID
   }
 }
 
@@ -504,8 +532,16 @@ function computeNear() {
   // upload bandwidth and CPU stay reasonable however many people gather.
   candidates.sort((a, b) => a.dist - b.dist || (a.id < b.id ? -1 : 1))
   for (const o of candidates.slice(0, MAX_VIDEO)) want.add(o)
+  const now = Date.now()
   for (const o of others.values()) {
-    const near = want.has(o)
+    let near = want.has(o)
+    // Walking a step too far (or someone squeezing in between) shouldn't cut
+    // the voice at once: keep talking for a moment before switching off.
+    if (!near && o.near && o.map === me.map && !me.away && !o.away && o.dist <= R + 3) {
+      o.farAt ||= now
+      if (now - o.farAt < LEAVE_GRACE_MS) near = true
+    } else if (near) o.farAt = 0
+    if (!near) o.farAt = 0
     if (near !== o.near) {
       o.near = near
       changed = true
@@ -513,9 +549,10 @@ function computeNear() {
       else stopMediaTo(o)
     }
   }
-  if (changed) renderTiles()
+  if (changed) { renderTiles(); keepAwake() }
   updateVolumes()
 }
+const LEAVE_GRACE_MS = 2000
 
 // Each person we meet gets their own copy (clone) of our camera/mic stream.
 // Walking away just switches that copy's tracks off, so nothing is sent to
@@ -530,18 +567,29 @@ function setOutgoing(o, on) {
   s.screen?.getTracks().forEach(t => (t.enabled = on))
 }
 
+// The browser connection (RTCPeerConnection) we currently have to a peer, or
+// null when we only reach them through someone else.
+const peerConn = peerId => (room && peerId && room.getPeers()[peerId]?.connection) || null
+
 function sendMediaTo(o) {
   if (!room) return
   let s = outgoing.get(o.id)
-  if (!s) outgoing.set(o.id, (s = {peerId: o.peerId}))
-  if (localStream && !s.cam) {
-    s.cam = localStream.clone()
-    room.addStream(s.cam, {target: o.peerId, metadata: {type: 'cam'}}).catch(console.warn)
+  if (!s) outgoing.set(o.id, (s = {peerId: o.peerId, pc: null, sending: 0}))
+  const rm = room
+  const send = (key, src, type) => {
+    const copy = s[key] = src.clone()
+    s.sending++
+    rm.addStream(copy, {target: o.peerId, metadata: {type}})
+      .then(() => { if (s[key] === copy) s.pc = peerConn(s.peerId) })
+      .catch(err => {
+        // could not reach them (yet): forget this copy so the next check retries
+        console.warn('[voice] send failed', err?.message || err)
+        if (s[key] === copy) { copy.getTracks().forEach(t => t.stop()); delete s[key] }
+      })
+      .finally(() => { s.sending-- })
   }
-  if (screenStream && !s.screen) {
-    s.screen = screenStream.clone()
-    room.addStream(s.screen, {target: o.peerId, metadata: {type: 'screen'}}).catch(console.warn)
-  }
+  if (localStream && !s.cam) send('cam', localStream, 'cam')
+  if (screenStream && !s.screen) send('screen', screenStream, 'screen')
   setOutgoing(o, true)
 }
 
@@ -552,10 +600,108 @@ function stopMediaTo(o) {
 function dropOutgoing(userId) {
   const s = outgoing.get(userId)
   if (!s) return
+  for (const st of [s.cam, s.screen]) if (st && room) { try { room.removeStream(st, {target: s.peerId}) } catch {} }
   s.cam?.getTracks().forEach(t => t.stop())
   s.screen?.getTracks().forEach(t => t.stop())
   outgoing.delete(userId)
 }
+
+// ---------------------------------------------------------------------------
+// Keeping voice alive. Phones switch between Wi-Fi and mobile data, lose
+// signal for a moment, or let another app borrow the microphone. Every two
+// seconds we check that each person we talk to still gets our voice on a live
+// connection, and quietly send it again when it doesn't.
+// ---------------------------------------------------------------------------
+function checkMedia() {
+  if (!room || !inGame) return
+  for (const o of others.values()) {
+    const s = outgoing.get(o.id)
+    if (!o.near) continue
+    if (!s) { sendMediaTo(o); continue }
+    if (s.sending) continue
+    const pc = peerConn(o.peerId)
+    const dead = s.peerId !== o.peerId || // they reconnected under a new id
+      (s.pc && pc !== s.pc) || // the connection we sent on was replaced or lost
+      (s.pc && ['failed', 'closed'].includes(s.pc.connectionState)) ||
+      (s.cam && s.cam.getTracks().some(t => t.readyState === 'ended'))
+    if (dead) {
+      console.info('[voice] reconnecting voice with', o.name || o.id)
+      dropOutgoing(o.id)
+      sendMediaTo(o)
+    } else if ((localStream && !s.cam) || (screenStream && !s.screen)) sendMediaTo(o) // a send that failed earlier
+  }
+  for (const [uid, m] of remoteMedia) {
+    for (const k of ['cam', 'screen']) {
+      if (m[k] && m[k].getTracks().every(t => t.readyState === 'ended')) delete m[k]
+    }
+    if (!others.has(uid)) remoteMedia.delete(uid)
+  }
+}
+let checkSoonTimer
+function checkMediaSoon() {
+  clearTimeout(checkSoonTimer)
+  checkSoonTimer = setTimeout(() => { try { checkMedia() } catch (e) { console.warn(e) } }, 300)
+}
+setInterval(() => { try { checkMedia() } catch (e) { console.warn(e) } }, 2000)
+
+// The microphone can be taken away: a phone call, another app, a headset
+// plugged in or out. When our mic stops, get it again and resend.
+let micRecovering = false
+async function recoverMic() {
+  if (micRecovering || !inGame) return
+  const audio = localStream?.getAudioTracks()[0]
+  if (audio && audio.readyState === 'live') return
+  micRecovering = true
+  try {
+    const s = await getMedia()
+    if (!s) return
+    const old = localStream
+    localStream = s
+    watchLocalTracks()
+    old?.getTracks().forEach(t => t.stop())
+    $('#preview').srcObject = s
+    for (const id of [...outgoing.keys()]) dropOutgoing(id)
+    applyTracks()
+    for (const o of others.values()) if (o.near) sendMediaTo(o)
+    toast('Microphone reconnected')
+  } finally { micRecovering = false }
+}
+function watchLocalTracks() {
+  localStream?.getTracks().forEach(t => t.addEventListener('ended', () => setTimeout(recoverMic, 500)))
+}
+
+// Phones pause videos (and their sound) in the background and may turn the
+// screen off mid-conversation. Resume everything when the app comes back, and
+// keep the screen on while someone is talking with us.
+let wakeLock = null
+async function keepAwake() {
+  const talking = [...others.values()].some(o => o.near)
+  try {
+    if (talking && !wakeLock && document.visibilityState === 'visible' && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen')
+      wakeLock.addEventListener('release', () => { wakeLock = null })
+    } else if (!talking && wakeLock) {
+      const w = wakeLock
+      wakeLock = null
+      await w.release()
+    }
+  } catch {}
+}
+function resumeMedia() {
+  for (const el of tiles.values()) {
+    const v = el.querySelector('video')
+    if (v.srcObject && v.paused) v.play().catch(() => {})
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return
+  resumeMedia()
+  recoverMic()
+  checkMediaSoon()
+  keepAwake()
+})
+// a tap anywhere also unblocks audio the browser refused to autoplay
+addEventListener('pointerdown', resumeMedia, {capture: true, passive: true})
 
 function updateVolumes() {
   for (const o of others.values()) {
@@ -578,6 +724,8 @@ function makeTile(key, {name, color, self, screen}) {
   const v = el.querySelector('video')
   if (self || screen) v.muted = true
   if (screen) el.onclick = () => openStage(v.srcObject)
+  // phones show faces as small bubbles: tap one to see it big, tap again to shrink it
+  else el.onclick = () => { if (matchMedia('(max-width: 600px)').matches) el.classList.toggle('big') }
   tiles.set(key, el)
   $('#videos').append(el)
   return el
@@ -649,6 +797,10 @@ const KEYMAP = {
   w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right'
 }
 const DELTA = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]}
+// Walking is fast, so a quick tap of an arrow key moves exactly one tile:
+// after the first step, keep going only once the key has been held a moment.
+const TAP_HOLD_MS = 150
+const tap = {at: 0, steps: 0}
 const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
 
 addEventListener('keydown', e => {
@@ -663,7 +815,7 @@ addEventListener('keydown', e => {
   const dir = KEYMAP[e.key]
   if (dir) {
     e.preventDefault()
-    if (!keys.includes(dir)) keys.push(dir)
+    if (!keys.includes(dir)) { keys.push(dir); tap.at = performance.now(); tap.steps = 0 }
     me.path = []
     me.pendingSeat = null
   } else if ((e.key === '+' || e.key === '=') && !e.ctrlKey && !e.metaKey) {
@@ -695,6 +847,8 @@ function tryStep(now) {
   let dir = keys[keys.length - 1]
   let target = null
   if (dir) {
+    if (tap.steps && now - tap.at < TAP_HOLD_MS) return
+    tap.steps++
     target = [me.x + DELTA[dir][0], me.y + DELTA[dir][1]]
   } else if (me.path.length) {
     target = me.path.shift()
@@ -823,7 +977,7 @@ function freeSpotNear(map, x, y) {
   return spots[Math.floor(Math.random() * spots.length)] || {x, y}
 }
 
-function teleport(mapId, x, y) {
+function teleport(mapId, x, y, copy = 0) {
   const changedArea = mapId !== me.map
   me.map = mapId
   me.x = me.rx = x
@@ -832,7 +986,7 @@ function teleport(mapId, x, y) {
   keys.length = 0
   standUp()
   me.pendingSeat = null
-  if (changedArea) { decor.placeChanged(); board.placeChanged(); dominoes.placeChanged(); enterArea(mapId) }
+  if (changedArea) { decor.placeChanged(); board.placeChanged(); dominoes.placeChanged(); enterArea(mapId, {copy}) }
   else sendPos()
   updateHud()
   refreshPeople()
@@ -972,8 +1126,11 @@ function draw(now) {
     const padBottom = 110 / tz
     // while the Decorate panel is open on the left, keep the map out from under it
     const padLeft = decor.isActive() ? Math.min(324, canvas.clientWidth * 0.4) / tz : 0
-    const aw = vw - padLeft
-    tx = mw <= aw ? (mw - aw) / 2 - padLeft : Math.max(-padLeft, Math.min(mw - vw, me.rx * TILE + TILE / 2 - aw / 2 - padLeft))
+    // keep the map's right edge (where the entrance is) out from under the zoom buttons
+    const zcEl = document.getElementById('zoom-ctl')
+    const padRight = zcEl && !zcEl.hidden ? (zcEl.offsetWidth + 16) / tz : 0
+    const aw = vw - padLeft - padRight
+    tx = mw <= aw ? (mw - aw) / 2 - padLeft : Math.max(-padLeft, Math.min(mw - vw + padRight, me.rx * TILE + TILE / 2 - aw / 2 - padLeft))
     ty = mh + padTop + padBottom <= vh
       ? (mh - vh) / 2 + (padBottom - padTop) / 2
       : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
@@ -1132,10 +1289,7 @@ canvas.addEventListener('click', e => {
 })
 
 function walkTo(o) {
-  if (o.map !== me.map) {
-    toast(`${o.name} is in ${maps[o.map]?.name}`)
-    return
-  }
+  if (o.map !== me.map) { goToPlace(o); return }
   const map = maps[me.map]
   for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
     const path = findPath(map, me.x, me.y, o.x + dx, o.y + dy)
@@ -1152,7 +1306,9 @@ function updateHud() {
   const map = maps[me.map]
   $('#loc').textContent = map.name + (area.copy > 1 ? ` · copy ${area.copy}` : '')
   const n = [...others.values()].filter(visible).length
-  $('#conn').textContent = !room ? 'Connecting…' : n ? `${n + 1} here` : 'Only you here so far: share the invite link'
+  const k = room ? elsewhere().length : 0
+  $('#conn').textContent = !room ? 'Connecting…'
+    : (n ? `${n + 1} here` : k ? 'Only you here' : 'Only you here so far: share the invite link') + (k ? ` · ${k} elsewhere` : '')
 }
 
 setInterval(() => {
@@ -1166,13 +1322,55 @@ setInterval(() => {
   }
   meeting.tick()
   updateHud()
+  sharePresence()
 }, 300)
+
+// ---------------------------------------------------------------------------
+// Who's online across the whole campus (presence-cloud.js): people in other
+// places come from a small "I'm here" note each person posts every minute.
+// ---------------------------------------------------------------------------
+let presence = null
+async function startCampusList() {
+  const extra = params.getAll('attrelay')
+  let pending = false
+  try {
+    presence = await startPresence({
+      appId: config.appId, campusId, password: config.campusPassword || '',
+      relays: extra.length ? extra : config.attendanceRelays,
+      // the list redraws at most every 2 s
+      onUpdate: () => { if (!pending) { pending = true; setTimeout(() => { pending = false; refreshPeople() }, 2000) } }
+    })
+  } catch (e) { console.warn('campus list unavailable', e); return }
+  sharePresence()
+  addEventListener('pagehide', () => presence?.leave())
+}
+function sharePresence() {
+  presence?.set({name: me.name, color: me.color, company: me.company, map: me.map, copy: area.copy || 0,
+    x: Math.round(me.x), y: Math.round(me.y), away: !!me.away})
+}
+// people elsewhere on campus, not counting anyone already here
+function elsewhere() {
+  if (!presence) return []
+  const here = new Set([...others.values()].filter(visible).map(o => o.pid).filter(Boolean))
+  return presence.list().filter(p => !here.has(p.pid) && p.pid !== MY_PID && maps[p.map])
+}
+// "Go to them": jump to the place someone is in and land next to them,
+// or at the entrance when they are in a private room.
+function goToPlace(p) {
+  const map = maps[p.map]
+  if (!map) { toast(`Can't find where ${p.name} is`); return }
+  const z = zoneAt(map, p.x, p.y)
+  const shut = z && (z.private || isMeetingRoom(z))
+  const spot = shut ? freeSpotNear(map, map.spawn.x, map.spawn.y) : freeSpotNear(map, p.x, p.y)
+  teleport(p.map, spot.x, spot.y, p.copy > 1 ? p.copy : 0)
+  toast(shut ? `${p.name} is in ${zoneTitle(z)}, a private room. Knock at the door to go in.` : `Going to ${p.name} in ${map.name}`)
+}
 
 function refreshPeople() {
   const box = $('#tab-people')
   box.innerHTML = ''
   const groups = new Map()
-  const all = [{...me, self: true}, ...[...others.values()].filter(visible)]
+  const all = [{...me, self: true}, ...[...others.values()].filter(visible), ...elsewhere().map(p => ({...p, remote: true}))]
   for (const p of all) {
     if (!groups.has(p.map)) groups.set(p.map, [])
     groups.get(p.map).push(p)
@@ -1197,8 +1395,15 @@ function refreshPeople() {
       row.querySelector('.nm').textContent = p.name + (p.self ? ' (you)' : '') + (p.away ? ' 💤' : '')
       const co = config.companies.find(c => c.id === p.company)
       row.querySelector('.co').textContent = (co ? co.name : 'Guest') + attendanceLabel(p.self ? 'me' : p.id)
-      if (!p.self) {
-        row.querySelector('.goto').textContent = p.map === me.map ? 'walk to' : ''
+      if (p.remote) {
+        const go = document.createElement('button')
+        go.className = 'go-btn'
+        go.textContent = 'Go to'
+        go.title = `Go to ${p.name}`
+        row.append(go)
+        row.onclick = () => goToPlace(p)
+      } else if (!p.self) {
+        row.querySelector('.goto').textContent = 'walk to'
         row.onclick = () => walkTo(others.get(p.id))
         const dm = document.createElement('button')
         dm.className = 'dm-btn'
@@ -1274,6 +1479,9 @@ function setPanel(open) {
   try { localStorage.setItem('oc-panel', open ? '1' : '0') } catch {}
   dispatchEvent(new Event('resize'))
 }
+// the "3 here" pill opens the list of everyone online
+$('#conn').onclick = () => { setPanel(true); showTab('people') }
+$('#conn').title = "See who's online"
 // mirror the chat's unread count on the panel button while the panel is hidden
 new MutationObserver(() => {
   const u = $('#unread')
@@ -1333,11 +1541,11 @@ $('#btn-leave').onclick = async () => {
 }
 
 let toastTimer
-function toast(text) {
+function toast(text, ms = 2500) {
   $('#toast').textContent = text
   $('#toast').hidden = false
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => ($('#toast').hidden = true), 2500)
+  toastTimer = setTimeout(() => ($('#toast').hidden = true), ms)
 }
 
 // Test hook (used by the automated browser test)
@@ -1350,4 +1558,17 @@ window.__campus = {
   },
   view: () => ({zoom, baseZoom, zoomStep, cam: {...cam}}),
   setZoomStep,
-  teleport: (m, x, y) => teleport(m, x, y), area: () => ({...area, close: undefined, connected: !!room, peers: room ? Object.keys(room.getPeers()).length : 0})}
+  teleport: (m, x, y) => teleport(m, x, y),
+  R,
+  voice: () => ({
+    local: localStream?.getAudioTracks().map(t => t.readyState) || [],
+    sending: [...outgoing].map(([id, s]) => ({id, live: !!s.cam?.getAudioTracks().some(t => t.readyState === 'live' && t.enabled)})),
+    hearing: [...remoteMedia].map(([id, m]) => ({id, sid: m.cam?.id, live: !!m.cam?.getAudioTracks().some(t => t.readyState === 'live')}))
+  }),
+  conn: userId => peerConn(others.get(userId)?.peerId), // the RTCPeerConnection to someone
+  turn: () => turnServers(config), // the relay servers the app would use now
+  dropConnection: userId => peerConn(others.get(userId)?.peerId)?.close(),
+  killMic: () => { // like a phone call taking the microphone: every copy of it stops
+    for (const s of outgoing.values()) s.cam?.getAudioTracks().forEach(t => t.stop())
+    localStream?.getAudioTracks().forEach(t => { t.stop(); t.dispatchEvent(new Event('ended')) })
+  }, area: () => ({...area, close: undefined, connected: !!room, peers: room ? Object.keys(room.getPeers()).length : 0})}

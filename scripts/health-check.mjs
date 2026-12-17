@@ -19,6 +19,8 @@ import {SAVE_RELAYS} from '../src/relays.js'
 import {defaultRelayUrls} from '@trystero-p2p/nostr'
 import {getRelays} from '@trystero-p2p/core'
 import {generateSecretKey, finalizeEvent} from 'nostr-tools/pure'
+import {secretLogin} from '../src/turn.js'
+import {probeTurn, diagnose} from './turn-probe.mjs'
 const PEER_RELAYS = config.relayUrls?.length ? config.relayUrls : getRelays({appId: config.appId}, defaultRelayUrls, 5, true)
 const ATTENDANCE_RELAYS = config.attendanceRelays?.length ? config.attendanceRelays : SAVE_RELAYS
 // Alert when fewer than this many still answer.
@@ -124,8 +126,53 @@ async function checkSpares() {
   notes.push(`Spare servers that also pass (can replace a failing one): ${ok.length ? ok.map(u => u.replace('wss://', '')).join(', ') : 'none'}.`)
 }
 
+// The relay server (TURN) that carries a call when two people can't connect
+// directly. A real test: ask each address for a relay route with the login the
+// app would use (worked out the same way as src/turn.js does). One working
+// address is enough for calls to get through.
+const turnUrls = s => [].concat(s?.urls || []).filter(u => /^turns?:/i.test(u))
+async function relayAddresses() {
+  const list = [] // {url, login}
+  for (const s of config.turnServers || []) for (const url of turnUrls(s)) list.push({url, login: s})
+  let got = 0
+  if (config.turnCredentialsUrl) {
+    try {
+      const body = await (await get(config.turnCredentialsUrl)).json()
+      for (const s of Array.isArray(body) ? body : body?.iceServers || []) for (const url of turnUrls(s)) { list.push({url, login: s}); got++ }
+      if (!got) throw new Error('it answered without any relay server')
+    } catch (e) {
+      problems.push(`The address that hands out relay logins is not working: ${e.name === 'AbortError' ? 'it took too long to answer' : e.message}. Calls that need the relay may fail.`)
+    }
+  }
+  const ss = config.turnSharedSecret
+  if (!got && ss?.secret && ss.urls?.length) {
+    const login = await secretLogin(ss.secret, 1)
+    for (const url of turnUrls(ss)) list.push({url, login})
+  }
+  return list
+}
+async function checkTurn() {
+  const list = await relayAddresses()
+  if (!list.length) return notes.push('No relay server is set up: calls connect directly only, which some mobile and office networks block (see "Strict networks" in the README).')
+  const results = await Promise.all(list.map(async ({url, login}) => {
+    let r = await probeTurn(url, login)
+    if (!r.ok) r = await probeTurn(url, login)
+    return [url, r]
+  }))
+  const up = results.filter(r => r[1].ok)
+  const down = results.filter(r => !r[1].ok).map(r => `${r[0]} (${r[1].error})`)
+  const line = `Relay server for calls that cannot connect directly: ${up.length} of ${results.length} addresses gave a relay route` + (down.length ? ` (failing: ${down.join('; ')})` : '') + '.'
+  if (up.length) return notes.push(line)
+  // Nothing answered: is it the relay, or the network this check runs on?
+  const why = await diagnose(list.map(x => x.url))
+  const detail = ` Details: ${why.lines.join('; ')}.`
+  if (why.networkOk) problems.push(`${line} People on mobile data or strict office Wi-Fi may not hear each other until it is back.${detail}`)
+  else notes.push(`${line} The network this check runs on was failing too, so this says nothing about the relay.${detail}`)
+}
+
 await Promise.all([
   checkSpares(),
+  checkTurn(),
   checkSite(),
   checkPublish(),
   checkRelays(PEER_RELAYS, 24242, MIN_PEER_RELAYS, 'Public servers people use to find each other', 'people may fail to see or hear each other.'),
