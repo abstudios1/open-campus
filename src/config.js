@@ -36,8 +36,12 @@ export default {
   // 3 of Trystero's picks for this appId (relay.dwadziesciajeden.pl and
   // relay.nostr.com failed) plus 3 large, well-run relays that passed. Keep most of this list the same
   // when you change it, so people on old and new versions still meet.
+  // 2026-12-17: about one of the six failed at any given time (a different one
+  // each day), and nostr.liberty.fans kept failing, so it was swapped for two
+  // steady relays that also hold the shared records (nos.lol, nostr.mom).
+  // Seven servers: people still find each other when two are down.
   relayUrls: [
-    'wss://nostr.liberty.fans', 'wss://nostr.data.haus',
+    'wss://nos.lol', 'wss://nostr.mom', 'wss://nostr.data.haus',
     'wss://relay.fundstr.me', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social'
   ],
 
