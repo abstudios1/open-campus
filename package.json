@@ -17,6 +17,7 @@
     "test:speed": "node scripts/test-speed.cjs",
     "test:avatars": "node scripts/test-avatars.cjs",
     "test:zombies": "node scripts/test-zombies.cjs",
+    "test:night": "node scripts/test-night.cjs",
     "test:meeting": "node scripts/test-meeting.cjs",
     "test": "node scripts/test-all.mjs",
     "test:logo": "node scripts/test-logo.cjs",

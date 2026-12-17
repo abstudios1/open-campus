@@ -8,7 +8,7 @@ const {chromium} = require('playwright')
 
 const URL_BASE = process.env.URL || 'http://localhost:4173/'
 const campus = 'meet-' + Date.now()
-const url = `${URL_BASE}?campus=${campus}&relay=ws://localhost:8787&attrelay=ws://localhost:1`
+const url = `${URL_BASE}?campus=${campus}&relay=ws://localhost:8787&plaza=city&hq=large&only=none&attrelay=ws://localhost:1`
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 let failures = 0
 const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!ok) failures++ }
@@ -105,7 +105,7 @@ async function waitFor(fn, ms = 15000) {
   // Ana leaves: the room stays locked for the others
   await a.click('#meet-bar .out')
   check(await waitFor(async () => (await inRoom(a)) === null), '"Leave room" walks Ana out')
-  check(await waitFor(async () => { const v = await a.evaluate(() => window.__campus.view()); return v.zoom === v.baseZoom }), 'the map zooms back out')
+  check(await waitFor(async () => { const v = await a.evaluate(() => window.__campus.view()); return v.zoom === (v.fit ? v.fitZoom : v.baseZoom) }), 'the map zooms back out (to the whole office)')
   check(await waitFor(() => a.evaluate(() => window.__campus.meeting.isLocked('Meeting Room'))), 'room stays locked after the one who locked it leaves')
   if (process.env.SHOTS) { await sleep(800); await a.screenshot({path: `${process.env.SHOTS}/5-map-room-in-use.png`}) }
 

@@ -640,6 +640,7 @@ export const THEMES = {
     walnut: {name: 'Warm walnut', px: {wood: ['#6f4529', '#67401f', '#7a4d2e'], woodSeam: '#4a2c17', woodGrain: '#5e3a22'}, pal: {floorA: '#eadac6', floorB: '#e4d2bb', floorSeam: 'rgba(110,80,45,.10)'}},
     stone: {name: 'Stone tiles', px: {carpet: ['#9aa1ad', '#959ca8'], carpetDot: '#a8afba', carpetDark: '#8a919d', wood: ['#b9b4aa', '#b1aca2', '#c1bcb2'], woodSeam: '#8f8a80', woodGrain: '#a7a297'}, pal: {floorA: '#eff1f4', floorB: '#e8ebf0', floorSeam: 'rgba(60,70,100,.08)'}},
     sage: {name: 'Sage', px: {carpet: ['#5d7464', '#58705f'], carpetDot: '#6b8472', carpetDark: '#4f6556'}, pal: {floorA: '#e8f1e5', floorB: '#e1ebdd', floorSeam: 'rgba(60,100,60,.08)'}},
+    hall: {name: 'Grand hall (dark stone, crystal)', style: 'hall', px: {navy: '#262c3f', navyL: '#323a52', navyD: '#1a1f2e', navyHi: '#47506c', face: '#2f3650', glass: '#8fd0ea', glassL: '#d9f4ff', glassD: '#4f95b5', tile: ['#ece6da', '#e6dfd1'], grout: '#cfc6b4', tileHi: '#f7f3ec', wood: ['#8a5634', '#80502f', '#94603b'], woodSeam: '#5a3420', woodGrain: '#764629', carpet: ['#3b4256', '#383f52'], carpetDot: '#465068', carpetDark: '#323849', sofa: '#6b3a2a', sofaL: '#8a4e38', sofaD: '#4e2a1e', chair: '#2a2f42', chairL: '#3c4360', chairD: '#1c2030', pot: '#9aa1b2', potD: '#6c7386'}, pal: {floorA: '#ece6da', floorB: '#e6dfd1'}},
     blush: {name: 'Blush', px: {carpet: ['#7a6170', '#745b6a'], carpetDot: '#8a7080', carpetDark: '#6a5260'}, pal: {floorA: '#f8ebe8', floorB: '#f3e3df', floorSeam: 'rgba(120,70,60,.08)'}}
   },
   plaza: {
@@ -649,8 +650,8 @@ export const THEMES = {
     winter: {name: 'Winter snow', px: {grass: ['#eef3f8', '#e7eef5'], grassD: '#cfdbe6', grassL: '#ffffff', leafHi: '#ffffff'}, pal: {grassA: '#f1f5f9', grassB: '#e9eff5', grassTuft: '#d7e0ea', pathA: '#e6e9ef', pathB: '#dfe3ea', tree: '#5d9b78', treeLight: '#ffffff', hedge: '#8fb9a0', hedgeLight: '#ffffff', water: '#c8e6f6'}}
   }
 }
-export const themeGroup = map => (map.kind === 'plaza' ? 'plaza' : 'office')
-export const defaultTheme = map => (map.kind === 'plaza' ? 'summer' : 'oak')
+export const themeGroup = map => (map.kind === 'plaza' && !map.indoor ? 'plaza' : 'office')
+export const defaultTheme = map => (map.kind === 'plaza' && !map.indoor ? 'summer' : (THEMES.office[map.baseTheme] ? map.baseTheme : 'oak'))
 
 export function tintOf(map, c) {
   return (c && TINTS[c]) || map.color || '#6c5ce7'

@@ -1,7 +1,7 @@
 import {createChat} from './chat.js'
 import config from './config.js'
 import {buildWorld, isBlocked, zoneAt, portalAt, findPath} from './world.js'
-import {paintMap, drawAvatar, drawThoughts, STEP_MS, TILE, PIXEL} from './render.js'
+import {paintMap, drawAvatar, drawThoughts, STEP_MS, START_MS, TILE, PIXEL, setPixelSnap} from './render.js'
 import {isAvatarId, isSkin, DEFAULT_AVATAR} from './avatars.js'
 import {createAvatarPicker} from './avatar-picker.js'
 import {watchForUpdates} from './update-check.js'
@@ -19,6 +19,7 @@ import {createMusic} from './music.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
 import {createMeeting} from './meeting.js'
 import {zombiesOn, drawZombie} from './zombies.js'
+import {drawNight, nightLevel} from './night.js'
 import {startPresence, presenceId} from './presence-cloud.js'
 import {isMeetingRoom} from './meeting.js'
 
@@ -93,9 +94,9 @@ $('#campus-line').textContent = `Campus: "${campusId}" · peer-to-peer, no accou
 $('#in-name').value = prefs.name || ''
 
 const sel = $('#in-company')
-for (const c of config.companies) sel.add(new Option(c.name, c.id))
+for (const c of config.companies) if (!config.onlyOffice || c.id === config.onlyOffice) sel.add(new Option(c.name, c.id))
 sel.add(new Option('Guest (no company)', ''))
-sel.value = prefs.company ?? config.companies[0]?.id ?? ''
+sel.value = config.onlyOffice || (prefs.company ?? config.companies[0]?.id ?? '')
 // the closed "Company, avatar and colour" line says which company you'll join
 const showCompany = () => { $('#join-more-text').textContent = `${sel.selectedOptions[0]?.text || 'Guest'} · avatar and colour` }
 sel.addEventListener('change', showCompany)
@@ -189,7 +190,7 @@ $('#join-form').onsubmit = async e => {
 // Joining & networking
 // ---------------------------------------------------------------------------
 async function enter() {
-  const start = maps[me.company] || maps.plaza
+  const start = (config.onlyOffice && maps[config.onlyOffice]) || maps[me.company] || maps.plaza
   me.map = start.id
   const spot = freeSpotNear(start, start.spawn.x, start.spawn.y)
   me.x = me.rx = spot.x
@@ -801,10 +802,6 @@ const KEYMAP = {
   w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right'
 }
 const DELTA = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]}
-// Walking is fast, so a quick tap of an arrow key moves exactly one tile:
-// after the first step, keep going only once the key has been held a moment.
-const TAP_HOLD_MS = 150
-const tap = {at: 0, steps: 0}
 const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
 
 addEventListener('keydown', e => {
@@ -819,7 +816,7 @@ addEventListener('keydown', e => {
   const dir = KEYMAP[e.key]
   if (dir) {
     e.preventDefault()
-    if (!keys.includes(dir)) { keys.push(dir); tap.at = performance.now(); tap.steps = 0 }
+    if (!keys.includes(dir)) keys.push(dir)
     me.path = []
     me.pendingSeat = null
   } else if ((e.key === '+' || e.key === '=') && !e.ctrlKey && !e.metaKey) {
@@ -830,7 +827,7 @@ addEventListener('keydown', e => {
     zoomOut()
   } else if (e.key === '0' && !e.ctrlKey && !e.metaKey) {
     e.preventDefault()
-    setZoomStep(0)
+    zoomHome()
   } else if (e.key === 'Enter') {
     e.preventDefault()
     showTab('chat')
@@ -851,8 +848,6 @@ function tryStep(now) {
   let dir = keys[keys.length - 1]
   let target = null
   if (dir) {
-    if (tap.steps && now - tap.at < TAP_HOLD_MS) return
-    tap.steps++
     target = [me.x + DELTA[dir][0], me.y + DELTA[dir][1]]
   } else if (me.path.length) {
     target = me.path.shift()
@@ -895,8 +890,13 @@ function stepTo(target, now) {
   me.from = [me.x, me.y]
   me.to = target
   // keep walking smoothly: the next step starts when the last one ended,
-  // not at the next screen frame, so the speed doesn't depend on frame rate
-  me.t0 = me.endAt && now - me.endAt < 40 ? me.endAt : now
+  // not at the next screen frame, so the speed doesn't depend on frame rate.
+  // Starting from standing still, the first tile speeds up gently (and a
+  // quick key tap, let go before that tile ends, moves just one tile).
+  const chain = me.chain || (me.endAt && now - me.endAt < 40)
+  me.t0 = chain ? me.endAt : now
+  me.dur = chain ? STEP_MS : START_MS
+  me.ease = !chain
   me.x = target[0]
   me.y = target[1]
 }
@@ -1041,7 +1041,58 @@ function zoomFor(step) {
   return PIXEL_LADDER[i] / dpr
 }
 const zoomOk = step => { const z = zoomFor(step); return z >= ZOOM_MIN_CSS - 1e-6 && z <= ZOOM_MAX_CSS + 1e-6 }
+// Walking into an office (any indoor map) fits the whole place on the screen.
+// It stays fitted until you zoom yourself; the % button or the 0 key brings
+// the fitted view back. The city keeps the remembered zoom step.
+let fitOn = false
+let fitMapId = ''
+let fitZoom = 1 // the zoom that shows the whole place, worked out every frame
+const fitsHere = () => { try { return !!maps[me.map] && maps[me.map].kind !== 'plaza' } catch { return false } }
+// the screen space the map can use: clear of the video strip, toolbar,
+// Decorate panel and zoom buttons (in screen pixels)
+function mapPads() {
+  const zcEl = document.getElementById('zoom-ctl')
+  return {
+    top: 40,
+    bottom: 110,
+    left: decor.isActive() ? Math.min(324, canvas.clientWidth * 0.4) : 0,
+    right: zcEl && !zcEl.hidden ? zcEl.offsetWidth + 16 : 0
+  }
+}
+function fitZoomFor(map) {
+  const dpr = devicePixelRatio || 1
+  const p = mapPads()
+  const m = 8
+  const z = Math.min(
+    (canvas.clientWidth - p.left - p.right - m * 2) / (map.w * TILE),
+    (canvas.clientHeight - p.top - p.bottom - m * 2) / (map.h * TILE),
+    ZOOM_MAX_CSS)
+  // pixel art is crispest at whole screen pixels: snap down to one when it
+  // costs little room, otherwise keep the exact fit (drawn smoothly)
+  if (PIXEL && dpr * z >= 1) {
+    const whole = Math.floor(dpr * z + 1e-6) / dpr
+    if (whole >= z * 0.9) return whole
+  }
+  return Math.max(0.12, z)
+}
+// the zoom step closest to the fitted view, going in or out from it
+function stepFrom(z, dir) {
+  let best = NaN
+  for (let s = -20; s <= 20; s++) {
+    if (!zoomOk(s)) continue
+    const zs = zoomFor(s)
+    if (dir > 0 ? zs > z * 1.02 : zs < z / 1.02) {
+      if (isNaN(best) || (dir > 0 ? zs < zoomFor(best) : zs > zoomFor(best))) best = s
+    }
+  }
+  return best
+}
+function setFit(on) {
+  fitOn = on && fitsHere()
+  showZoom()
+}
 function setZoomStep(step) {
+  fitOn = false
   if (step !== 0 && !zoomOk(step)) {
     // as far as it goes: walk back toward normal until it fits
     while (step !== 0 && !zoomOk(step)) step -= Math.sign(step)
@@ -1050,14 +1101,28 @@ function setZoomStep(step) {
   try { localStorage.setItem('oc-zoom-step', String(step)) } catch {}
   showZoom()
 }
-const zoomIn = () => setZoomStep(zoomStep + 1)
-const zoomOut = () => setZoomStep(zoomStep - 1)
+function zoomBy(dir) {
+  if (fitOn) {
+    const s = stepFrom(fitZoom, dir)
+    if (!isNaN(s)) setZoomStep(s)
+    return
+  }
+  setZoomStep(zoomStep + dir)
+}
+const zoomIn = () => zoomBy(1)
+const zoomOut = () => zoomBy(-1)
+// the % button and the 0 key: the whole office indoors, normal size in the city
+const zoomHome = () => (fitsHere() ? setFit(true) : setZoomStep(0))
 function showZoom() {
   const el = document.getElementById('zoom-ctl')
   if (!el) return
-  el.querySelector('.zoom-level').textContent = Math.round((zoomFor(zoomStep) / baseZoom) * 100) + '%'
-  el.querySelector('.zoom-in').disabled = !zoomOk(zoomStep + 1)
-  el.querySelector('.zoom-out').disabled = !zoomOk(zoomStep - 1)
+  const lvl = el.querySelector('.zoom-level')
+  const indoors = fitsHere()
+  lvl.textContent = fitOn ? 'All' : Math.round((zoomFor(zoomStep) / baseZoom) * 100) + '%'
+  lvl.title = indoors ? 'Show the whole place (0)' : 'Back to normal size (0)'
+  lvl.setAttribute('aria-label', lvl.title)
+  el.querySelector('.zoom-in').disabled = fitOn ? isNaN(stepFrom(fitZoom, 1)) : !zoomOk(zoomStep + 1)
+  el.querySelector('.zoom-out').disabled = fitOn ? isNaN(stepFrom(fitZoom, -1)) : !zoomOk(zoomStep - 1)
 }
 ;(() => {
   const el = document.createElement('div')
@@ -1068,7 +1133,7 @@ function showZoom() {
     <button class="zoom-out" title="Zoom out (−)" aria-label="Zoom out"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>`
   el.querySelector('.zoom-in').onclick = zoomIn
   el.querySelector('.zoom-out').onclick = zoomOut
-  el.querySelector('.zoom-level').onclick = () => setZoomStep(0)
+  el.querySelector('.zoom-level').onclick = zoomHome
   $('#app').appendChild(el)
 })()
 
@@ -1077,16 +1142,35 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 
+// Move along the current step. When a step ends partway between two screen
+// frames, the next one starts right there in the same frame, so walking never
+// pauses on a tile (no stutter, even at high speed or on a slow phone).
+function advance(now) {
+  for (let i = 0; i < 8 && me.moving; i++) {
+    const t = (now - me.t0) / (me.dur || STEP_MS)
+    if (t < 1) {
+      const p = me.ease ? t * t : t // ease-in ends exactly at walking speed
+      me.rx = me.from[0] + (me.to[0] - me.from[0]) * p
+      me.ry = me.from[1] + (me.to[1] - me.from[1]) * p
+      return
+    }
+    const end = me.t0 + (me.dur || STEP_MS)
+    const map = me.map
+    me.rx = me.to[0]
+    me.ry = me.to[1]
+    me.endAt = end
+    arrive()
+    if (me.moving || me.map !== map) return
+    me.chain = true
+    try { tryStep(now) } finally { me.chain = false }
+  }
+}
+
 let lastFrame = 0
 function draw(now) {
   // local movement
-  if (me.moving) {
-    const t = Math.min(1, (now - me.t0) / STEP_MS)
-    me.rx = me.from[0] + (me.to[0] - me.from[0]) * t
-    me.ry = me.from[1] + (me.to[1] - me.from[1]) * t
-    if (t >= 1) { me.endAt = me.t0 + STEP_MS; arrive() }
-  }
-  if (!me.moving) tryStep(now)
+  if (me.moving) advance(now)
+  if (!me.moving) { tryStep(now); if (me.moving) advance(now) }
   if (!me.moving) settle()
 
   // remote smoothing: others glide at walking speed (a bit faster, to catch up),
@@ -1122,17 +1206,19 @@ function draw(now) {
     tx = (z.x + z.w / 2) * TILE - (focus.x + focus.w / 2) / tz
     ty = (z.y + z.h / 2) * TILE - (focus.y + focus.h / 2) / tz
   } else {
-    tz = zoomFor(zoomStep) || baseZoom
+    // a new place: offices open fitted to the screen, the city at your zoom
+    if (me.map !== fitMapId) { fitMapId = me.map; setFit(true) }
+    fitZoom = fitZoomFor(map)
+    tz = fitOn ? fitZoom : zoomFor(zoomStep) || baseZoom
     const vw = canvas.width / dpr / tz
     const vh = canvas.height / dpr / tz
-    // leave room for the video strip (top) and toolbar (bottom)
-    const padTop = 40 / tz
-    const padBottom = 110 / tz
-    // while the Decorate panel is open on the left, keep the map out from under it
-    const padLeft = decor.isActive() ? Math.min(324, canvas.clientWidth * 0.4) / tz : 0
-    // keep the map's right edge (where the entrance is) out from under the zoom buttons
-    const zcEl = document.getElementById('zoom-ctl')
-    const padRight = zcEl && !zcEl.hidden ? (zcEl.offsetWidth + 16) / tz : 0
+    // leave room for the video strip (top), toolbar (bottom), the Decorate
+    // panel (left, while open) and the zoom buttons (right, where the entrance is)
+    const pads = mapPads()
+    const padTop = pads.top / tz
+    const padBottom = pads.bottom / tz
+    const padLeft = pads.left / tz
+    const padRight = pads.right / tz
     const aw = vw - padLeft - padRight
     tx = mw <= aw ? (mw - aw) / 2 - padLeft : Math.max(-padLeft, Math.min(mw - vw + padRight, me.rx * TILE + TILE / 2 - aw / 2 - padLeft))
     ty = mh + padTop + padBottom <= vh
@@ -1140,7 +1226,7 @@ function draw(now) {
       : Math.max(-padTop, Math.min(mh - vh + padBottom, me.ry * TILE + TILE / 2 - vh / 2 + (padBottom - padTop) / 2))
   }
   // glide between the normal view and the zoomed-in room
-  const key = focus ? me.map + '#' + focus.zone.name : 'zoom' + zoomStep
+  const key = focus ? me.map + '#' + focus.zone.name : fitOn ? 'fit#' + me.map : 'zoom' + zoomStep
   // the zoom buttons belong to the normal map view, not the meeting room view
   const zc = document.getElementById('zoom-ctl')
   if (zc && zc.hidden !== !!focus) zc.hidden = !!focus
@@ -1154,19 +1240,24 @@ function draw(now) {
   } else zoom = tz
   const k = dpr * zoom
   cam = {x: Math.round(tx * k) / k, y: Math.round(ty * k) / k}
+  setPixelSnap(k) // people snap to the same screen-pixel grid as the camera
   const vw = canvas.width / dpr / zoom
   const vh = canvas.height / dpr / zoom
 
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.fillStyle = PIXEL ? (map.kind === 'plaza' ? '#4f8a3d' : '#151a26') : map.kind === 'plaza' ? '#c3e4b1' : '#e7e3ef'
+  ctx.fillStyle = PIXEL ? (map.kind === 'plaza' && !map.indoor ? '#4f8a3d' : '#151a26') : map.kind === 'plaza' ? '#c3e4b1' : '#e7e3ef'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, -cam.x * dpr * zoom, -cam.y * dpr * zoom)
   const pic = getPainted(me.map)
   // crisp pixels at whole-number scales; smooth when zoomed out below 1 screen pixel
-  ctx.imageSmoothingEnabled = !pic.pixel || k < 0.999
+  ctx.imageSmoothingEnabled = !pic.pixel || k < 0.999 || Math.abs(k - Math.round(k)) > 1e-3
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(pic, 0, 0, mw, mh) // the picture is painted extra sharp (or in crisp pixels)
   ctx.imageSmoothingEnabled = true
+  // night time (night.js): the map goes dark, lit places and people glow
+  if (drawNight(ctx, map, {cam, zoom, dpr, people: [...others.values()].filter(o => visible(o) && o.map === me.map).concat(me)})) {
+    ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, -cam.x * dpr * zoom, -cam.y * dpr * zoom)
+  }
   pic.overlay?.(ctx) // signs and room names
 
   // proximity radius hint
@@ -1232,7 +1323,12 @@ const fingerGap = () => { const [a, b] = [...touches.values()]; return Math.hypo
 canvas.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'touch') return
   touches.set(e.pointerId, {x: e.clientX, y: e.clientY})
-  if (touches.size === 2) { pinch = {gap: fingerGap(), zoom: zoomFor(zoomStep), step: zoomStep}; pinchedAt = performance.now() }
+  if (touches.size === 2) {
+    const z = fitOn ? fitZoom : zoomFor(zoomStep)
+    const step = fitOn ? (isNaN(stepFrom(z, 1)) ? stepFrom(z, -1) : stepFrom(z, 1)) : zoomStep
+    pinch = {gap: fingerGap(), zoom: z, step, fit: fitOn}
+    pinchedAt = performance.now()
+  }
 })
 canvas.addEventListener('pointermove', e => {
   if (!touches.has(e.pointerId)) return
@@ -1241,14 +1337,16 @@ canvas.addEventListener('pointermove', e => {
   pinchedAt = performance.now()
   // pick the zoom step closest to how far the fingers have spread
   const want = pinch.zoom * (fingerGap() / pinch.gap)
-  let best = zoomStep
+  // from the fitted view, only leave it once the fingers really move
+  if (fitOn && Math.abs(Math.log(want / pinch.zoom)) < 0.12) return
+  let best = fitOn ? NaN : zoomStep
   let bestD = Infinity
   for (let s = pinch.step - 8; s <= pinch.step + 8; s++) {
     if (!zoomOk(s)) continue
     const d = Math.abs(Math.log(zoomFor(s) / want))
     if (d < bestD) { bestD = d; best = s }
   }
-  if (best !== zoomStep) setZoomStep(best)
+  if (!isNaN(best) && (fitOn || best !== zoomStep)) setZoomStep(best)
 })
 const fingerUp = e => {
   if (!touches.delete(e.pointerId)) return
@@ -1556,12 +1654,12 @@ function toast(text, ms = 2500) {
 // Test hook (used by the automated browser test)
 window.__campus = {
   me, others, maps, decor, board, dominoes, logos, cleanProfile,
-  me, others, maps, decor, board, logos, meeting, cleanProfile, zombiesOn, music,
+  me, others, maps, decor, board, logos, meeting, cleanProfile, zombiesOn, nightLevel, music,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
   },
-  view: () => ({zoom, baseZoom, zoomStep, cam: {...cam}}),
+  view: () => ({zoom, baseZoom, zoomStep, fit: fitOn, fitZoom, cam: {...cam}}),
   setZoomStep,
   teleport: (m, x, y) => teleport(m, x, y),
   R,

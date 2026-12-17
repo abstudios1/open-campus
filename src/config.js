@@ -29,6 +29,10 @@ export default {
   // Plazas hold up to this many buildings (max 12). With more companies than
   // that, buildings are grouped into districts, each with its own plaza.
   districtSize: 12,
+  // 'hall': the shared area is an indoor grand hall with shop-front entrances;
+  // 'city': streets and towers
+  // (?plaza=city or ?plaza=hall in the address overrides it)
+  plazaStyle: (typeof location !== 'undefined' && new URLSearchParams(location.search).get('plaza')) || 'hall',
 
   // Optional: your own Nostr relays for finding peers (more reliable than the
   // free public ones once you have many users). Example: ['wss://relay.example.com']
@@ -36,8 +40,12 @@ export default {
   // 3 of Trystero's picks for this appId (relay.dwadziesciajeden.pl and
   // relay.nostr.com failed) plus 3 large, well-run relays that passed. Keep most of this list the same
   // when you change it, so people on old and new versions still meet.
+  // 2026-12-17: about one of the six failed at any given time (a different one
+  // each day), and nostr.liberty.fans kept failing, so it was swapped for two
+  // steady relays that also hold the shared records (nos.lol, nostr.mom).
+  // Seven servers: people still find each other when two are down.
   relayUrls: [
-    'wss://nostr.liberty.fans', 'wss://nostr.data.haus',
+    'wss://nos.lol', 'wss://nostr.mom', 'wss://nostr.data.haus',
     'wss://relay.fundstr.me', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social'
   ],
 
@@ -90,7 +98,15 @@ export default {
   // out of the ground, shamble around for `staySeconds`, then sink back.
   // They never block anyone and stay out of private rooms.
   // Set zombies: false to turn them off.
-  zombies: {count: 5, everyMinutes: 4, staySeconds: 90},
+  // Off for now; to bring them back: zombies: {count: 5, everyMinutes: 4, staySeconds: 90},
+  zombies: false,
+
+  // Night time: every `everyMinutes` the whole campus slowly goes dark for
+  // `lastsMinutes`; rooms, desk screens, lamps, the fountain and the city's
+  // windows glow through it. `darkness` is 0 (none) to 1 (pitch black).
+  // Add ?night=now to the address to see it, ?night=off to hide it.
+  // Set night: false to turn it off.
+  night: false,
 
   // -------------------------------------------------------------------------
   // Companies. Each one gets a building on the shared plaza and its own office
@@ -106,8 +122,14 @@ export default {
   //           a web link ('https://...'). Without one, the sign shows the
   //           company's initials.
   // -------------------------------------------------------------------------
+  // Only this office for now: everyone lands in it, there is no outside area
+  // and the other companies are not loaded. Set to '' to bring the outside
+  // back (?only=none in the address does that too; the tests use it).
+  onlyOffice: ((q) => (q === 'none' ? '' : q || 'hq'))((typeof location !== 'undefined' && new URLSearchParams(location.search).get('only'))),
+
   companies: [
-    {id: 'hq', name: 'Main Office', color: '#4f6bff', layout: 'large'},
+    // ?hq=large in the address shows the earlier office layout (used by the tests)
+    {id: 'hq', name: 'AB Studios', color: '#4f6bff', layout: (typeof location !== 'undefined' && new URLSearchParams(location.search).get('hq')) || 'hall'},
     {id: 'northwind', name: 'Northwind Labs', color: '#f08a3c', layout: 'small', logo: 'logos/northwind.svg'},
     {id: 'cowork', name: 'Coworking Hub', color: '#22a874', layout: 'small'}
   ]

@@ -7,6 +7,9 @@
 import {drawDecor, THEMES, themeGroup, roomLook, zoneTitle} from './decor-items.js'
 import config from './config.js'
 import * as PX from './pixel.js'
+import {registerHallItems} from './hall-items.js'
+import {registerArtItems, artReady, loadAll as loadArt} from './art.js'
+import {STYLES as OFFICE_STYLES} from './styles/index.js'
 import {resolveLook} from './avatars.js'
 import {drawCharacter} from './avatar-art.js' // the illustrated look's people
 
@@ -16,11 +19,21 @@ export const STEP_MS = Math.round(140 / 3)
 // Leg-swing pace stays at the earlier step time, so fast walking doesn't
 // make legs flicker.
 const LEG_MS = Math.round(140 / 1.5)
+// The first tile from standing still: eases in over twice the step time, so it
+// ends exactly at full walking speed (no jolt).
+export const START_MS = STEP_MS * 2
+// People are placed on the same screen-pixel grid as the camera. Rounding them
+// to whole map pixels instead made them wobble against the view while walking.
+let snapK = 1
+export function setPixelSnap(k) { snapK = k > 0 ? k : 1; PX.setSnap(snapK) }
+const snap = v => Math.round(v * snapK) / snapK
 
 // 'pixel' (default): detailed pixel art (pixel.js). 'illustrated': the soft
 // drawn look below. Set `artStyle` in config.js.
 export const PIXEL = (config.artStyle || 'pixel') === 'pixel'
 PX.registerNewItems()
+registerHallItems()
+registerArtItems()
 PX.setLookResolver(resolveLook)
 if (PIXEL) PX.usePixelDecor()
 
@@ -582,6 +595,23 @@ function drawBuilding(ctx, b) {
 
 function drawSign(ctx, b, roofH) {
   const T = TILE
+  if (b.front) {
+    // a shop front in the grand hall: the name on its sign board
+    ctx.font = '700 12px Inter, system-ui, sans-serif'
+    const w = b.w * T
+    const tw = Math.min(ctx.measureText(b.name).width, w - 50)
+    const sw = tw + 40
+    const sh = 22
+    const sx = b.x * T + w / 2 - sw / 2
+    const sy = b.y * T + 13
+    soft(ctx, () => { ctx.fillStyle = '#fff'; rr(ctx, sx, sy, sw, sh, sh / 2) }, 6, 2, 0.3)
+    drawLogo(ctx, b, sx + 12, sy + sh / 2, 9)
+    ctx.fillStyle = '#2c2a3a'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(b.name, sx + 26, sy + sh / 2 + 0.5, w - 50)
+    return
+  }
   const x = b.x * T
   const y = b.y * T
   const w = b.w * T
@@ -805,17 +835,25 @@ function paintPixel(map, onChange) {
       loadLogo(url, () => { if (--waiting === 0 && onChange) onChange() })
     }
   }
-  const c = document.createElement('canvas')
-  c.width = map.w * TILE
-  c.height = map.h * TILE
-  const ctx = c.getContext('2d')
-  ctx.imageSmoothingEnabled = false
   const theme = THEMES[themeGroup(map)][map.theme]
+  // painted-art styles are painted at twice the size, so the art stays sharp
+  const S0 = theme?.style && OFFICE_STYLES[theme.style]?.scale || 1
+  if (S0 > 1) { loadArt(); if (!artReady(onChange)) { /* painted again when the pictures arrive */ } }
+  const c = document.createElement('canvas')
+  c.width = map.w * TILE * S0
+  c.height = map.h * TILE * S0
+  const ctx = c.getContext('2d')
+  ctx.scale(S0, S0)
+  ctx.imageSmoothingEnabled = false
   const basePal = {...PX.PX, ...(theme?.px || {})}
   PX.usePalette(basePal)
+  // an office style swaps the shapes too (src/styles/)
+  const style = theme?.style && OFFICE_STYLES[theme.style]
+  PX.useStyle(style)
+  const P = style ? {...PX, ...style} : PX
   C = {...PALETTE, ...(theme?.pal || {})}
   const g = map.grid
-  const plaza = map.kind === 'plaza'
+  const plaza = map.kind === 'plaza' && !map.indoor
   // ground
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
     const ch = g[y][x]
@@ -827,19 +865,21 @@ function paintPixel(map, onChange) {
       continue
     }
     if (ch === '#' || ch === 'W') continue
-    if (ch === 'O') { PX.exitDoor(ctx, map, x, y); continue }
+    if (ch === 'O') { P.exitDoor(ctx, map, x, y); continue }
     // a renamed / recoloured private office (decor-items.js, roomLook)
     const look = roomLook(map, x, y, false)
     if (look) {
       PX.usePalette({...basePal, ...look.px})
       const m = look.kind === '=' ? Object.assign(Object.create(map), {color: look.color}) : map
-      PX.floor(ctx, m, look.kind || PX.floorAt(map, x, y), x, y)
+      P.floor(ctx, m, look.kind || PX.floorAt(map, x, y), x, y)
       PX.usePalette(basePal)
-    } else PX.floor(ctx, map, PX.floorAt(map, x, y), x, y)
-    if (ch === 'd') PX.doorway(ctx, map, x, y)
+    } else P.floor(ctx, map, PX.floorAt(map, x, y), x, y)
+    if (ch === 'd') P.doorway(ctx, map, x, y)
   }
-  for (const b of map.buildings || []) PX.building(ctx, b, map)
-  for (const p of map.plots || []) PX.plot(ctx, p)
+  if (plaza) {
+    for (const b of map.buildings || []) PX.building(ctx, b, map)
+    for (const p of map.plots || []) PX.plot(ctx, p)
+  }
   // walls and objects, row by row so nearer things overlap farther ones
   for (let y = 0; y < map.h; y++) {
     if (!plaza) for (let x = 0; x < map.w; x++) {
@@ -847,18 +887,18 @@ function paintPixel(map, onChange) {
       if (ch !== '#' && ch !== 'W') continue
       const look = roomLook(map, x, y, true)
       if (look) PX.usePalette({...basePal, ...look.px})
-      PX.wall(ctx, map, x, y, ch === 'W')
+      P.wall(ctx, map, x, y, ch === 'W')
       if (look) PX.usePalette(basePal)
     }
     for (let x = 0; x < map.w; x++) {
       const px = x * TILE
       const py = y * TILE
       switch (g[y][x]) {
-        case 'D': PX.desk(ctx, map, x, y); break
-        case 'T': PX.table(ctx, map, x, y); break
-        case 'S': PX.sofa(ctx, map, x, y); break
-        case 'K': PX.counter(ctx, map, x, y); break
-        case 'P': PX.plant(ctx, px + 16, py + 30, true); break
+        case 'D': P.desk(ctx, map, x, y); break
+        case 'T': P.table(ctx, map, x, y); break
+        case 'S': P.sofa(ctx, map, x, y); break
+        case 'K': P.counter(ctx, map, x, y); break
+        case 'P': P.plant(ctx, px + 16, py + 30, true); break
         case 't': PX.tree(ctx, px + 16, py + 30, (x + y) % 3 === 0 ? 1 : 0); break
         case 'h': PX.hedge(ctx, map, x, y); break
         case 'b': PX.bench(ctx, px, py); break
@@ -866,10 +906,13 @@ function paintPixel(map, onChange) {
       }
     }
   }
+  if (style?.beforeDecor) style.beforeDecor(ctx, map)
   if (map.decor?.length) drawDecor(ctx, map, C)
+  if (style?.after) style.after(ctx, map)
+  PX.useStyle(null)
   PX.usePalette(PX.PX)
   C = PALETTE
-  c.scale = 1
+  c.scale = S0
   c.pixel = true
   c.overlay = octx => overlay(octx, map)
   return c
@@ -878,8 +921,8 @@ function paintPixel(map, onChange) {
 function overlay(ctx, map) {
   for (const b of map.buildings || []) drawSign(ctx, b, 28)
   for (const p of map.plots || []) {
-    const cx = (p.x + p.w / 2) * TILE - 20
-    const cy = (p.y + p.h / 2) * TILE - 8
+    const cx = (p.x + p.w / 2) * TILE - (p.front ? 0 : 20)
+    const cy = (p.y + p.h / 2) * TILE - (p.front ? -4 : 8)
     ctx.font = '700 11px Inter, system-ui, sans-serif'
     const t = 'AVAILABLE · ready for a new company'
     const tw = ctx.measureText(t).width + 20
@@ -954,8 +997,8 @@ export function lookOf(name) {
 const EMOTE_MS = 3500
 
 function drawPixelAvatar(ctx, a, now, opts) {
-  const cx = Math.round(a.rx * TILE + TILE / 2)
-  const by = Math.round(a.ry * TILE + TILE - 2) // feet
+  const cx = snap(a.rx * TILE + TILE / 2)
+  const by = snap(a.ry * TILE + TILE - 2) // feet
   if (!a.sit && (opts.near || opts.self)) {
     ctx.strokeStyle = opts.near ? 'rgba(34,192,122,.95)' : 'rgba(127,211,234,.9)'
     ctx.lineWidth = 2

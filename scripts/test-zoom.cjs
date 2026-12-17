@@ -7,7 +7,7 @@ const {chromium, devices} = require('playwright')
 
 const URL_BASE = process.env.URL || 'http://localhost:4173/'
 const campus = 'zoom-' + Date.now()
-const url = `${URL_BASE}?campus=${campus}&relay=ws://localhost:8787&attrelay=ws://localhost:1`
+const url = `${URL_BASE}?campus=${campus}&relay=ws://localhost:8787&plaza=city&hq=large&only=none&attrelay=ws://localhost:1`
 const SHOTS = process.env.SHOTS
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 let failures = 0
@@ -30,6 +30,14 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
     return page
   }
   const view = p => p.evaluate(() => window.__campus.view())
+  // every corner of the map is inside the window
+  const wholeMapShows = p => p.evaluate(() => {
+    const c = window.__campus
+    const m = c.maps[c.me.map]
+    const tl = c.screenOf(-0.5, -0.5)
+    const br = c.screenOf(m.w - 0.5, m.h - 0.5)
+    return tl.x >= 0 && tl.y >= 0 && br.x <= innerWidth && br.y <= innerHeight
+  })
   const shot = async (p, n) => { if (SHOTS) await p.screenshot({path: `${SHOTS}/${n}.png`}) }
 
   // --- computer ---
@@ -38,7 +46,8 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await sleep(800)
   const z0 = (await view(a)).zoom
   check(await a.isVisible('#zoom-ctl'), 'zoom buttons show on the map')
-  check((await a.textContent('#zoom-ctl .zoom-level')) === '100%', 'shows 100% at the start')
+  check((await view(a)).fit && (await a.textContent('#zoom-ctl .zoom-level')) === 'All', 'the office opens fitted to the screen ("All")')
+  check(await wholeMapShows(a), 'the whole office is on the screen')
   await shot(a, 'desk-normal')
   await a.click('#zoom-ctl .zoom-in'); await sleep(600)
   const z1 = (await view(a)).zoom
@@ -46,13 +55,13 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await a.click('#zoom-ctl .zoom-in'); await sleep(600)
   await shot(a, 'desk-zoomed-in')
   await a.click('#zoom-ctl .zoom-level'); await sleep(600)
-  check(Math.abs((await view(a)).zoom - z0) < 1e-6, 'clicking the % goes back to normal')
+  check(Math.abs((await view(a)).zoom - z0) < 1e-6, 'clicking the % shows the whole office again')
   await a.click('#zoom-ctl .zoom-out'); await sleep(600)
   check((await view(a)).zoom < z0, '− zooms out')
   await a.click('#zoom-ctl .zoom-out'); await sleep(600)
   await shot(a, 'desk-zoomed-out')
   await a.keyboard.press('0'); await sleep(600)
-  check(Math.abs((await view(a)).zoom - z0) < 1e-6, '0 key goes back to normal')
+  check(Math.abs((await view(a)).zoom - z0) < 1e-6, '0 key shows the whole office again')
   await a.keyboard.press('='); await sleep(600)
   check((await view(a)).zoom > z0, '+ key zooms in')
   await a.keyboard.press('-'); await a.keyboard.press('-'); await sleep(600)
@@ -83,6 +92,13 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await a.evaluate(() => window.__campus.teleport('hq', 15, 9))
   await sleep(1200)
   check(await a.isVisible('#zoom-ctl'), 'zoom buttons come back after the meeting room')
+  // the city keeps your zoom; walking back into the office fits it again
+  await a.evaluate(() => window.__campus.teleport('plaza', 10, 20))
+  await sleep(1500)
+  check(!(await view(a)).fit, 'the city is not squeezed to fit')
+  await a.evaluate(() => window.__campus.teleport('hq', 15, 9))
+  await sleep(1500)
+  check((await view(a)).fit && await wholeMapShows(a), 'walking back into the office shows all of it again')
   await a.reload()
   check(await a.evaluate(() => localStorage.getItem('oc-zoom-step')) === '-1', 'your zoom is remembered for next time')
 
@@ -91,6 +107,7 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await phone.evaluate(() => window.__campus.teleport('hq', 15, 9))
   await sleep(800)
   check(await phone.isVisible('#zoom-ctl'), 'zoom buttons show on a phone')
+  check((await view(phone)).fit && await wholeMapShows(phone), 'the whole office fits on a phone too')
   await shot(phone, 'phone-normal')
   const p0 = (await view(phone)).zoom
   const cdp = await phone.context().newCDPSession(phone)
@@ -121,7 +138,7 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await pinchGesture(20, 8)
   await shot(phone, 'phone-zoomed-out')
   await phone.tap('#zoom-ctl .zoom-level'); await sleep(600)
-  check(Math.abs((await view(phone)).zoom - p0) < 1e-6, 'tapping the % on a phone goes back to normal')
+  check(Math.abs((await view(phone)).zoom - p0) < 1e-6, 'tapping the % on a phone shows the whole office again')
 
   check(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''))
   await browser.close()

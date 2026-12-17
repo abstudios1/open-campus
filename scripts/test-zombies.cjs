@@ -4,7 +4,7 @@
 //   npm run relay  /  npm run build && npx vite preview  /  node scripts/test-zombies.cjs
 const {chromium} = require('playwright')
 const URL_BASE = process.env.URL || 'http://localhost:4173/'
-const base = `${URL_BASE}?campus=zombie-${Date.now()}&relay=ws://localhost:8787&attrelay=ws://localhost:1`
+const base = `${URL_BASE}?campus=zombie-${Date.now()}&relay=ws://localhost:8787&plaza=city&hq=large&only=none&attrelay=ws://localhost:1`
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 let failures = 0
 const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!ok) failures++ }
@@ -54,10 +54,21 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   check(ok === 'ok', `zombies keep to open floor and stay out of private rooms (${ok})`)
 
   // slow shambling: a little movement over 3 s, but much slower than walking
-  const p0 = await zs(a)
-  await sleep(3000)
-  const p1 = await zs(a)
-  const moved = p0.map((z, i) => Math.abs(z.rx - p1[i].rx) + Math.abs(z.ry - p1[i].ry))
+  // Sampled every half second: with ?zombies=now a fresh group of zombies
+  // replaces the old one every few seconds, so a jump of more than 2 tiles
+  // between samples is a new zombie, not walking, and isn't counted.
+  let prev = await zs(a)
+  const moved = prev.map(() => 0)
+  for (let s = 0; s < 6; s++) {
+    await sleep(500)
+    const cur = await zs(a)
+    for (const z of cur) {
+      const p = prev.find(q => q.id === z.id)
+      const d = p ? Math.abs(z.rx - p.rx) + Math.abs(z.ry - p.ry) : 0
+      if (d <= 2 && z.id < moved.length) moved[z.id] += d
+    }
+    prev = cur
+  }
   check(moved.some(d => d >= 1) && moved.every(d => d <= 5), `zombies shamble slowly (tiles in 3 s: ${moved.map(d => d.toFixed(1)).join(', ')})`)
 
   // they do not block: walk Ana straight onto a zombie's tile
