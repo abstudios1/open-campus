@@ -4,6 +4,8 @@
 #music-ctl #btn-music .slash { display: none; }
 #music-ctl #btn-music.off { color: var(--muted); }
 #music-ctl #btn-music.off .slash { display: inline; }
+/* paused while your microphone is on near someone: shown faded */
+#music-ctl #btn-music.paused .ic { opacity: .45; }
 #music-ctl input[type=range] { width: 84px; accent-color: var(--accent); cursor: pointer;
   background: rgba(255,255,255,.9); border-radius: 10px; padding: 6px 8px; height: 30px;
   box-shadow: 0 6px 24px rgba(60,40,110,.12); }

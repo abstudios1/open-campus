@@ -156,6 +156,7 @@ function applyTracks() {
   for (const o of others.values()) setOutgoing(o, o.near)
   profState?.set(p => ({...p, mic: micOn && hasAudio(), cam: camOn && hasVideo()}))
   renderTiles()
+  tuneMusic() // muting lets the study music play on; unmuting near someone stops it
 }
 
 $('#lob-mic').onclick = () => { micOn = !micOn; applyTracks() }
@@ -192,14 +193,14 @@ $('#join-form').onsubmit = async e => {
 async function enter() {
   const start = (config.onlyOffice && maps[config.onlyOffice]) || maps[me.company] || maps.plaza
   me.map = start.id
-  const spot = freeSpotNear(start, start.spawn.x, start.spawn.y)
+  const spot = freeSpotNear(start, start.spawn.x, start.spawn.y, 1)
   me.x = me.rx = spot.x
   me.y = me.ry = spot.y
 
   const first = inviteArea && maps[inviteArea] && inviteArea !== me.map ? inviteArea : null
   if (first) {
     const m = maps[first]
-    const spot = freeSpotNear(m, m.spawn.x, m.spawn.y)
+    const spot = freeSpotNear(m, m.spawn.x, m.spawn.y, 1)
     Object.assign(me, {map: first, x: spot.x, y: spot.y, rx: spot.x, ry: spot.y})
   }
   inGame = true
@@ -449,6 +450,93 @@ function netError(err) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Saying what is wrong with a call, in plain words
+//
+// Two situations leave people together in the office and unable to talk, with
+// nothing on screen to explain it:
+//  1. The campus list (presence-cloud.js) shows someone in this very place,
+//     but our two devices never managed to connect: no character on the map,
+//     no sound. Both just see their name in the People list.
+//  2. We are connected and standing together, their microphone is on, but no
+//     sound data arrives (some networks let the connection through and then
+//     block the sound).
+// Both nearly always mean a network is blocking direct calls, which only a
+// relay server gets around (src/turn.js). Say so once per person, with what
+// to try, and mark them in the People list.
+// ---------------------------------------------------------------------------
+const CONNECT_WAIT_MS = 20000 // how long two devices get to connect before we say they can't
+const SOUND_WAIT_MS = 10000 // how long sound may stay away from someone we should hear
+const WHAT_TO_TRY = 'Try this: both of you on the same Wi-Fi, or one of you switches between Wi-Fi and mobile data.'
+const noLink = new Map() // pid -> {since, told}: in this place, but not connected to us
+let noLinkArea = ''
+
+// People the campus list places in this very place whom we are not connected to.
+function unconnected() {
+  if (!presence || !room || !inGame) return []
+  const here = new Set([...others.values()].map(o => o.pid).filter(Boolean))
+  const now = Date.now() / 1000
+  // notes come every minute: one older than that is from someone who has left
+  return presence.list().filter(p => p.pid !== MY_PID && !here.has(p.pid) && !p.away && now - p.at < 80 &&
+    p.map === me.map && (p.copy || 0) === (area.copy || 0))
+}
+const isUnconnected = pid => !!noLink.get(pid)?.told
+
+function checkReach() {
+  const key = me.map + '#' + (area.copy || 0)
+  if (key !== noLinkArea || !room) { noLinkArea = key; noLink.clear() }
+  if (!room || !inGame) return
+  const now = Date.now()
+  const list = unconnected()
+  const pids = new Set(list.map(p => p.pid))
+  let changed = false
+  for (const [pid, t] of noLink) if (!pids.has(pid)) { noLink.delete(pid); changed ||= t.told } // connected, or gone
+  for (const p of list) {
+    let t = noLink.get(p.pid)
+    if (!t) noLink.set(p.pid, (t = {since: now, told: false}))
+    // their note must be fresh, or written after we started waiting: an older
+    // one can be from someone who has just closed the page
+    const alive = now / 1000 - p.at < 45 || p.at * 1000 > t.since
+    if (t.told || !alive || now - t.since < CONNECT_WAIT_MS) continue
+    t.told = true
+    changed = true
+    console.warn('[network] in the same place but not connected:', p.name)
+    toast(`Can't connect to ${p.name}: a network is blocking direct calls. Open Chat to see what to try.`, 9000)
+    sysMsg(`${p.name} is in this office too, but your two devices could not connect, so you cannot see or hear each other. ` +
+      `This usually means one of your networks blocks direct calls. ${WHAT_TO_TRY}`)
+  }
+  if (changed) { refreshPeople(); updateHud() }
+}
+setInterval(() => { try { checkReach() } catch (e) { console.warn(e) } }, 3000)
+
+// Sound that should be arriving from someone next to us, and is not.
+async function checkSound() {
+  if (!room || !inGame) return
+  const now = Date.now()
+  for (const o of [...others.values()]) {
+    const t = (o.snd ||= {since: 0, packets: 0, at: 0, told: false})
+    const pc = o.near && !o.micOff && !o.away ? peerConn(o.peerId) : null
+    if (!pc || pc.connectionState !== 'connected') { t.since = 0; continue }
+    let packets = 0
+    try {
+      (await pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'audio') packets += r.packetsReceived || 0 })
+    } catch { continue }
+    if (!t.since || packets > t.packets) {
+      t.since ||= now
+      t.packets = packets
+      t.at = now
+      continue
+    }
+    if (t.told || now - t.at < SOUND_WAIT_MS || !others.has(o.id) || !o.near || o.micOff) continue
+    t.told = true
+    console.warn('[network] connected but no sound arriving from', o.name)
+    toast(`No sound is arriving from ${o.name}. Open Chat to see what to try.`, 9000)
+    sysMsg(`You are connected to ${o.name} and their microphone is on, but no sound is arriving. ` +
+      `If you cannot hear them, a network is blocking the sound of the call. ${WHAT_TO_TRY}`)
+  }
+}
+setInterval(() => { checkSound().catch(e => console.warn(e)) }, 2500)
+
 // When the network comes back (Wi-Fi drop, laptop wakes up) and we can't see
 // anyone, reconnect to the area we are in.
 function reconnectIfAlone() {
@@ -555,9 +643,20 @@ function computeNear() {
   }
   if (changed) { renderTiles(); keepAwake() }
   updateVolumes()
-  music.duck(want.size > 0)
+  tuneMusic()
 }
 const LEAVE_GRACE_MS = 2000
+
+// Study music and calls (music.js): quieter while someone is near, and off
+// while our microphone is going out to them. Otherwise a phone or laptop
+// speaker feeds the music into the call and the other person hears it as
+// loud as a voice.
+function tuneMusic() {
+  if (!inGame) return
+  const near = [...others.values()].some(o => o.near)
+  music.duck(near)
+  music.pause(near && micOn && hasAudio())
+}
 
 // Each person we meet gets their own copy (clone) of our camera/mic stream.
 // Walking away just switches that copy's tracks off, so nothing is sent to
@@ -971,13 +1070,18 @@ function leaveSeat(s, dir, now) {
   sendPos()
 }
 
-function freeSpotNear(map, x, y) {
+// A free tile close to (x, y). `reach` is how far to the side it may be: the
+// entrance uses 1, so everyone who arrives lands within talking distance of
+// each other (with 2, two new arrivals could stand 4 tiles apart and hear
+// nothing until one of them walked).
+function freeSpotNear(map, x, y, reach = 2) {
   const spots = []
-  for (let dy = -2; dy <= 0; dy++) for (let dx = -2; dx <= 2; dx++) {
+  for (let dy = -Math.min(reach, 2); dy <= 0; dy++) for (let dx = -reach; dx <= reach; dx++) {
     const nx = x + dx
     const ny = y + dy
     if (!isBlocked(map, nx, ny) && !portalAt(map, nx, ny)) spots.push({x: nx, y: ny})
   }
+  if (!spots.length && reach < 2) return freeSpotNear(map, x, y, 2)
   return spots[Math.floor(Math.random() * spots.length)] || {x, y}
 }
 
@@ -1413,9 +1517,12 @@ function updateHud() {
   const map = maps[me.map]
   $('#loc').textContent = map.name + (area.copy > 1 ? ` · copy ${area.copy}` : '')
   const n = [...others.values()].filter(visible).length
-  const k = room ? elsewhere().length : 0
+  const far = room ? elsewhere() : []
+  const u = far.filter(p => isUnconnected(p.pid)).length // here too, but our devices could not connect
+  const k = far.length - u
   $('#conn').textContent = !room ? 'Connecting…'
-    : (n ? `${n + 1} here` : k ? 'Only you here' : 'Only you here so far: share the invite link') + (k ? ` · ${k} elsewhere` : '')
+    : (n ? `${n + 1} here` : k || u ? 'Only you here' : 'Only you here so far: share the invite link') +
+      (k ? ` · ${k} elsewhere` : '') + (u ? ` · ${u} not connected` : '')
 }
 
 setInterval(() => {
@@ -1502,7 +1609,15 @@ function refreshPeople() {
       row.querySelector('.nm').textContent = p.name + (p.self ? ' (you)' : '') + (p.away ? ' 💤' : '')
       const co = config.companies.find(c => c.id === p.company)
       row.querySelector('.co').textContent = (co ? co.name : 'Guest') + attendanceLabel(p.self ? 'me' : p.id)
-      if (p.remote) {
+      if (p.remote && isUnconnected(p.pid)) {
+        // in this very place, but our two devices could not connect (checkReach)
+        const tag = document.createElement('span')
+        tag.className = 'nolink'
+        tag.textContent = 'No connection'
+        row.title = `Your device and ${p.name}'s could not connect: a network is blocking direct calls.`
+        row.append(tag)
+        row.onclick = () => toast(`Your device and ${p.name}'s could not connect, so you cannot see or hear each other. ${WHAT_TO_TRY}`, 9000)
+      } else if (p.remote) {
         const go = document.createElement('button')
         go.className = 'go-btn'
         go.textContent = 'Go to'
@@ -1614,7 +1729,7 @@ document.querySelectorAll('.emote').forEach(b => (b.onclick = () => {
 
 const thought = initThought({me, toast, onChange: () => profState?.set(profile())})
 const guide = initGuide()
-const music = createMusic()
+const music = createMusic({say: (text, ms) => toast(text, ms)})
 
 $('#btn-away').onclick = () => {
   me.away = !me.away
@@ -1676,6 +1791,10 @@ window.__campus = {
   conn: userId => peerConn(others.get(userId)?.peerId), // the RTCPeerConnection to someone
   turn: () => turnServers(config), // the relay servers the app would use now
   dropConnection: userId => peerConn(others.get(userId)?.peerId)?.close(),
+  // like a network that lets the connection through and blocks the sound:
+  // our sound stops going out to this person while everything else carries on
+  blockSoundTo: userId => peerConn(others.get(userId)?.peerId)?.getSenders().forEach(s => { if (s.track?.kind === 'audio') s.replaceTrack(null) }),
+  unconnected: () => unconnected().map(p => p.name),
   killMic: () => { // like a phone call taking the microphone: every copy of it stops
     for (const s of outgoing.values()) s.cam?.getAudioTracks().forEach(t => t.stop())
     localStream?.getAudioTracks().forEach(t => { t.stop(); t.dispatchEvent(new Event('ended')) })
