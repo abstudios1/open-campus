@@ -115,7 +115,7 @@ export const LAYOUTS = {
       '##############,,,,,,,,,,,,,,,,,,##############',
       '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
       '#####d##########d#####11####d##########d######',
-      '#wDDwwwDDww#wDDwwwDDww##wDDwwwDDww#wDDwwwDDww#',
+      '#wwwwwwwwww#wwwwwwwwww##wwwwwwwwww#wwwwwwwwww#',
       '#wwwwwwwwww#wwwwwwwwww##wwwwwwwwww#wwwwwwwwww#',
       '#wwwwwwwwww#wwwwwwwwww##wwwwwwwwww#wwwwwwwwww#',
       '#wwwwwwwwww#wwwwwwwwww##wwwwwwwwww#wwwwwwwwww#',
@@ -128,7 +128,7 @@ export const LAYOUTS = {
       {name: 'Lobby', x: 14, y: 3, w: 18, h: 11},
       {name: 'Entrance', x: 14, y: 16, w: 18, h: 4},
       {name: 'Meeting Room', x: 33, y: 3, w: 12, h: 4, private: true},
-      {name: 'Game Room', x: 33, y: 9, w: 12, h: 4},
+      {name: 'Death Note Room', x: 33, y: 9, w: 12, h: 4},
       {name: 'Break Room', x: 33, y: 15, w: 12, h: 5},
       {name: 'Office 1', x: 1, y: 23, w: 10, h: 4, private: true, custom: true},
       {name: 'Office 2', x: 12, y: 23, w: 10, h: 4, private: true, custom: true},
@@ -169,9 +169,15 @@ export const LAYOUTS = {
       // meeting room
       
       // game room
-      ['panimecase', 44, 12], ['pposter', 38, 8],
-      ['arcade', 33, 9, 3], ['arcade', 34, 9, 4], ['rugp', 36, 10], ['pooltable', 37, 11], ['beanbag', 34, 12, 2], ['beanbag', 41, 12, 3],
-      ['armchair', 43, 10, 2], 
+      ['pghostarcade', 33, 9], ['pghostarcade', 34, 9], ['pgothicshelf', 43, 9], ['pblackcandles', 42, 9],
+      ['pooltable', 37, 11], ['pseancetable', 34, 11], ['pblackcandles', 44, 12],
+      ['pghost', 36, 10], ['pghost2', 41, 11], ['pghost', 39, 12],
+      // Office 1-4: a throne behind a big desk with anime drawings
+      ['pthrone', 8, 23], ['panimedesk', 7, 25], ['peasel', 2, 23], ['pcandelabra', 10, 26],
+      ['pthrone2', 19, 23], ['panimedesk2', 18, 25], ['peasel', 13, 23], ['pcandelabra', 21, 26],
+      ['pthrone', 31, 23], ['panimedesk', 30, 25], ['peasel', 25, 23], ['pcandelabra', 33, 26],
+      ['pthrone2', 42, 23], ['panimedesk2', 41, 25], ['peasel', 36, 23], ['pcandelabra', 44, 26],
+
       // break room
       ['pcrystallamp', 44, 18],
       ['coffeebar', 33, 15], ['displaycase', 35, 15], ['displaycase', 37, 15], ['displaycase', 39, 15], ['cooler', 44, 16],
