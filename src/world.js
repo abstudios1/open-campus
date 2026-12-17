@@ -371,7 +371,7 @@ function buildOffice(c, back) {
     row.forEach((ch, x) => {
       if (ch === '1') {
         row[x] = 'O'
-        portals.push({x, y, to: back.to, tx: back.x, ty: back.y})
+        if (back.to) portals.push({x, y, to: back.to, tx: back.x, ty: back.y})
         if (!spawn) spawn = {x, y: y - 1}
       }
     })
@@ -406,6 +406,8 @@ function buildOffice(c, back) {
 // Maps are only built when someone first walks into them.
 // ---------------------------------------------------------------------------
 export function buildWorld(cfg, hooks = {}) {
+  // only one office for now: drop the outside area and the other companies
+  if (cfg.onlyOffice) cfg = {...cfg, companies: cfg.companies.filter(c => c.id === cfg.onlyOffice)}
   const ids = new Set()
   for (const c of cfg.companies) {
     if (!/^[a-zA-Z0-9_-]+$/.test(c.id)) throw new Error(`Company id "${c.id}" must be letters/numbers`)
@@ -452,7 +454,8 @@ export function buildWorld(cfg, hooks = {}) {
     else if (companies.has(id)) {
       const p = parentOf.get(id)
       const door = (cfg.plazaStyle === 'hall' ? hallSlot : slot)(p.siblings, p.index).outside
-      map = buildOffice(companies.get(id), {to: p.parentId, x: door.x, y: door.y})
+      // with only one office there is no outside: its front door leads nowhere
+      map = buildOffice(companies.get(id), cfg.onlyOffice ? {} : {to: p.parentId, x: door.x, y: door.y})
     } else return undefined
     // doors that lead into another map land on that map's spawn point
     for (const portal of map.portals) {

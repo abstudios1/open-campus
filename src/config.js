@@ -98,7 +98,8 @@ export default {
   // out of the ground, shamble around for `staySeconds`, then sink back.
   // They never block anyone and stay out of private rooms.
   // Set zombies: false to turn them off.
-  zombies: {count: 5, everyMinutes: 4, staySeconds: 90},
+  // Off for now; to bring them back: zombies: {count: 5, everyMinutes: 4, staySeconds: 90},
+  zombies: false,
 
   // Night time: every `everyMinutes` the whole campus slowly goes dark for
   // `lastsMinutes`; rooms, desk screens, lamps, the fountain and the city's
@@ -121,9 +122,14 @@ export default {
   //           a web link ('https://...'). Without one, the sign shows the
   //           company's initials.
   // -------------------------------------------------------------------------
+  // Only this office for now: everyone lands in it, there is no outside area
+  // and the other companies are not loaded. Set to '' to bring the outside
+  // back (?only=none in the address does that too; the tests use it).
+  onlyOffice: ((q) => (q === 'none' ? '' : q || 'hq'))((typeof location !== 'undefined' && new URLSearchParams(location.search).get('only'))),
+
   companies: [
     // ?hq=large in the address shows the earlier office layout (used by the tests)
-    {id: 'hq', name: 'Main Office', color: '#4f6bff', layout: (typeof location !== 'undefined' && new URLSearchParams(location.search).get('hq')) || 'hall'},
+    {id: 'hq', name: 'AB Studios', color: '#4f6bff', layout: (typeof location !== 'undefined' && new URLSearchParams(location.search).get('hq')) || 'hall'},
     {id: 'northwind', name: 'Northwind Labs', color: '#f08a3c', layout: 'small', logo: 'logos/northwind.svg'},
     {id: 'cowork', name: 'Coworking Hub', color: '#22a874', layout: 'small'}
   ]

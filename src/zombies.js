@@ -17,8 +17,9 @@ import {isBlocked, zoneAt, portalAt} from './world.js'
 import {r, sprite} from './pixel.js'
 
 const DEFAULTS = {count: 5, everyMinutes: 4, staySeconds: 90}
-const SET = config.zombies === false ? null : {...DEFAULTS, ...(config.zombies || {})}
 const urlMode = new URLSearchParams(location.search).get('zombies') // now | off
+// switched off in config.js, but ?zombies=now still shows them (the tests use it)
+const SET = config.zombies === false ? (urlMode === 'now' ? DEFAULTS : null) : {...DEFAULTS, ...(config.zombies || {})}
 const ON = !!SET && SET.count > 0 && urlMode !== 'off'
 const ALWAYS = urlMode === 'now'
 
