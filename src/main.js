@@ -468,7 +468,7 @@ function netError(err) {
 const CONNECT_WAIT_MS = 20000 // how long two devices get to connect before we say they can't
 const SOUND_WAIT_MS = 10000 // how long sound may stay away from someone we should hear
 const WHAT_TO_TRY = 'Try this: both of you on the same Wi-Fi, or one of you switches between Wi-Fi and mobile data.'
-const noLink = new Map() // pid -> {since, told}: in this place, but not connected to us
+const noLink = new Map() // pid -> {since, at0, told}: in this place, but not connected to us
 let noLinkArea = ''
 
 // People the campus list places in this very place whom we are not connected to.
@@ -491,20 +491,26 @@ function checkReach() {
   const pids = new Set(list.map(p => p.pid))
   let changed = false
   for (const [pid, t] of noLink) if (!pids.has(pid)) { noLink.delete(pid); changed ||= t.told } // connected, or gone
+  let waiting = false
   for (const p of list) {
     let t = noLink.get(p.pid)
-    if (!t) noLink.set(p.pid, (t = {since: now, told: false}))
-    // their note must be fresh, or written after we started waiting: an older
-    // one can be from someone who has just closed the page
-    const alive = now / 1000 - p.at < 45 || p.at * 1000 > t.since
-    if (t.told || !alive || now - t.since < CONNECT_WAIT_MS) continue
+    if (!t) noLink.set(p.pid, (t = {since: now, at0: p.at, told: false}))
+    if (t.told) continue
+    waiting = true
+    // Proof they are really here now: a newer note than the one we first saw.
+    // (The first one can be left over from someone who has just closed the page.)
+    const alive = p.at > t.at0
+    if (!alive || now - t.since < CONNECT_WAIT_MS) continue
     t.told = true
     changed = true
     console.warn('[network] in the same place but not connected:', p.name)
     toast(`Can't connect to ${p.name}: a network is blocking direct calls. Open Chat to see what to try.`, 9000)
-    sysMsg(`${p.name} is in this office too, but your two devices could not connect, so you cannot see or hear each other. ` +
+    sysMsg(`${p.name} is in ${maps[me.map]?.name || 'this place'} too, but your two devices could not connect, so you cannot see or hear each other. ` +
       `This usually means one of your networks blocks direct calls. ${WHAT_TO_TRY}`)
   }
+  // while we wait, both sides send their note again every 10 seconds, so each
+  // quickly sees the other is really here (presence-cloud.js poke)
+  if (waiting) presence.poke?.()
   if (changed) { refreshPeople(); updateHud() }
 }
 setInterval(() => { try { checkReach() } catch (e) { console.warn(e) } }, 3000)
@@ -513,9 +519,12 @@ setInterval(() => { try { checkReach() } catch (e) { console.warn(e) } }, 3000)
 async function checkSound() {
   if (!room || !inGame) return
   const now = Date.now()
+  // in a crowd each person talks to their closest few only, and two people's
+  // "closest few" can differ: no sound from someone is normal there
+  const crowd = [...others.values()].filter(o => o.near).length >= MAX_VIDEO
   for (const o of [...others.values()]) {
     const t = (o.snd ||= {since: 0, packets: 0, at: 0, told: false})
-    const pc = o.near && !o.micOff && !o.away ? peerConn(o.peerId) : null
+    const pc = o.near && !o.micOff && !o.away && !crowd ? peerConn(o.peerId) : null
     if (!pc || pc.connectionState !== 'connected') { t.since = 0; continue }
     let packets = 0
     try {
@@ -532,7 +541,8 @@ async function checkSound() {
     console.warn('[network] connected but no sound arriving from', o.name)
     toast(`No sound is arriving from ${o.name}. Open Chat to see what to try.`, 9000)
     sysMsg(`You are connected to ${o.name} and their microphone is on, but no sound is arriving. ` +
-      `If you cannot hear them, a network is blocking the sound of the call. ${WHAT_TO_TRY}`)
+      `Their page may be in the background: ask them to keep it open on screen. ` +
+      `If you still cannot hear them, a network is blocking the sound of the call. ${WHAT_TO_TRY}`)
   }
 }
 setInterval(() => { checkSound().catch(e => console.warn(e)) }, 2500)
@@ -1071,12 +1081,13 @@ function leaveSeat(s, dir, now) {
 }
 
 // A free tile close to (x, y). `reach` is how far to the side it may be: the
-// entrance uses 1, so everyone who arrives lands within talking distance of
-// each other (with 2, two new arrivals could stand 4 tiles apart and hear
-// nothing until one of them walked).
+// entrance uses 1 (a 3x3 block, at most 2.8 tiles corner to corner), so
+// everyone who arrives lands within talking distance of each other. With 2,
+// two new arrivals could stand 4.5 tiles apart and hear nothing until one of
+// them walked.
 function freeSpotNear(map, x, y, reach = 2) {
   const spots = []
-  for (let dy = -Math.min(reach, 2); dy <= 0; dy++) for (let dx = -reach; dx <= reach; dx++) {
+  for (let dy = -2; dy <= 0; dy++) for (let dx = -reach; dx <= reach; dx++) {
     const nx = x + dx
     const ny = y + dy
     if (!isBlocked(map, nx, ny) && !portalAt(map, nx, ny)) spots.push({x: nx, y: ny})

@@ -41,7 +41,7 @@ export function presenceId() {
 
 /**
  * startPresence({appId, campusId, password, relays, onUpdate})
- * Returns {set(info), list(), close()}. `info` is {name, color, company, map, copy, x, y, away}.
+ * Returns {set(info), poke(), leave(), list(), close()}. `info` is {name, color, company, map, copy, x, y, away}.
  */
 export async function startPresence({appId, campusId, password = '', relays, onUpdate}) {
   const urls = [...new Set((relays?.length ? relays : SAVE_RELAYS).filter(u => /^wss?:\/\//.test(u)))]
@@ -107,6 +107,7 @@ export async function startPresence({appId, campusId, password = '', relays, onU
     await Promise.allSettled(pool.publish(urls, ev, {maxWait: 8000}))
   }
   let pending = null
+  let pokedAt = 0
   const beat = setInterval(() => { send(); onUpdate?.() }, 5000)
 
   return {
@@ -114,6 +115,17 @@ export async function startPresence({appId, campusId, password = '', relays, onU
     set(next) {
       info = next
       if (!pending) pending = setTimeout(() => { pending = null; send() }, 1500)
+    },
+    /**
+     * Sends my note again now (at most every 10 seconds). Someone who sees my
+     * name but is not connected to me can then tell within seconds that I am
+     * really here, instead of waiting for my next once-a-minute note.
+     */
+    poke() {
+      const now = Date.now()
+      if (now - pokedAt < 10000) return
+      pokedAt = now
+      send(true)
     },
     /** Says goodbye (best effort) so I drop off other people's lists straight away. */
     leave() {

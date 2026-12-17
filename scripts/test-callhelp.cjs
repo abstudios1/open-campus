@@ -60,11 +60,12 @@ async function waitFor(fn, ms = 15000) {
   // list still tells each of them the other is in this office.
   const a = await join('Ana', 'ws://localhost:8787')
   const b = await join('Ben', 'ws://localhost:8797')
+  const place = await a.evaluate(() => window.__campus.maps[window.__campus.me.map].name)
   check(await waitFor(() => a.evaluate(() => window.__campus.unconnected().includes('Ben')), 30000), 'the campus list shows Ben is in the same office as Ana, without a connection')
   check(!(await chatHas(a, 'could not connect')), 'no message straight away: the devices get time to connect')
-  check(await waitFor(() => chatHas(a, 'Ben is in this office too, but your two devices could not connect'), 90000), 'after a while Ana is told that she and Ben could not connect, and why')
+  check(await waitFor(() => chatHas(a, `Ben is in ${place} too, but your two devices could not connect`), 90000), 'after a while Ana is told that she and Ben could not connect, and why')
   check(await chatHas(a, 'both of you on the same Wi-Fi'), '…with what to try')
-  check(await waitFor(() => chatHas(b, 'Ana is in this office too, but your two devices could not connect'), 90000), 'Ben is told the same about Ana')
+  check(await waitFor(() => chatHas(b, `Ana is in ${place} too, but your two devices could not connect`), 90000), 'Ben is told the same about Ana')
   await a.evaluate(() => document.querySelector('#side nav button[data-tab=people]')?.click())
   const row = a.locator('#tab-people .person', {hasText: 'Ben'})
   check(await waitFor(() => row.locator('.nolink').isVisible(), 8000), 'People list marks Ben "No connection" instead of "Go to"')
@@ -87,7 +88,7 @@ async function waitFor(fn, ms = 15000) {
   check(await waitFor(async () => a.evaluate(id => window.__campus.voice().hearing.some(h => h.id === id && h.live), await caraId()), 20000), 'Ana hears Cara')
   await sleep(14000)
   check(!(await chatHas(a, 'no sound is arriving')) && !(await chatHas(c, 'no sound is arriving')), 'a call that works gets no warning')
-  check(!(await chatHas(a, 'Cara is in this office too')), 'and someone you are connected to is never called unconnected')
+  check(!(await chatHas(a, `Cara is in ${place} too`)), 'and someone you are connected to is never called unconnected')
   await c.evaluate(id => window.__campus.blockSoundTo(id), await anaId()) // Cara's sound stops reaching Ana
   check(await waitFor(() => chatHas(a, 'You are connected to Cara and their microphone is on, but no sound is arriving'), 30000), 'when Cara\'s sound stops arriving, Ana is told')
   if (SHOTS) { await a.evaluate(() => document.querySelector('#side nav button[data-tab=chat]')?.click()); await sleep(300); await a.screenshot({path: `${SHOTS}/2-no-sound.png`}) }
