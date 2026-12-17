@@ -1,0 +1,19 @@
+/* Study music button + volume, top left next to Help (see music.js) */
+#music-ctl { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; }
+#music-ctl #btn-music .ic { width: 19px; height: 19px; }
+#music-ctl #btn-music .slash { display: none; }
+#music-ctl #btn-music.off { color: var(--muted); }
+#music-ctl #btn-music.off .slash { display: inline; }
+#music-ctl input[type=range] { width: 84px; accent-color: var(--accent); cursor: pointer;
+  background: rgba(255,255,255,.9); border-radius: 10px; padding: 6px 8px; height: 30px;
+  box-shadow: 0 6px 24px rgba(60,40,110,.12); }
+@media (max-width: 900px) {
+  #music-ctl #btn-music .mlbl { display: none; }
+  #music-ctl #btn-music { padding: 0 11px; }
+  #music-ctl input[type=range] { display: none; }
+}
+/* phones: the top row is full, so the button sits just under it */
+@media (max-width: 600px) {
+  #music-ctl { position: absolute; top: 58px; left: 0; }
+  #music-ctl #btn-music { height: 38px; }
+}
