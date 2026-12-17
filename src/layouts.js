@@ -103,7 +103,7 @@ export const LAYOUTS = {
       '##############,,,,,,,,,,,,,,##############',
       '#.DD..DD..DD.#,,,,,,,,,,,,,,#============#',
       'W............#,,,,,,,,,,,,,,#============W',
-      'W.DD..DD..DD.d,,SS,,,,,,SS,,d============W',
+      'W.DD..DD..DD.d,,,,,,,,,,,,,,d============W',
       '#............#,,,,,,,,,,,,,,#============#',
       '##############,,,,,,,,,,,,,,##############',
       '###################dddd###################',
@@ -126,7 +126,6 @@ export const LAYOUTS = {
     ],
     // pictures on the tall walls, drawn by the hall style
     art: [
-      ['banner', 15, 0], ['banner', 25, 0], ['banner', 16, 14], ['banner', 25, 14],
       ['silhouettes', 3, 7, 7], ['bannerc', 1, 7], ['bannerc', 12, 7],
       ['shelves', 1, 13, 4], ['landscape', 5, 13, 3], ['shelves', 8, 13, 4], ['banner', 12, 13],
       ['bannerc', 30, 0], ['bannerc', 39, 0], ['screen', 32, 0, 6],
@@ -134,10 +133,18 @@ export const LAYOUTS = {
       ['bannerc', 38, 13], ['bannerc', 40, 13]
     ],
     decor: [
-      // lobby
-      ['dais', 18, 3], ['stairsl', 14, 3], ['stairsr', 25, 3], ['emblemrug', 19, 8], ['redcarpet', 20, 16],
-      ['tallplant', 14, 7], ['tallplant', 27, 7], ['tallplant', 14, 12], ['tallplant', 27, 12],
-      ['bigstatue', 17, 17], ['bigstatue', 24, 17], ['tallplant', 15, 17], ['tallplant', 26, 17], ['tallplant', 14, 19], ['tallplant', 27, 19],
+      // lobby: painted art pieces (src/art.js, public/art/hall/)
+      ['pfountain', 18, 3], ['pstairs', 14, 3], ['pstairsr', 25, 3],
+      ['pbannerred', 15, 2], ['pbannernavy', 16, 2], ['pbannernavy', 25, 2], ['pbannerred', 26, 2], ['psconce', 17, 2], ['psconce', 24, 2],
+      ['plantern', 17, 6], ['plantern', 24, 6], ['pcaseblue', 14, 6], ['pcasepurple', 27, 6],
+      ['prugred', 14, 8], ['psofa3', 15, 8], ['parmchair', 14, 9], ['parmchair', 18, 9], ['pcoffeetable', 15, 9],
+      ['prugred', 23, 8], ['psofa3', 24, 8], ['parmchair', 23, 9], ['parmchair', 27, 9], ['pcoffeetable', 25, 9],
+      ['ptree', 14, 12], ['ptree', 27, 12], ['ptree2', 18, 12], ['ptree2', 23, 12],
+      // entrance
+      ['pbannernavy', 16, 15], ['pbannerred', 25, 15], ['psconce', 18, 15], ['psconce', 23, 15],
+      ['pstatue', 17, 16], ['pstatue2', 24, 16], ['predcarpet', 20, 16], ['pcasegreen', 14, 16], ['pcaseblue', 27, 16],
+      ['ptree', 15, 16], ['ptree', 26, 16], ['plantern', 18, 17], ['plantern', 23, 17],
+      ['pruground', 14, 17], ['pcoffeetable', 15, 18], ['pruground', 24, 17], ['pcoffeetable', 25, 18], ['pplant', 14, 19], ['pplant', 27, 19],
       // chill zone: bean bags on a green rug in front of the big window
       ['rugg', 4, 4], ['roundtable', 6, 5], ['beanbag', 4, 5, 2], ['beanbag', 6, 4, 4], ['beanbag', 8, 5, 3],
       ['mediadesk', 5, 3], ['tallplant', 1, 3], ['tallplant', 2, 3], ['tallshelf', 11, 3], ['tallplant', 12, 3], ['plant', 1, 6], ['plant', 12, 6],

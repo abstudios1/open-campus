@@ -8,6 +8,7 @@ import {drawDecor, THEMES, themeGroup, roomLook, zoneTitle} from './decor-items.
 import config from './config.js'
 import * as PX from './pixel.js'
 import {registerHallItems} from './hall-items.js'
+import {registerArtItems, artReady, loadAll as loadArt} from './art.js'
 import {STYLES as OFFICE_STYLES} from './styles/index.js'
 import {resolveLook} from './avatars.js'
 import {drawCharacter} from './avatar-art.js' // the illustrated look's people
@@ -21,6 +22,7 @@ export const STEP_MS = Math.round(140 / 1.5)
 export const PIXEL = (config.artStyle || 'pixel') === 'pixel'
 PX.registerNewItems()
 registerHallItems()
+registerArtItems()
 PX.setLookResolver(resolveLook)
 if (PIXEL) PX.usePixelDecor()
 
@@ -805,12 +807,16 @@ function paintPixel(map, onChange) {
       loadLogo(url, () => { if (--waiting === 0 && onChange) onChange() })
     }
   }
-  const c = document.createElement('canvas')
-  c.width = map.w * TILE
-  c.height = map.h * TILE
-  const ctx = c.getContext('2d')
-  ctx.imageSmoothingEnabled = false
   const theme = THEMES[themeGroup(map)][map.theme]
+  // painted-art styles are painted at twice the size, so the art stays sharp
+  const S0 = theme?.style && OFFICE_STYLES[theme.style]?.scale || 1
+  if (S0 > 1) { loadArt(); if (!artReady(onChange)) { /* painted again when the pictures arrive */ } }
+  const c = document.createElement('canvas')
+  c.width = map.w * TILE * S0
+  c.height = map.h * TILE * S0
+  const ctx = c.getContext('2d')
+  ctx.scale(S0, S0)
+  ctx.imageSmoothingEnabled = false
   const basePal = {...PX.PX, ...(theme?.px || {})}
   PX.usePalette(basePal)
   // an office style swaps the shapes too (src/styles/)
@@ -875,7 +881,7 @@ function paintPixel(map, onChange) {
   PX.useStyle(null)
   PX.usePalette(PX.PX)
   C = PALETTE
-  c.scale = 1
+  c.scale = S0
   c.pixel = true
   c.overlay = octx => overlay(octx, map)
   return c

@@ -1,0 +1,97 @@
+// Painted art pieces (pictures in public/art/<set>/), used as decorations.
+// Each piece is a small webp with a transparent background. A map that uses
+// them is painted again when the pictures have loaded.
+import {ITEMS} from './decor-items.js'
+
+const BASE = (import.meta.env?.BASE_URL || '/') + 'art/'
+const T = 32
+const imgs = new Map()
+const waiting = new Set()
+
+function load(file) {
+  let e = imgs.get(file)
+  if (e) return e
+  e = {img: typeof Image !== 'undefined' ? new Image() : null, done: false}
+  imgs.set(file, e)
+  if (!e.img) return e
+  e.img.onload = e.img.onerror = () => {
+    e.done = true
+    if ([...imgs.values()].every(x => x.done)) { const cbs = [...waiting]; waiting.clear(); for (const cb of cbs) cb() }
+  }
+  e.img.src = BASE + file
+  return e
+}
+export function artImage(file) {
+  const e = load(file)
+  return e.done && e.img?.naturalWidth ? e.img : null
+}
+// true when every picture asked for so far has loaded; else calls cb later
+export function artReady(cb) {
+  if ([...imgs.values()].every(e => e.done)) return true
+  if (cb) waiting.add(cb)
+  return false
+}
+
+// [key, file, name, footprint w, h, layer, options]
+//   fit 'floor': stretched over the footprint (rugs)
+//   otherwise drawn at its own size (half the picture's pixels), centred
+//   on the footprint and standing on its bottom edge; sink moves it down
+const PIECES = [
+  ['pfountain', 'hall/fountain.webp', 'Crystal fountain', 6, 4, 'obj', {sink: 18}],
+  ['psofa3', 'hall/sofa3.webp', 'Leather sofa (3)', 3, 1, 'obj', {sink: 6}],
+  ['psofa2', 'hall/sofa2.webp', 'Leather sofa (2)', 2, 1, 'obj', {sink: 6}],
+  ['parmchair', 'hall/armchair.webp', 'Leather armchair', 1, 1, 'obj', {sink: 6, seat: true}],
+  ['pcoffeetable', 'hall/coffeetable.webp', 'Round coffee table', 2, 1, 'obj', {sink: 4}],
+  ['plantern', 'hall/lantern.webp', 'Lantern', 1, 1, 'obj', {sink: 2}],
+  ['prugred', 'hall/rugred.webp', 'Red rug', 5, 3, 'floor', {fit: 'floor'}],
+  ['pruground', 'hall/ruground.webp', 'Round rug', 4, 3, 'floor', {fit: 'floor'}],
+  ['prunner', 'hall/runner.webp', 'Red carpet', 2, 4, 'floor', {fit: 'floor'}],
+  ['pcaseblue', 'hall/case_blue.webp', 'Display case (orb)', 1, 1, 'obj', {sink: 4}],
+  ['pcasegreen', 'hall/case_green.webp', 'Display case (necklace)', 1, 1, 'obj', {sink: 4}],
+  ['pcasepurple', 'hall/case_purple.webp', 'Display case (gem)', 1, 1, 'obj', {sink: 4}],
+  ['ptree', 'hall/tree.webp', 'Slim tree', 1, 1, 'obj', {sink: 3}],
+  ['ptree2', 'hall/tree2.webp', 'Round tree', 1, 1, 'obj', {sink: 3}],
+  ['pplant', 'hall/plant.webp', 'Plant', 1, 1, 'obj', {sink: 3}],
+  ['ppillar', 'hall/pillar.webp', 'Light pillar', 1, 1, 'obj', {sink: 3}],
+  ['pstatue', 'hall/statue.webp', 'Statue', 1, 1, 'obj', {sink: 4}],
+  ['pstatue2', 'hall/statue2.webp', 'Statue (book)', 1, 1, 'obj', {sink: 4}],
+  ['pbannerred', 'hall/banner_red.webp', 'Red banner', 1, 1, 'wall', {sink: 2}],
+  ['pbannernavy', 'hall/banner_navy.webp', 'Navy banner', 1, 1, 'wall', {sink: 2}],
+  ['pstairs', 'hall/stairs.webp', 'Stone stairs', 3, 3, 'floor', {fit: 'floor'}],
+  ['pstairsr', 'hall/stairs.webp', 'Stone stairs (other way)', 3, 3, 'floor', {fit: 'floor', flip: true}],
+  ['predcarpet', 'hall/rugred.webp', 'Red carpet', 2, 4, 'floor', {fit: 'floor'}],
+  ['pdoors', 'hall/doors.webp', 'Glass doors', 2, 1, 'wall', {sink: 2}],
+  ['psconce', 'hall/sconce.webp', 'Wall lamp', 1, 1, 'wall', {sink: -14}]
+]
+
+export function drawPiece(ctx, file, x, y, w, h, o = {}) {
+  const img = artImage(file)
+  if (!img) return false
+  ctx.save()
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  if (o.fit === 'floor') {
+    if (o.flip) { ctx.translate(x + w * T, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, w * T, h * T) }
+    else ctx.drawImage(img, x, y, w * T, h * T)
+  } else {
+    const dw = img.naturalWidth / 2
+    const dh = img.naturalHeight / 2
+    const px = Math.round(x + (w * T - dw) / 2)
+    const py = Math.round(y + h * T - dh + (o.sink || 0))
+    if (o.flip) { ctx.translate(px + dw, py); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, dw, dh) }
+    else ctx.drawImage(img, px, py, dw, dh)
+  }
+  ctx.restore()
+  return true
+}
+
+export function registerArtItems() {
+  for (const [k, file, name, w, h, layer, o] of PIECES) {
+    if (ITEMS[k]) continue
+    ITEMS[k] = {id: k, name, cat: 'decor', w, h, layer, art: file, solid: layer === 'obj', draw(ctx, x, y) {
+      if (!drawPiece(ctx, file, x, y, w, h, o)) load(file)
+    }}
+  }
+}
+export const ART_FILES = PIECES.map(p => p[1])
+export function loadAll() { for (const f of ART_FILES) load(f) }

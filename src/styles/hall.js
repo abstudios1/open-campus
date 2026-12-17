@@ -514,4 +514,4 @@ const decor = {
   tallplant: (ctx, x, y) => plant(ctx, x + 16, y + 30, true)
 }
 
-export default {id: 'hall', floor, wall, doorway, exitDoor, sofa, plant, decor, after}
+export default {id: 'hall', scale: 2, floor, wall, doorway, exitDoor, sofa, plant, decor, after}
