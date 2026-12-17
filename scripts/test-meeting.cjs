@@ -105,7 +105,7 @@ async function waitFor(fn, ms = 15000) {
   // Ana leaves: the room stays locked for the others
   await a.click('#meet-bar .out')
   check(await waitFor(async () => (await inRoom(a)) === null), '"Leave room" walks Ana out')
-  check(await waitFor(async () => { const v = await a.evaluate(() => window.__campus.view()); return v.zoom === v.baseZoom }), 'the map zooms back out')
+  check(await waitFor(async () => { const v = await a.evaluate(() => window.__campus.view()); return v.zoom === (v.fit ? v.fitZoom : v.baseZoom) }), 'the map zooms back out (to the whole office)')
   check(await waitFor(() => a.evaluate(() => window.__campus.meeting.isLocked('Meeting Room'))), 'room stays locked after the one who locked it leaves')
   if (process.env.SHOTS) { await sleep(800); await a.screenshot({path: `${process.env.SHOTS}/5-map-room-in-use.png`}) }
 
