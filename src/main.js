@@ -18,6 +18,7 @@ import {initGuide} from './guide.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
 import {createMeeting} from './meeting.js'
 import {zombiesOn, drawZombie} from './zombies.js'
+import {drawNight, nightLevel} from './night.js'
 import {startPresence, presenceId} from './presence-cloud.js'
 import {isMeetingRoom} from './meeting.js'
 
@@ -1249,6 +1250,10 @@ function draw(now) {
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(pic, 0, 0, mw, mh) // the picture is painted extra sharp (or in crisp pixels)
   ctx.imageSmoothingEnabled = true
+  // night time (night.js): the map goes dark, lit places and people glow
+  if (drawNight(ctx, map, {cam, zoom, dpr, people: [...others.values()].filter(o => visible(o) && o.map === me.map).concat(me)})) {
+    ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, -cam.x * dpr * zoom, -cam.y * dpr * zoom)
+  }
   pic.overlay?.(ctx) // signs and room names
 
   // proximity radius hint
@@ -1644,7 +1649,7 @@ function toast(text, ms = 2500) {
 // Test hook (used by the automated browser test)
 window.__campus = {
   me, others, maps, decor, board, dominoes, logos, cleanProfile,
-  me, others, maps, decor, board, logos, meeting, cleanProfile, zombiesOn,
+  me, others, maps, decor, board, logos, meeting, cleanProfile, zombiesOn, nightLevel,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
