@@ -40,6 +40,26 @@ async function waitFor(fn, ms = 15000) { const t = Date.now(); while (Date.now()
   console.log(`walked ${tiles} tiles in 1.5 s = ${perSec.toFixed(1)} tiles/s (was about 10.7)`)
   check(perSec > 18 && perSec < 24, 'walking is about 2x faster than before (about 21 tiles/s)')
 
+  // smooth: every screen frame moves you forward by about the same amount
+  // (before, a frame was lost at each tile, so running stuttered)
+  await a.evaluate(() => window.__campus.teleport('hq', 1, 10))
+  await sleep(600)
+  const xs = await a.evaluate(async () => {
+    const me = window.__campus.me, xs = []
+    const ev = k => window.dispatchEvent(new KeyboardEvent(k, {key: 'ArrowRight'}))
+    ev('keydown')
+    await new Promise(r => { const t0 = performance.now(); const f = n => { xs.push([n, me.rx]); n - t0 < 900 ? requestAnimationFrame(f) : r() }; requestAnimationFrame(f) })
+    ev('keyup')
+    return xs
+  })
+  const sp = []
+  for (let i = 1; i < xs.length; i++) if (xs[i][0] - xs[0][0] > 150 && xs[i][1] < 30) sp.push((xs[i][1] - xs[i - 1][1]) / (xs[i][0] - xs[i - 1][0]))
+  const mean = sp.reduce((p, v) => p + v, 0) / sp.length
+  const stalls = sp.filter(v => v < mean * 0.5).length
+  console.log(`${sp.length} frames sampled, ${stalls} stalled`)
+  check(sp.length > 10 && stalls === 0, 'running is smooth: no frame stalls between tiles')
+  await sleep(500)
+
   // others see you arrive where you stopped, smoothly and soon
   const end = await me(a)
   check(await waitFor(() => b.evaluate(([x, y]) => { const o = [...window.__campus.others.values()].find(o => o.name === 'Ana'); return o && Math.abs(o.rx - x) < 0.01 && Math.abs(o.ry - y) < 0.01 }, [end.x, end.y]), 3000), 'Ben sees Ana glide to the same spot')

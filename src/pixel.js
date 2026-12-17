@@ -962,6 +962,10 @@ function drawPerson(c, L, shirt, dir, step) {
 
 let resolve = null // set by setLookResolver (avatars.js picks the character)
 export function setLookResolver(fn) { resolve = fn }
+let snapK = 1
+export function setSnap(k) { snapK = k }
+const snap = v => Math.round(v * snapK) / snapK
+
 export function person(ctx, a, cx, by, t) {
   const base = lookOf(a.name)
   const L = resolve ? resolve(a, base) : base
@@ -972,7 +976,7 @@ export function person(ctx, a, cx, by, t) {
   const fly = L.fly && !sit ? 7 + Math.round(Math.sin(t / 2) * 2) : 0
   const was = ctx.imageSmoothingEnabled
   ctx.imageSmoothingEnabled = false
-  ctx.drawImage(s, Math.round(cx) - 13, Math.round(by) - PH - HEAD - 1 - fly + (sit ? (a.sit.dy || 0) : 0))
+  ctx.drawImage(s, snap(cx) - 13, snap(by) - PH - HEAD - 1 - fly + (sit ? (a.sit.dy || 0) : 0))
   ctx.imageSmoothingEnabled = was
 }
 
