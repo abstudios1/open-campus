@@ -24,7 +24,7 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   }
   const a = await join('Ana', '&night=now')
   const b = await join('Ben', '&night=off')
-  const c = await join('Cy', '')
+  const c = await join('Cy', '&night=on') // night is switched off in config.js for now
   await sleep(2000)
   check(await a.evaluate(() => window.__campus.nightLevel()) === 1, '?night=now: full night')
   check(await b.evaluate(() => window.__campus.nightLevel()) === 0, '?night=off: never night')

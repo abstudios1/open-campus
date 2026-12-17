@@ -30,13 +30,16 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
     return page
   }
   const view = p => p.evaluate(() => window.__campus.view())
-  // every corner of the map is inside the window
+  // the office covers the whole map area: no empty bands at the sides
   const wholeMapShows = p => p.evaluate(() => {
     const c = window.__campus
     const m = c.maps[c.me.map]
+    const r = document.getElementById('world').getBoundingClientRect()
     const tl = c.screenOf(-0.5, -0.5)
     const br = c.screenOf(m.w - 0.5, m.h - 0.5)
-    return tl.x >= 0 && tl.y >= 0 && br.x <= innerWidth && br.y <= innerHeight
+    const wide = tl.x <= r.left + 1 && br.x >= r.right - 1
+    const tall = tl.y <= r.top + 1 && br.y >= r.bottom - 1
+    return wide || tall ? (br.x - tl.x >= r.width - 2 && br.y - tl.y >= r.height - 2) : false
   })
   const shot = async (p, n) => { if (SHOTS) await p.screenshot({path: `${SHOTS}/${n}.png`}) }
 
@@ -46,8 +49,8 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await sleep(800)
   const z0 = (await view(a)).zoom
   check(await a.isVisible('#zoom-ctl'), 'zoom buttons show on the map')
-  check((await view(a)).fit && (await a.textContent('#zoom-ctl .zoom-level')) === 'All', 'the office opens fitted to the screen ("All")')
-  check(await wholeMapShows(a), 'the whole office is on the screen')
+  check((await view(a)).fit && (await a.textContent('#zoom-ctl .zoom-level')) === 'Full', 'the office opens filling the screen ("Full")')
+  check(await wholeMapShows(a), 'the office fills the screen, no empty sides')
   await shot(a, 'desk-normal')
   await a.click('#zoom-ctl .zoom-in'); await sleep(600)
   const z1 = (await view(a)).zoom
@@ -98,16 +101,17 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   check(!(await view(a)).fit, 'the city is not squeezed to fit')
   await a.evaluate(() => window.__campus.teleport('hq', 15, 9))
   await sleep(1500)
-  check((await view(a)).fit && await wholeMapShows(a), 'walking back into the office shows all of it again')
+  check((await view(a)).fit && await wholeMapShows(a), 'walking back into the office fills the screen again')
+  const saved = String((await view(a)).zoomStep)
   await a.reload()
-  check(await a.evaluate(() => localStorage.getItem('oc-zoom-step')) === '-1', 'your zoom is remembered for next time')
+  check(await a.evaluate(() => localStorage.getItem('oc-zoom-step')) === saved, 'your zoom is remembered for next time')
 
   // --- phone: pinch with two fingers ---
   const phone = await join('Bea', {...devices['Pixel 7'], permissions: ['camera', 'microphone']})
   await phone.evaluate(() => window.__campus.teleport('hq', 15, 9))
   await sleep(800)
   check(await phone.isVisible('#zoom-ctl'), 'zoom buttons show on a phone')
-  check((await view(phone)).fit && await wholeMapShows(phone), 'the whole office fits on a phone too')
+  check((await view(phone)).fit && await wholeMapShows(phone), 'the office fills a phone screen too')
   await shot(phone, 'phone-normal')
   const p0 = (await view(phone)).zoom
   const cdp = await phone.context().newCDPSession(phone)
