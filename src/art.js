@@ -68,7 +68,21 @@ const PIECES = [
   ['pstandee', 'hall/anime_standee.webp', 'Anime standee', 1, 1, 'obj', {sink: 3}],
   ['panimecase', 'hall/anime_case.webp', 'Figure case', 1, 1, 'obj', {sink: 4}],
   ['pcrystallamp', 'hall/crystal_lamp.webp', 'Crystal lamp', 1, 1, 'obj', {sink: 3}],
-  ['pposter', 'hall/anime_poster.webp', 'Anime poster', 1, 1, 'wall', {sink: -6}]
+  ['pposter', 'hall/anime_poster.webp', 'Anime poster', 1, 1, 'wall', {sink: -6}],
+  // private offices: a throne behind a big desk covered in anime drawings
+  ['pthrone', 'hall/throne_red.webp', 'Throne (red)', 1, 1, 'obj', {sink: 4}],
+  ['pthrone2', 'hall/throne_navy.webp', 'Throne (navy)', 1, 1, 'obj', {sink: 4}],
+  ['panimedesk', 'hall/desk_anime.webp', 'Big desk with anime drawings', 3, 1, 'obj', {sink: 6}],
+  ['panimedesk2', 'hall/desk_anime2.webp', 'Big drawing desk', 3, 1, 'obj', {sink: 6}],
+  ['peasel', 'hall/easel.webp', 'Anime drawing on an easel', 1, 1, 'obj', {sink: 3}],
+  ['pcandelabra', 'hall/candelabra.webp', 'Gold candelabra', 1, 1, 'obj', {sink: 3}],
+  // haunted room: ghosts float (you can walk through them)
+  ['pghost', 'hall/ghost1.webp', 'Ghost', 1, 1, 'obj', {sink: -20, float: true}],
+  ['pghost2', 'hall/ghost2.webp', 'Blue ghost', 1, 1, 'obj', {sink: -16, float: true}],
+  ['pblackcandles', 'hall/candles_dark.webp', 'Dark candelabra', 1, 1, 'obj', {sink: 3}],
+  ['pgothicshelf', 'hall/gothic_shelf.webp', 'Gothic bookshelf', 2, 1, 'obj', {sink: 4}],
+  ['pghostarcade', 'hall/ghost_arcade.webp', 'Ghost arcade', 1, 1, 'obj', {sink: 4}],
+  ['pseancetable', 'hall/seance_table.webp', 'Candle table', 2, 1, 'obj', {sink: 4}]
 ]
 
 export function drawPiece(ctx, file, x, y, w, h, o = {}) {
@@ -95,7 +109,7 @@ export function drawPiece(ctx, file, x, y, w, h, o = {}) {
 export function registerArtItems() {
   for (const [k, file, name, w, h, layer, o] of PIECES) {
     if (ITEMS[k]) continue
-    ITEMS[k] = {id: k, name, cat: 'decor', w, h, layer, art: file, solid: layer === 'obj', draw(ctx, x, y) {
+    ITEMS[k] = {id: k, name, cat: 'decor', w, h, layer, art: file, solid: layer === 'obj' && !o.float, draw(ctx, x, y) {
       if (!drawPiece(ctx, file, x, y, w, h, o)) load(file)
     }}
   }

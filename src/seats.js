@@ -37,7 +37,9 @@ export const SEAT_ITEMS = {
   couch: {dir: 'down', dy: -2},
   beanbag: {dir: 'down', dy: -1},
   stool: {dir: 'auto', dy: -3},
-  bench: {dir: 'down', dy: -4}
+  bench: {dir: 'down', dy: -4},
+  pthrone: {dir: 'down', dy: -6},
+  pthrone2: {dir: 'down', dy: -6}
 }
 
 const FLOOR = new Set(['.', '=', 'w', ',']) // carpet, company carpet, wood, tiles

@@ -32,6 +32,7 @@ const K = {
 const ob = (ctx, x, y, w, h, fill) => { r(ctx, x, y, w, h, K.ol); r(ctx, x + 1, y + 1, w - 2, h - 2, fill) }
 
 // ---------------------------------------------------------------- floors
+const zoneAt = (map, x, y) => map.zones?.find(z => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h)
 function nearWall(map, x, y) {
   return wallAt(map, x, y - 1) || wallAt(map, x - 1, y) || wallAt(map, x + 1, y) || wallAt(map, x, y + 1)
 }
@@ -73,6 +74,11 @@ function floor(ctx, map, kind, x, y) {
     if (w(0, -1)) { r(ctx, px, py, T, 6, K.border); r(ctx, px, py + 6, T, 1, K.borderHi) }
     if (w(-1, 0)) { r(ctx, px, py, 6, T, K.border); r(ctx, px + 6, py, 1, T, K.borderHi) }
     if (w(1, 0)) { r(ctx, px + T - 6, py, 6, T, K.border); r(ctx, px + T - 7, py, 1, T, K.borderHi) }
+  } else if (kind === '=' && /death note/i.test(zoneAt(map, x, y)?.name || '')) {
+    // the haunted room: near-black velvet with faint violet threads
+    r(ctx, px, py, T, T, '#2b1d3e')
+    for (let j = 0; j < T; j += 8) for (let i = ((j >> 3) % 2) * 4; i < T; i += 8) r(ctx, px + i + 1, py + j + 3, 3, 1, '#3a2752')
+    for (let j = 6; j < T; j += 8) for (let i = 6; i < T; i += 8) r(ctx, px + i, py + j, 1, 1, '#4a2f6b')
   } else if (kind === '=') {
     r(ctx, px, py, T, T, K.purple)
     for (let j = 0; j < T; j += 8) for (let i = ((j >> 3) % 2) * 4; i < T; i += 8) { r(ctx, px + i + 1, py + j + 3, 3, 1, K.purpleL); r(ctx, px + i + 2, py + j + 2, 1, 3, K.purpleL) }
@@ -568,13 +574,17 @@ function after(ctx, map) {
 const GLOW = {
   psconce: [16, 8, 90, 'warm'], plantern: [16, 0, 80, 'warm'], ppillar: [16, 0, 70, 'warm'], floorlamp: [16, 0, 80, 'warm'],
   pfountain: [96, 50, 150, 'cool'], pcaseblue: [16, 4, 55, 'cool'], pcasegreen: [16, 4, 55, 'cool'], pcasepurple: [16, 4, 55, 'violet'],
-  panimecase: [16, 4, 55, 'violet'], pcrystallamp: [16, 0, 90, 'violet']
+  panimecase: [16, 4, 55, 'violet'], pcrystallamp: [16, 0, 90, 'violet'],
+  pghost: [16, -20, 70, 'ghost'], pghost2: [16, -16, 70, 'ghost'], pblackcandles: [16, -10, 70, 'violet'],
+  pcandelabra: [16, -10, 70, 'warm'], pghostarcade: [16, 0, 55, 'ghost'], pseancetable: [32, 0, 60, 'violet']
 }
-const TINT = {warm: '255,190,110', cool: '120,220,255', violet: '190,140,255'}
+const TINT = {warm: '255,190,110', cool: '120,220,255', violet: '190,140,255', ghost: '150,255,220'}
 function evening(ctx, map, glows) {
   ctx.save()
   ctx.fillStyle = 'rgba(16,20,52,.30)'
   ctx.fillRect(0, 0, map.w * T, map.h * T)
+  // the haunted room is darker still
+  for (const z of map.zones || []) if (/death note/i.test(z.name)) { ctx.fillStyle = 'rgba(8,0,20,.10)'; ctx.fillRect(z.x * T, (z.y - 2) * T, z.w * T, (z.h + 2) * T) }
   for (const d of map.decor || []) {
     const gl = GLOW[d.k]
     if (gl) glows.push([d.x * T + gl[0], d.y * T + gl[1], gl[2], gl[3]])
