@@ -92,6 +92,13 @@ export default {
   // Set zombies: false to turn them off.
   zombies: {count: 5, everyMinutes: 4, staySeconds: 90},
 
+  // Night time: every `everyMinutes` the whole campus slowly goes dark for
+  // `lastsMinutes`; rooms, desk screens, lamps, the fountain and the city's
+  // windows glow through it. `darkness` is 0 (none) to 1 (pitch black).
+  // Add ?night=now to the address to see it, ?night=off to hide it.
+  // Set night: false to turn it off.
+  night: {everyMinutes: 30, lastsMinutes: 8, fadeSeconds: 60, darkness: 0.86},
+
   // -------------------------------------------------------------------------
   // Companies. Each one gets a building on the shared plaza and its own office
   // inside. Add a line here to add a company.
