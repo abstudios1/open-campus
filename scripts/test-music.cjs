@@ -19,6 +19,8 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   const errors = []
   async function join(name, opts) {
     const ctx = await browser.newContext({permissions: ['camera', 'microphone'], ...opts})
+    // test browsers start with music off (see music.js); this test wants the normal start
+    await ctx.addInitScript(() => { if (!localStorage.getItem('oc-music')) localStorage.setItem('oc-music', 'on') })
     const page = await ctx.newPage()
     page.on('pageerror', e => errors.push(`${name}: ${e.message}`))
     await page.goto(url)

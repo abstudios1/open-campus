@@ -48,7 +48,10 @@ const pick = a => a[Math.floor(Math.random() * a.length)]
 const ICON = '<svg class="ic" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path class="slash" d="M3 3l18 18"/></svg>'
 
 export function createMusic() {
-  let wanted = localStorage.getItem(KEY_ON) !== 'off' // on unless turned off before
+  // on unless turned off before; automated test browsers start with it off
+  // so many test windows are not all making music at once
+  const saved = localStorage.getItem(KEY_ON)
+  let wanted = saved ? saved !== 'off' : !navigator.webdriver
   let volume = Number(localStorage.getItem(KEY_VOL) ?? 0.5)
   if (!(volume >= 0 && volume <= 1)) volume = 0.5
   let ducked = false
