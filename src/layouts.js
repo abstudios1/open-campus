@@ -126,42 +126,43 @@ export const LAYOUTS = {
     ],
     // pictures on the tall walls, drawn by the hall style
     art: [
-      ['silhouettes', 3, 7, 7], ['bannerc', 1, 7], ['bannerc', 12, 7],
-      ['shelves', 1, 13, 4], ['landscape', 5, 13, 3], ['shelves', 8, 13, 4], ['banner', 12, 13],
-      ['bannerc', 30, 0], ['bannerc', 39, 0], ['screen', 32, 0, 6],
-      ['bar', 31, 7, 4], ['dart', 36, 7], ['bannerc', 39, 7],
-      ['bannerc', 38, 13], ['bannerc', 40, 13]
+      ['anime', 15, 2, 0], ['anime', 16, 2, 1], ['anime', 25, 2, 2], ['anime', 26, 2, 3], ['anime', 16, 15, 4], ['anime', 25, 15, 5],
+      ['citywin', 3, 7, 7], ['anime', 1, 7, 1], ['anime', 12, 7, 2],
+      ['shelves', 1, 13, 4], ['landscape', 5, 13, 3], ['shelves', 8, 13, 4], ['anime', 12, 13, 3],
+      ['anime', 30, 0, 4], ['anime', 39, 0, 5], ['screen', 32, 0, 6],
+      ['bar', 31, 7, 4], ['dart', 36, 7], ['anime', 39, 7, 0],
+      ['anime', 38, 13, 1], ['anime', 40, 13, 2]
     ],
     decor: [
       // lobby: painted art pieces (src/art.js, public/art/hall/)
       ['pfountain', 18, 3], ['pstairs', 14, 3], ['pstairsr', 25, 3],
-      ['pbannerred', 15, 2], ['pbannernavy', 16, 2], ['pbannernavy', 25, 2], ['pbannerred', 26, 2], ['psconce', 17, 2], ['psconce', 24, 2],
+      ['psconce', 17, 2], ['psconce', 24, 2],
       ['plantern', 17, 6], ['plantern', 24, 6], ['pcaseblue', 14, 6], ['pcasepurple', 27, 6],
       ['prugred', 14, 8], ['psofa3', 15, 8], ['parmchair', 14, 9], ['parmchair', 18, 9], ['pcoffeetable', 15, 9],
       ['prugred', 23, 8], ['psofa3', 24, 8], ['parmchair', 23, 9], ['parmchair', 27, 9], ['pcoffeetable', 25, 9],
-      ['ptree', 14, 12], ['ptree', 27, 12], ['ptree2', 18, 12], ['ptree2', 23, 12],
+      ['ppillar', 14, 12], ['ppillar', 27, 12], ['ppillar', 18, 12], ['ppillar', 23, 12],
       // entrance
-      ['pbannernavy', 16, 15], ['pbannerred', 25, 15], ['psconce', 18, 15], ['psconce', 23, 15],
+      ['psconce', 18, 15], ['psconce', 23, 15],
       ['pstatue', 17, 16], ['pstatue2', 24, 16], ['predcarpet', 20, 16], ['pcasegreen', 14, 16], ['pcaseblue', 27, 16],
-      ['ptree', 15, 16], ['ptree', 26, 16], ['plantern', 18, 17], ['plantern', 23, 17],
-      ['pruground', 14, 17], ['pcoffeetable', 15, 18], ['pruground', 24, 17], ['pcoffeetable', 25, 18], ['pplant', 14, 19], ['pplant', 27, 19],
+      ['ppillar', 15, 16], ['ppillar', 26, 16], ['plantern', 18, 17], ['plantern', 23, 17],
+      ['pruground', 14, 17], ['pcoffeetable', 15, 18], ['pruground', 24, 17], ['pcoffeetable', 25, 18], 
       // chill zone: bean bags on a green rug in front of the big window
       ['rugg', 4, 4], ['roundtable', 6, 5], ['beanbag', 4, 5, 2], ['beanbag', 6, 4, 4], ['beanbag', 8, 5, 3],
-      ['mediadesk', 5, 3], ['tallplant', 1, 3], ['tallplant', 2, 3], ['tallshelf', 11, 3], ['tallplant', 12, 3], ['plant', 1, 6], ['plant', 12, 6],
+      ['mediadesk', 5, 3], ['tallshelf', 11, 3], 
       // work space
-      ['tallplant', 4, 9], ['tallplant', 8, 9], ['plant', 4, 11], ['plant', 8, 11], ['tallplant', 1, 12], ['tallplant', 12, 12],
+      
       // library
       ['rug', 1, 16, 6], ['tallshelf', 1, 15], ['tallshelf', 2, 15], ['tallshelf', 3, 15], ['tallshelf', 9, 15], ['tallshelf', 10, 15],
-      ['bigstatue', 11, 15], ['tallplant', 12, 15], ['roundtable', 11, 18], ['stool', 12, 18, 6], ['floorlamp', 1, 18], ['armchair', 1, 17, 5], ['tallplant', 12, 19], ['plant', 1, 19],
+      ['bigstatue', 11, 15], ['roundtable', 11, 18], ['stool', 12, 18, 6], ['floorlamp', 1, 18], ['armchair', 1, 17, 5], 
       // meeting room
-      ['tallplant', 29, 3], ['tallplant', 40, 3], ['plant', 40, 6], ['tallplant', 40, 5],
+      
       // game room
       ['arcade', 29, 9, 3], ['arcade', 30, 9, 4], ['rugp', 32, 10], ['pooltable', 33, 11], ['beanbag', 30, 12, 2], ['beanbag', 37, 12, 3],
-      ['armchair', 39, 10, 2], ['tallplant', 40, 9], ['plant', 40, 12], ['tallplant', 29, 12],
+      ['armchair', 39, 10, 2], 
       // break room
-      ['coffeebar', 29, 15], ['displaycase', 31, 15], ['displaycase', 33, 15], ['displaycase', 35, 15], ['tallplant', 37, 15], ['cooler', 40, 16],
+      ['coffeebar', 29, 15], ['displaycase', 31, 15], ['displaycase', 33, 15], ['displaycase', 35, 15], ['cooler', 40, 16],
       ['rugb8', 30, 17], ['roundtable', 32, 18], ['stool', 31, 18, 6], ['stool', 33, 18, 6], ['roundtable', 35, 18], ['stool', 34, 18, 6], ['stool', 36, 18, 6],
-      ['tallplant', 29, 19], ['plant', 38, 19]
+      
     ]
   },
 

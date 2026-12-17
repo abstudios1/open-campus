@@ -653,8 +653,8 @@ export const THEMES = {
     winter: {name: 'Winter snow', px: {grass: ['#eef3f8', '#e7eef5'], grassD: '#cfdbe6', grassL: '#ffffff', leafHi: '#ffffff'}, pal: {grassA: '#f1f5f9', grassB: '#e9eff5', grassTuft: '#d7e0ea', pathA: '#e6e9ef', pathB: '#dfe3ea', tree: '#5d9b78', treeLight: '#ffffff', hedge: '#8fb9a0', hedgeLight: '#ffffff', water: '#c8e6f6'}}
   }
 }
-export const themeGroup = map => (map.kind === 'plaza' ? 'plaza' : 'office')
-export const defaultTheme = map => (map.kind === 'plaza' ? 'summer' : (THEMES.office[map.baseTheme] ? map.baseTheme : 'oak'))
+export const themeGroup = map => (map.kind === 'plaza' && !map.indoor ? 'plaza' : 'office')
+export const defaultTheme = map => (map.kind === 'plaza' && !map.indoor ? 'summer' : (THEMES.office[map.baseTheme] ? map.baseTheme : 'oak'))
 
 export function tintOf(map, c) {
   return (c && TINTS[c]) || map.color || '#6c5ce7'

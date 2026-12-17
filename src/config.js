@@ -29,6 +29,9 @@ export default {
   // Plazas hold up to this many buildings (max 12). With more companies than
   // that, buildings are grouped into districts, each with its own plaza.
   districtSize: 12,
+  // 'hall': the shared area is an indoor grand hall with shop-front entrances;
+  // 'city': streets and towers
+  plazaStyle: 'hall',
 
   // Optional: your own Nostr relays for finding peers (more reliable than the
   // free public ones once you have many users). Example: ['wss://relay.example.com']

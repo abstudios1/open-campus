@@ -584,6 +584,23 @@ function drawBuilding(ctx, b) {
 
 function drawSign(ctx, b, roofH) {
   const T = TILE
+  if (b.front) {
+    // a shop front in the grand hall: the name on its sign board
+    ctx.font = '700 12px Inter, system-ui, sans-serif'
+    const w = b.w * T
+    const tw = Math.min(ctx.measureText(b.name).width, w - 50)
+    const sw = tw + 40
+    const sh = 22
+    const sx = b.x * T + w / 2 - sw / 2
+    const sy = b.y * T + 13
+    soft(ctx, () => { ctx.fillStyle = '#fff'; rr(ctx, sx, sy, sw, sh, sh / 2) }, 6, 2, 0.3)
+    drawLogo(ctx, b, sx + 12, sy + sh / 2, 9)
+    ctx.fillStyle = '#2c2a3a'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(b.name, sx + 26, sy + sh / 2 + 0.5, w - 50)
+    return
+  }
   const x = b.x * T
   const y = b.y * T
   const w = b.w * T
@@ -825,7 +842,7 @@ function paintPixel(map, onChange) {
   const P = style ? {...PX, ...style} : PX
   C = {...PALETTE, ...(theme?.pal || {})}
   const g = map.grid
-  const plaza = map.kind === 'plaza'
+  const plaza = map.kind === 'plaza' && !map.indoor
   // ground
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
     const ch = g[y][x]
@@ -848,8 +865,10 @@ function paintPixel(map, onChange) {
     } else P.floor(ctx, map, PX.floorAt(map, x, y), x, y)
     if (ch === 'd') P.doorway(ctx, map, x, y)
   }
-  for (const b of map.buildings || []) PX.building(ctx, b, map)
-  for (const p of map.plots || []) PX.plot(ctx, p)
+  if (plaza) {
+    for (const b of map.buildings || []) PX.building(ctx, b, map)
+    for (const p of map.plots || []) PX.plot(ctx, p)
+  }
   // walls and objects, row by row so nearer things overlap farther ones
   for (let y = 0; y < map.h; y++) {
     if (!plaza) for (let x = 0; x < map.w; x++) {
@@ -876,6 +895,7 @@ function paintPixel(map, onChange) {
       }
     }
   }
+  if (style?.beforeDecor) style.beforeDecor(ctx, map)
   if (map.decor?.length) drawDecor(ctx, map, C)
   if (style?.after) style.after(ctx, map)
   PX.useStyle(null)
@@ -890,8 +910,8 @@ function paintPixel(map, onChange) {
 function overlay(ctx, map) {
   for (const b of map.buildings || []) drawSign(ctx, b, 28)
   for (const p of map.plots || []) {
-    const cx = (p.x + p.w / 2) * TILE - 20
-    const cy = (p.y + p.h / 2) * TILE - 8
+    const cx = (p.x + p.w / 2) * TILE - (p.front ? 0 : 20)
+    const cy = (p.y + p.h / 2) * TILE - (p.front ? -4 : 8)
     ctx.font = '700 11px Inter, system-ui, sans-serif'
     const t = 'AVAILABLE · ready for a new company'
     const tw = ctx.measureText(t).width + 20

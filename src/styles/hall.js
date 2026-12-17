@@ -6,6 +6,7 @@
 // Original pixel art drawn in code.
 import {r, blob, hash, mix, shadow, put, sprite, hexOk} from '../pixel.js'
 import * as PX from '../pixel.js'
+import {artImage, SURFACES} from '../art.js'
 
 const T = 32
 const CAP = 10
@@ -37,7 +38,22 @@ function nearWall(map, x, y) {
 function floor(ctx, map, kind, x, y) {
   const px = x * T
   const py = y * T
-  if (kind === ',') {
+  const marble = kind === ',' && artImage(SURFACES.floor)
+  if (marble) {
+    // painted marble: 2x2-tile squares, pattern anchored to the map
+    const S = T * 2
+    const ox = (x * T) % (S * 2)
+    const oy = (y * T) % (S * 2)
+    ctx.save()
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(marble, ox / (S * 2) * marble.naturalWidth, oy / (S * 2) * marble.naturalHeight, marble.naturalWidth / 4, marble.naturalHeight / 4, px, py, T, T)
+    ctx.restore()
+    const g = map.grid
+    const w = (dx, dy) => isWall(g[y + dy]?.[x + dx])
+    if (w(0, -1)) { r(ctx, px, py, T, 5, K.border); r(ctx, px, py + 5, T, 1, K.borderHi) }
+    if (w(-1, 0)) { r(ctx, px, py, 5, T, K.border); r(ctx, px + 5, py, 1, T, K.borderHi) }
+    if (w(1, 0)) { r(ctx, px + T - 5, py, 5, T, K.border); r(ctx, px + T - 6, py, 1, T, K.borderHi) }
+  } else if (kind === ',') {
     // big stone slabs, two tiles square, bevelled, with soft mottling
     const sx = x >> 1
     const sy = y >> 1
@@ -167,6 +183,18 @@ function wall(ctx, map, x, y, glass) {
   }
   const f0 = Math.max(py, top + CAP)
   const f1 = py + T
+  const mw = artImage(SURFACES.wall)
+  if (mw) {
+    // painted marble panels between lit gold pillars, one module drawn over
+    // the whole face height and repeated along the wall from x = 0
+    const fh = bottom - top - CAP
+    const mwid = Math.round(fh * 0.62)
+    ctx.save()
+    ctx.beginPath(); ctx.rect(px, f0, T, f1 - f0); ctx.clip()
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+    for (let mx = Math.floor(px / mwid) * mwid; mx < px + T; mx += mwid) ctx.drawImage(mw, mx, top + CAP, mwid, fh)
+    ctx.restore()
+  } else
   // stone face: big blocks, joints staggered
   for (let yy = f0; yy < f1; yy++) {
     const row = Math.floor((yy - top - CAP) / 12)
@@ -181,8 +209,8 @@ function wall(ctx, map, x, y, glass) {
       if (px + i + off >= px && px + i + off < px + T) r(ctx, px + i + off, yy, 1, 1, K.faceJ)
     }
   }
-  if (y === s.top) { r(ctx, px, top + CAP, T, 2, K.faceTop); r(ctx, px, top + CAP + 2, T, 1, K.faceJ) }
-  if (y === s.bot) { r(ctx, px, py + T - 5, T, 5, K.skirt); r(ctx, px, py + T - 5, T, 1, K.faceHi) }
+  if (!mw && y === s.top) { r(ctx, px, top + CAP, T, 2, K.faceTop); r(ctx, px, top + CAP + 2, T, 1, K.faceJ) }
+  if (!mw && y === s.bot) { r(ctx, px, py + T - 5, T, 5, K.skirt); r(ctx, px, py + T - 5, T, 1, K.faceHi) }
   if (glass) {
     // one big window for a run of 'W' tiles in this row
     const [a, b] = runOf(map, x, y, 'W')
@@ -192,6 +220,15 @@ function wall(ctx, map, x, y, glass) {
     const wy1 = bottom - 8
     ctx.save()
     ctx.beginPath(); ctx.rect(px, Math.max(py, wy0), T, Math.min(f1, wy1) - Math.max(py, wy0)); ctx.clip()
+    const pw = artImage(SURFACES.window)
+    if (pw) {
+      // painted floor-to-ceiling glass with the city behind it
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(pw, wx0 - 2, wy0 - 4, wx1 - wx0 + 4, wy1 - wy0 + 6)
+      ctx.restore()
+      if (y === s.bot) { r(ctx, Math.max(px, wx0 - 2), wy1, Math.min(px + T, wx1 + 2) - Math.max(px, wx0 - 2), 4, K.slabLo); r(ctx, Math.max(px, wx0 - 2), wy1, Math.min(px + T, wx1 + 2) - Math.max(px, wx0 - 2), 1, K.slabHi) }
+      return
+    }
     r(ctx, wx0, wy0, wx1 - wx0, wy1 - wy0, K.frame)
     view(ctx, wx0 + 3, wy0 + 3, wx1 - wx0 - 6, wy1 - wy0 - 6, a * 31 + s.top)
     // mullions and a transom
@@ -326,13 +363,39 @@ function screenArt(ctx, map, x, y, w) {
   const W = w * T - 8
   r(ctx, x0 - 3, top - 3, W + 6, h + 6, K.ol); r(ctx, x0 - 2, top - 2, W + 4, h + 4, '#2a2f3e')
   for (let j = 0; j < h; j++) r(ctx, x0, top + j, W, 1, mix('#8f8ff0', '#e3d7ff', j / h))
-  for (let i = 0; i < 7; i++) {
-    const sx = x0 + 14 + i * ((W - 28) / 6)
-    const sh = 26 + (i % 3) * 4
-    blob(ctx, sx, top + h - sh, 5, 5, '#2b2d55')
-    r(ctx, sx - 8, top + h - sh + 6, 16, sh - 6, '#2b2d55')
+  // a simple slide: title bar and a bar chart
+  r(ctx, x0 + 10, top + 8, W * 0.4, 4, '#4a4aa8')
+  for (let i = 0; i < 6; i++) {
+    const bh = 10 + Math.floor(hash(i, x) * (h - 30))
+    r(ctx, x0 + 14 + i * ((W - 28) / 6), top + h - 6 - bh, (W - 28) / 6 - 6, bh, i % 2 ? '#6b6bd8' : '#f0a640')
   }
+  r(ctx, x0 + 10, top + h - 6, W - 20, 1, '#4a4aa8')
   r(ctx, x0, top, W, 1, 'rgba(255,255,255,.5)')
+}
+// an original anime-style character banner hanging on a tall wall
+function anime(ctx, map, x, y, i) {
+  const img = artImage(`hall/anime_${(i || 0) % 6}.webp`)
+  if (!img) return
+  const s = stack(map, x, y)
+  const top = s.top * T + CAP - 2
+  const h = Math.min(110, (s.bot + 1) * T - top + 6)
+  const w = h * img.naturalWidth / img.naturalHeight
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+  ctx.fillStyle = 'rgba(10,12,25,.25)'; ctx.fillRect(x * T + 16 - w / 2 + 3, top + 4, w, h - 8)
+  ctx.drawImage(img, x * T + 16 - w / 2, top, w, h)
+  ctx.restore()
+}
+// a painted city window set into the wall
+function citywin(ctx, map, x, y, w) {
+  const pw = artImage(SURFACES.window)
+  if (!pw) return
+  const s = stack(map, x, y)
+  const top = s.top * T + CAP + 6
+  const bottom = (s.bot + 1) * T - 8
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(pw, x * T + 2, top, w * T - 4, bottom - top)
+  ctx.restore()
+  r(ctx, x * T, bottom, w * T, 4, K.slabLo); r(ctx, x * T, bottom, w * T, 1, K.slabHi)
 }
 function silhouettes(ctx, map, x, y, w) {
   const s = stack(map, x, y)
@@ -425,6 +488,28 @@ function lamp(ctx, cx, cy) {
   r(ctx, cx - 3, cy - 5, 7, 10, K.goldD); r(ctx, cx - 2, cy - 4, 5, 7, '#fff3c8'); r(ctx, cx - 1, cy + 5, 3, 3, K.goldD)
 }
 
+// shop fronts of the grand-hall plaza: one painted front per company over
+// its three rows of wall, doors in the middle; an empty one has its lights off
+function shopFront(ctx, map, b, i, empty) {
+  const img = artImage(SURFACES.shop[i % SURFACES.shop.length])
+  if (!img) return
+  const x0 = b.x * T + 2
+  const y0 = b.y * T + CAP - 2
+  const w = b.w * T - 4
+  const h = (b.y + b.h) * T - y0
+  ctx.save()
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+  shadow(ctx, b.x * T + b.w * T / 2, (b.y + b.h) * T + 2, b.w * T / 2, 4)
+  ctx.drawImage(img, x0, y0, w, h)
+  if (empty) { ctx.fillStyle = 'rgba(16,20,36,.55)'; ctx.fillRect(x0, y0, w, h) }
+  ctx.restore()
+}
+
+function beforeDecor(ctx, map) {
+  ;(map.buildings || []).forEach((b, i) => b.front && shopFront(ctx, map, b, i, false))
+  ;(map.plots || []).forEach((p, i) => p.front && shopFront(ctx, map, p, i + 1, true))
+}
+
 // After everything is painted: wall art, lamps, light and shade.
 function after(ctx, map) {
   const g = map.grid
@@ -433,13 +518,15 @@ function after(ctx, map) {
     if (k === 'banner') banner(ctx, map, x, y, (bi++) % 2)
     else if (k === 'screen') screenArt(ctx, map, x, y, w || 4)
     else if (k === 'silhouettes') silhouettes(ctx, map, x, y, w || 4)
+    else if (k === 'citywin') citywin(ctx, map, x, y, w || 4)
+    else if (k === 'anime') anime(ctx, map, x, y, w)
     else if (k === 'shelves') shelves(ctx, map, x, y, w || 2)
     else if (k === 'dart') dart(ctx, map, x, y)
     else if (k === 'landscape') landscape(ctx, map, x, y, w || 2)
     else if (k === 'bar') bar(ctx, map, x, y, w || 2)
     else if (k === 'bannerc') banner(ctx, map, x, y, 2)
   }
-  const used = new Set((map.art || []).flatMap(([k, x, y, w]) => Array.from({length: k === 'banner' || k === 'bannerc' || k === 'dart' ? 1 : (w || 2)}, (_, i) => x + i + ',' + y)))
+  const used = new Set((map.art || []).flatMap(([k, x, y, w]) => Array.from({length: k === 'banner' || k === 'bannerc' || k === 'anime' || k === 'dart' ? 1 : (w || 2)}, (_, i) => x + i + ',' + y)))
   // daylight pools under the big windows
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
     if (g[y][x] !== 'W' || isWall(g[y + 1]?.[x]) || g[y + 1]?.[x] == null) continue
@@ -514,4 +601,4 @@ const decor = {
   tallplant: (ctx, x, y) => plant(ctx, x + 16, y + 30, true)
 }
 
-export default {id: 'hall', scale: 2, floor, wall, doorway, exitDoor, sofa, plant, decor, after}
+export default {id: 'hall', scale: 2, floor, wall, doorway, exitDoor, sofa, plant, decor, beforeDecor, after}

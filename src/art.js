@@ -93,5 +93,7 @@ export function registerArtItems() {
     }}
   }
 }
-export const ART_FILES = PIECES.map(p => p[1])
+// surfaces (walls, floors, windows) painted by styles
+export const SURFACES = {floor: 'hall/floor_marble.webp', wall: 'hall/wall_marble.webp', window: 'hall/window_city.webp', anime: [0, 1, 2, 3, 4, 5].map(i => `hall/anime_${i}.webp`), shop: ['hall/shop_0.webp', 'hall/shop_1.webp', 'hall/shop_2.webp', 'hall/shop_3.webp']}
+export const ART_FILES = [...PIECES.map(p => p[1]), ...Object.values(SURFACES).flat()]
 export function loadAll() { for (const f of ART_FILES) load(f) }

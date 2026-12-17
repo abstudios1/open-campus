@@ -39,6 +39,124 @@ function slot(n, i) {
   return {x0, y0, doorX, doorY, outside: {x: doorX, y: doorY + 1}}
 }
 
+// ---------------------------------------------------------------------------
+// "Grand hall" plaza (config.plazaStyle 'hall'): the shared area is indoors.
+// A big lobby at the top (city window, crystal fountain, lounges, café corner
+// and a private meeting lounge), then galleries of shop-front entrances, four
+// to a row: each company's glass doors lead into its office.
+const HALL_W = 42
+const HALL_LOBBY = 16 // rows: 3 of wall + 13 of floor
+const HALL_BAND = 9 // rows: 3 of shop-front wall + 6 of gallery floor
+const HALL_X = [3, 11, 23, 31] // left edge of each 8-wide shop front
+function hallSlot(n, i) {
+  const x0 = HALL_X[i % 4]
+  const y0 = HALL_LOBBY + Math.floor(i / 4) * HALL_BAND
+  const doorX = x0 + 3
+  const doorY = y0 + 2
+  return {x0, y0, doorX, doorY, outside: {x: doorX, y: doorY + 1}}
+}
+function buildHallPlaza(cfg, node) {
+  const items = node.items
+  const bands = Math.max(2, Math.ceil(items.length / 4))
+  const W = HALL_W
+  const H = HALL_LOBBY + bands * HALL_BAND + 1
+  const g = blankGrid(W, H, ',')
+  const portals = []
+  const buildings = []
+  const plots = []
+  const midX = W / 2 // the centre line runs between columns 20 and 21
+  // outer walls; the top wall is three rows tall with a wide city window
+  fill(g, 0, 0, W, 3, '#')
+  fill(g, 13, 0, 16, 3, 'W')
+  for (let y = 0; y < H; y++) g[y][0] = g[y][W - 1] = '#'
+  fill(g, 0, H - 1, W, 1, '#')
+  // the café corner (top left) and the meeting lounge (top right, private)
+  fill(g, 2, 3, 6, 1, 'K')
+  for (const [tx, ty] of [[2, 6], [6, 6], [2, 9], [6, 9]]) g[ty][tx] = 'T'
+  for (let y = 3; y < 10; y++) g[y][33] = 'W'
+  fill(g, 34, 10, 7, 1, '#')
+  g[10][36] = g[10][37] = 'd'
+  fill(g, 35, 5, 4, 2, 'T')
+  // shop fronts: three rows of wall, glass doors in the bottom row
+  for (let b = 0; b < bands; b++) {
+    const y0 = HALL_LOBBY + b * HALL_BAND
+    fill(g, 3, y0, 16, 3, '#')
+    fill(g, 23, y0, 16, 3, '#')
+  }
+  items.forEach((it, i) => {
+    const s = hallSlot(items.length, i)
+    g[s.doorY][s.doorX] = g[s.doorY][s.doorX + 1] = 'O'
+    buildings.push({id: it.id, name: it.name, color: it.color, logo: it.logo || '', district: !!it.district, x: s.x0, y: s.y0, w: 8, h: 3, front: true})
+    portals.push({x: s.doorX, y: s.doorY, to: it.id})
+    portals.push({x: s.doorX + 1, y: s.doorY, to: it.id})
+  })
+  for (let i = items.length; i < bands * 4; i++) {
+    const s = hallSlot(0, i)
+    plots.push({x: s.x0, y: s.y0, w: 8, h: 3, n: i + 1, front: true})
+  }
+  // a district has glass doors in the bottom wall that lead back up a level
+  if (node.parentId) {
+    g[H - 1][20] = g[H - 1][21] = 'O'
+    const back = (cfg.plazaStyle === 'hall' ? hallSlot : slot)(node.siblings, node.index)
+    portals.push({x: 20, y: H - 1, to: node.parentId, tx: back.outside.x, ty: back.outside.y})
+    portals.push({x: 21, y: H - 1, to: node.parentId, tx: back.outside.x, ty: back.outside.y})
+  }
+
+  const decor = []
+  const put = (k, x, y, c, t) => decor.push({k, x, y, ...(c ? {c} : {}), ...(t ? {t} : {})})
+  // lobby: the crystal fountain under the window, stairs at its sides
+  put('pfountain', 18, 3); put('pstairs', 14, 3); put('pstairsr', 25, 3)
+  put('psconce', 12, 2); put('psconce', 29, 2)
+  put('plantern', 17, 7); put('plantern', 24, 7)
+  put('pcaseblue', 13, 7); put('pcasepurple', 28, 7)
+  // two lounges on red rugs
+  put('prugred', 9, 8); put('psofa3', 10, 8); put('parmchair', 9, 9); put('parmchair', 13, 9); put('pcoffeetable', 10, 9)
+  put('prugred', 28, 8); put('psofa3', 29, 8); put('parmchair', 28, 9); put('parmchair', 32, 9); put('pcoffeetable', 29, 9)
+  put('ppillar', 15, 12); put('ppillar', 26, 12)
+  put('sign', 18, 11, 0, node.parentId ? node.name.split(' (')[0] : 'Welcome')
+  put('noteboard', 23, 11, 0, 'Welcome! Walk up to someone to talk. Each glass door leads into a company office.')
+  // café corner: stools round the tables
+  for (const [tx, ty] of [[2, 6], [6, 6], [2, 9], [6, 9]]) { put('stool', tx - 1, ty, 1); put('stool', tx + 1, ty, 1) }
+
+  // meeting lounge
+  put('wbstand', 39, 3)
+  // galleries: red carpets to every door, trees and lanterns between them
+  for (let b = 0; b < bands; b++) {
+    const y0 = HALL_LOBBY + b * HALL_BAND
+    for (let i = 0; i < 4; i++) {
+      const x0 = HALL_X[i]
+      if (b * 4 + i < items.length) put('predcarpet', x0 + 3, y0 + 3)
+      put('ppillar', x0, y0 + 3)
+      put('ppillar', x0 + 7, y0 + 3)
+    }
+    put('psofa2', 20, y0 + 5); put('plantern', 19, y0 + 7); put('plantern', 22, y0 + 7)
+
+  }
+
+  return {
+    defaultDecor: decor,
+    id: node.id,
+    name: node.name,
+    kind: 'plaza',
+    indoor: true,
+    baseTheme: 'hall',
+    art: [[9, 2], [10, 2], [11, 2], [30, 2], [31, 2], [32, 2]].map(([x, y], i) => ['anime', x, y, i]),
+    color: node.color,
+    grid: g,
+    w: W,
+    h: H,
+    portals,
+    buildings,
+    plots,
+    zones: [
+      {name: 'Meeting Lounge', x: 34, y: 3, w: 7, h: 7, private: true},
+      {name: 'Café Corner', x: 1, y: 3, w: 8, h: 8},
+      {name: 'Grand Hall', x: 9, y: 3, w: 24, h: 13}
+    ],
+    spawn: {x: 20, y: 13}
+  }
+}
+
 // A plaza: a street of buildings at the top, shared commons at the bottom.
 // `node.items` are the buildings: companies (door -> their office) or, on a
 // big campus, whole districts (door -> that district's own plaza).
@@ -327,10 +445,10 @@ export function buildWorld(cfg, hooks = {}) {
     if (typeof id !== 'string') return undefined
     if (cache.has(id)) return cache.get(id)
     let map
-    if (nodes.has(id)) map = buildPlaza(cfg, nodes.get(id))
+    if (nodes.has(id)) map = (cfg.plazaStyle === 'hall' ? buildHallPlaza : buildPlaza)(cfg, nodes.get(id))
     else if (companies.has(id)) {
       const p = parentOf.get(id)
-      const door = slot(p.siblings, p.index).outside
+      const door = (cfg.plazaStyle === 'hall' ? hallSlot : slot)(p.siblings, p.index).outside
       map = buildOffice(companies.get(id), {to: p.parentId, x: door.x, y: door.y})
     } else return undefined
     // doors that lead into another map land on that map's spawn point
