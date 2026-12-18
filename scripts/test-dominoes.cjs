@@ -97,9 +97,20 @@ async function waitFor(fn, ms = 15000) {
     if (legal.length) {
       await legal[0].click()
       await sleep(120)
+      // selecting a tile can change the panel layout, which resizes and
+      // redraws the board: wait until the board has settled before reading
+      // where the drop targets are
+      const boardBox = () => p.locator('#dom-panel .dom-board canvas').boundingBox()
+      let box = await boardBox()
+      for (let i = 0; i < 20; i++) {
+        await sleep(100)
+        const b2 = await boardBox()
+        if (b2 && box && b2.width === box.width && b2.height === box.height && b2.y === box.y) break
+        box = b2
+      }
+      await sleep(100)
       const d = await dbg(p)
       if (d.hits.length) {
-        const box = await p.locator('#dom-panel .dom-board canvas').boundingBox()
         const h = d.hits[d.hits.length - 1]
         await p.mouse.click(box.x + h.x + h.w / 2, box.y + h.y + h.h / 2)
         lastClick = {box, h, hits: d.hits, el: await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 80), [box.x + h.x + h.w / 2, box.y + h.y + h.h / 2])}
