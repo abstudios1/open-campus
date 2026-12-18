@@ -311,6 +311,8 @@ form select { appearance: none; -webkit-appearance: none; padding-right: 38px; c
 .go-btn { border: 0; flex: none; background: var(--accent-soft); color: var(--accent-text); font: 650 12.5px var(--font);
   padding: 7px 13px; border-radius: 10px; cursor: pointer; }
 .go-btn:hover { background: var(--accent); color: #fff; }
+/* someone in this same place whose device could not connect to ours */
+.nolink { flex: none; background: #fde8e8; color: #b42318; font: 650 12px var(--font); padding: 5px 9px; border-radius: 999px; }
 
 /* ---------- phones: faces as small bubbles, not big video boxes ----------
    Your own video is hidden (you can still see yourself in the lobby), and a

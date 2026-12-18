@@ -38,13 +38,17 @@ export const SEAT_ITEMS = {
   beanbag: {dir: 'down', dy: -1},
   stool: {dir: 'auto', dy: -3},
   bench: {dir: 'down', dy: -4},
+  // the painted lobby furniture: the sofas face the coffee table below them,
+  // the armchairs turn to the table beside them
+  psofa3: {dir: 'down', dy: -6},
+  parmchair: {dir: 'auto', dy: -4},
   pthrone: {dir: 'down', dy: -6},
   pthrone2: {dir: 'down', dy: -6}
 }
 
 const FLOOR = new Set(['.', '=', 'w', ',']) // carpet, company carpet, wood, tiles
 const TABLES = new Set(['T'])
-const TABLE_ITEMS = new Set(['roundtable', 'umbrella', 'picnic', 'coffeetable', 'pingpong', 'gametable'])
+const TABLE_ITEMS = new Set(['roundtable', 'umbrella', 'picnic', 'coffeetable', 'pingpong', 'gametable', 'pcoffeetable', 'pseancetable'])
 
 // Every seat of a map, as a Map from tile key (y * w + x) to
 // {x, y, dir, kind, dy, solid}. Rebuilt only when the decorations change.
@@ -97,6 +101,9 @@ function faceTable(map, x, y) {
   if (isTable(x - 1, y)) return 'left'
   if (isTable(x, y - 1)) return 'up'
   if (isTable(x, y + 1)) return 'down'
+  // a table one step further away, across a small gap (lobby armchairs)
+  if (isTable(x + 2, y)) return 'right'
+  if (isTable(x - 2, y)) return 'left'
   return 'down'
 }
 
