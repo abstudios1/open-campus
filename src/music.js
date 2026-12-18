@@ -1,8 +1,10 @@
 // ---------------------------------------------------------------------------
-//  Background music: a calm, original anime-soundtrack-style tune.
+//  Background music: an original, epic but thoughtful anime-soundtrack-style
+//  tune in D minor.
 //
-//  The music is made live in the browser with Web Audio (piano arpeggios,
-//  a string pad, a flute-like melody, bass and light drums). There are no
+//  The music is made live in the browser with Web Audio (piano, a choir pad,
+//  driving strings, low brass, big taiko-style drums and a singing string
+//  lead that builds up and calms down again). There are no
 //  music files to download and nothing that needs a licence, and it never
 //  repeats exactly.
 //
@@ -26,43 +28,37 @@ import './music.css'
 const KEY_ON = 'oc-music'
 const KEY_VOL = 'oc-music-vol'
 const KEY_TIP = 'oc-music-tip' // the "music pauses in calls" note was shown
-const BPM = 84
+const BPM = 88
 const AHEAD = 0.35 // seconds of music scheduled ahead of time
 const RESUME_MS = 3000 // after a call, wait this long before the music returns
 
-// An original anime-soundtrack-style tune in D major: rolling piano
-// arpeggios, a soft string pad, a gentle flute-like melody that is made up
-// new for each section, light drums, and now and then a quiet part with only
-// piano and strings. Chord progressions (MIDI note numbers), four bars each.
+// The tune moves through quiet, building and full sections, so it feels
+// epic without getting loud or busy. Chord progressions (MIDI note numbers),
+// four bars each, in D minor.
+const DM = {notes: [50, 53, 57, 62], bass: 38}
+const BB = {notes: [50, 53, 58, 62], bass: 34}
+const F = {notes: [48, 53, 57, 60], bass: 41}
+const C = {notes: [48, 52, 55, 60], bass: 36}
+const GM = {notes: [50, 55, 58, 62], bass: 43}
+const A = {notes: [49, 52, 57, 61], bass: 45}
 const CHORDS = [
-  [ // Gmaj7, A, F#m7, Bm7 (IV V iii vi)
-    {notes: [55, 59, 62, 66], bass: 43}, {notes: [57, 61, 64, 69], bass: 45},
-    {notes: [54, 57, 61, 64], bass: 42}, {notes: [59, 62, 66, 69], bass: 47},
-  ],
-  [ // G, A, D, Bm (IV V I vi)
-    {notes: [55, 59, 62, 67], bass: 43}, {notes: [57, 61, 64, 69], bass: 45},
-    {notes: [57, 62, 64, 66], bass: 38}, {notes: [59, 62, 66, 71], bass: 47},
-  ],
-  [ // Bm, G, D, A (vi IV I V)
-    {notes: [59, 62, 66, 71], bass: 47}, {notes: [55, 59, 62, 67], bass: 43},
-    {notes: [57, 62, 64, 66], bass: 38}, {notes: [57, 61, 64, 69], bass: 45},
-  ],
-  [ // Em7, F#m7, Gmaj7, A (ii iii IV V)
-    {notes: [52, 55, 59, 62], bass: 40}, {notes: [54, 57, 61, 64], bass: 42},
-    {notes: [55, 59, 62, 66], bass: 43}, {notes: [57, 61, 64, 67], bass: 45},
-  ],
+  [DM, BB, F, C], // i VI III VII
+  [DM, GM, BB, A], // i iv VI V
+  [BB, C, DM, DM], // VI VII i i
+  [GM, BB, F, A], // iv VI III V
 ]
-// D major scale, high register, for the melody
-const SCALE = [74, 76, 78, 79, 81, 83, 85, 86, 88]
-// melody rhythms for one bar: [start, length] in eighth notes
+// D minor scale for the lead (violin / horn range)
+const SCALE = [62, 64, 65, 67, 69, 70, 72, 74, 76, 77, 79]
+// melody rhythms for one bar: [start, length] in eighth notes (long, singing notes)
 const RHYTHMS = [
-  [[0, 3], [3, 1], [4, 2], [6, 2]],
-  [[0, 2], [2, 2], [4, 4]],
-  [[0, 1], [1, 1], [2, 2], [4, 3], [7, 1]],
   [[0, 4], [4, 2], [6, 2]],
-  [[0, 6], [6, 1], [7, 1]],
-  [[2, 2], [4, 2], [6, 2]],
+  [[0, 6], [6, 2]],
+  [[0, 3], [3, 1], [4, 4]],
+  [[0, 2], [2, 2], [4, 4]],
+  [[0, 8]],
 ]
+// the shape of the music, one entry per four-bar section, repeated
+const FORM = ['calm', 'build', 'full', 'full', 'calm', 'build', 'full', 'build']
 
 const hz = m => 440 * Math.pow(2, (m - 69) / 12)
 const rand = (a, b) => a + Math.random() * (b - a)
@@ -234,29 +230,86 @@ export function createMusic({say} = {}) {
     }
   }
 
-  // flute-like melody voice with a little vibrato
-  function flute(m, t, dur, level) {
+  // singing string/horn lead: warm saw waves, slow attack, vibrato
+  function lead(m, t, dur, level) {
     const g = ctx.createGain()
     g.gain.setValueAtTime(0.0001, t)
-    g.gain.linearRampToValueAtTime(level, t + 0.06)
-    g.gain.setValueAtTime(level * 0.85, t + Math.max(0.07, dur - 0.08))
-    g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.25)
-    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = hz(m)
-    const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = hz(m) * 2
-    const g2 = ctx.createGain(); g2.gain.value = 0.08
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 5.2
-    const lg = ctx.createGain(); lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(hz(m) * 0.006, t + 0.4)
-    lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency)
-    o.connect(g); o2.connect(g2); g2.connect(g)
-    g.connect(bus); g.connect(verb)
-    const end = t + dur + 0.3
-    for (const x of [o, o2, lfo]) { x.start(t); x.stop(end) }
+    g.gain.linearRampToValueAtTime(level, t + 0.18)
+    g.gain.setValueAtTime(level, t + Math.max(0.2, dur - 0.1))
+    g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.5)
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1900; lp.Q.value = 0.6
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 5
+    const lg = ctx.createGain(); lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(hz(m) * 0.008, t + 0.5)
+    lfo.connect(lg)
+    lp.connect(g); g.connect(bus); g.connect(verb)
+    const end = t + dur + 0.6
+    for (const d of [-5, 5]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = d
+      lg.connect(o.frequency); o.connect(lp); o.start(t); o.stop(end)
+    }
+    lfo.start(t); lfo.stop(end)
+  }
+
+  // choir "aah": saw waves through a vowel-like filter, very slow swell
+  function choir(m, t, dur, level) {
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.linearRampToValueAtTime(level, t + 1.4)
+    g.gain.setValueAtTime(level, t + dur)
+    g.gain.linearRampToValueAtTime(0.0001, t + dur + 1.5)
+    const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 750; f1.Q.value = 2
+    const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1150; f2.Q.value = 3
+    f1.connect(g); f2.connect(g); g.connect(verb); g.connect(bus)
+    for (const d of [-9, 9]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = d
+      o.connect(f1); o.connect(f2); o.start(t); o.stop(t + dur + 1.6)
+    }
+  }
+
+  // short bowed note for the driving string rhythm
+  function stab(m, t, len, level) {
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.linearRampToValueAtTime(level, t + 0.012)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len)
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m)
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500
+    o.connect(lp); lp.connect(g); g.connect(bus)
+    o.start(t); o.stop(t + len + 0.02)
+  }
+
+  // low brass swell at the start of a bar
+  function brass(m, t, dur, level) {
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.linearRampToValueAtTime(level, t + 0.25)
+    g.gain.setTargetAtTime(0.0001, t + dur, 0.3)
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1
+    lp.frequency.setValueAtTime(350, t)
+    lp.frequency.linearRampToValueAtTime(1300, t + 0.3)
+    lp.frequency.linearRampToValueAtTime(600, t + dur)
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m)
+    o.connect(lp); lp.connect(g); g.connect(bus); g.connect(verb)
+    o.start(t); o.stop(t + dur + 1.5)
+  }
+
+  // big, deep drum hit
+  function taiko(t, level) {
+    const o = ctx.createOscillator(); o.type = 'sine'
+    o.frequency.setValueAtTime(95, t)
+    o.frequency.exponentialRampToValueAtTime(38, t + 0.35)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(level, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9)
+    o.connect(g); g.connect(bus); g.connect(verb)
+    o.start(t); o.stop(t + 0.95)
+    hiss(t, 'lowpass', 300, level * 0.5, 0.25)
   }
 
   // a new four-bar melody for a section: chord tones on strong beats,
   // small steps in between, so it sings instead of jumping around
   function makePhrase(chords) {
-    let at = 2 + Math.floor(Math.random() * 4) // index in SCALE
+    let at = 3 + Math.floor(Math.random() * 4) // index in SCALE
     return chords.map((ch, bar) => {
       const r = pick(RHYTHMS)
       const tones = SCALE.map((m, i) => [m, i]).filter(([m]) => ch.notes.some(n => (n - m) % 12 === 0))
@@ -300,13 +353,14 @@ export function createMusic({say} = {}) {
     s.start(t, Math.random() * 0.5); s.stop(t + len + 0.02)
   }
 
-  // Song form, in sections of four bars: a new melody, the same melody
-  // again, and every few sections a quiet part with only piano and strings.
-  let section = 0, phrase = null, quiet = false
+  // Song form, in sections of four bars (FORM): calm (piano and choir),
+  // building (strings start driving, soft drums, the melody comes in) and
+  // full (big drums, brass, the melody soaring). A melody is played twice.
+  let section = 0, phrase = null, part = 'calm'
 
   function newSection() {
+    part = FORM[section % FORM.length]
     if (section % 2 === 0) prog = Math.floor(Math.random() * CHORDS.length)
-    quiet = section % 6 === 5
     if (section % 2 === 0 || !phrase) phrase = makePhrase(CHORDS[prog])
     section++
   }
@@ -319,33 +373,51 @@ export function createMusic({say} = {}) {
     const bar = Math.floor(beat / 4) % 4
     const inBar = beat % 4
     const chord = CHORDS[prog][bar]
+    const calm = part === 'calm', full = part === 'full'
 
-    // rolling piano arpeggio: two eighth notes per beat
-    const arp = [chord.bass + 12, ...chord.notes]
-    const order = [0, 2, 3, 4, 3, 2, 3, 1]
-    for (let k = 0; k < 2; k++) {
-      const i = order[inBar * 2 + k]
-      piano(arp[i], t + k * e8 + rand(0, 0.008), e8 * 2.2, k === 0 && inBar === 0 ? 0.05 : 0.035)
+    // piano: slow, thoughtful notes when calm, flowing eighths otherwise
+    const arp = [chord.bass + 12, ...chord.notes.map(n => n + 12)]
+    if (calm) {
+      if (inBar === 0) piano(arp[0], t, spb * 2, 0.05)
+      if (inBar === 1) piano(arp[2], t, spb * 2, 0.035)
+      if (inBar === 2) piano(arp[3], t, spb * 2, 0.035)
+      if (inBar === 3 && Math.random() < 0.6) piano(arp[4], t + e8, spb * 1.5, 0.03)
+    } else {
+      const order = [0, 2, 3, 4, 3, 2, 3, 1]
+      for (let k = 0; k < 2; k++) piano(arp[order[inBar * 2 + k]], t + k * e8 + rand(0, 0.006), e8 * 2, 0.028)
     }
+
     if (inBar === 0) {
-      chord.notes.forEach(m => strings(m, t, spb * 3.7, quiet ? 0.018 : 0.012))
-      bass(chord.bass, t, spb * 1.8)
+      chord.notes.forEach(m => choir(m + 12, t, spb * 3.6, calm ? 0.02 : 0.016))
+      chord.notes.forEach(m => strings(m, t, spb * 3.7, calm ? 0.008 : 0.012))
+      bass(chord.bass, t, spb * (calm ? 3.5 : 1.8))
+      if (full) chord.notes.slice(0, 3).forEach(m => brass(m - 12, t, spb * 1.8, 0.03))
     }
-    if (inBar === 2) bass(chord.bass, t, spb * 1.6)
+    if (inBar === 2 && !calm) bass(chord.bass, t, spb * 1.6)
 
-    // light drums, left out in the quiet part
-    if (!quiet) {
-      if (inBar === 0 || inBar === 2) kick(t)
-      if (inBar === 1 || inBar === 3) hiss(t, 'bandpass', 2400, 0.05, 0.12)
-      hiss(t, 'highpass', 8000, 0.018, 0.04)
-      hiss(t + e8, 'highpass', 8000, 0.012, 0.035)
+    // driving strings: root and fifth in eighth notes
+    if (!calm) {
+      const lvl = full ? 0.04 : 0.025
+      stab(chord.bass + 12, t, e8 * 0.8, lvl)
+      stab(chord.bass + 19, t + e8, e8 * 0.8, lvl * 0.8)
     }
 
-    // the melody (skipped in the quiet part)
-    if (!quiet && phrase) {
+    // drums
+    if (part === 'build') {
+      if (inBar === 0) taiko(t, 0.35)
+      if (bar === 3 && inBar >= 2) { taiko(t, 0.25); taiko(t + e8, 0.2) } // roll into the next part
+    }
+    if (full) {
+      if (inBar === 0) taiko(t, 0.55)
+      if (inBar === 2) { taiko(t, 0.4); taiko(t + e8, 0.3) }
+      if (inBar === 1 || inBar === 3) hiss(t, 'bandpass', 1800, 0.04, 0.15)
+    }
+
+    // the melody, in building and full parts (an octave up when full)
+    if (!calm && phrase) {
       for (const n of phrase[bar]) {
         const st = n.st - inBar * 2
-        if (st === 0 || st === 1) flute(n.m, t + st * e8, n.len * e8 * 0.95, 0.05)
+        if (st === 0 || st === 1) lead(n.m + (full ? 12 : 0), t + st * e8, n.len * e8 * 0.95, full ? 0.035 : 0.03)
       }
     }
 
