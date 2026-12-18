@@ -7,6 +7,7 @@
 import {r, blob, hash, mix, shadow, put, sprite, hexOk} from '../pixel.js'
 import * as PX from '../pixel.js'
 import {artImage, SURFACES} from '../art.js'
+import {ITEMS} from '../decor-items.js'
 
 const T = 32
 const CAP = 10
@@ -251,6 +252,17 @@ function doorway(ctx, map, x, y) {
   const px = x * T
   const py = y * T
   const g = map.grid
+  // a door in a wall running up and down: the run of d tiles is vertical
+  const sideWall = isWall(g[y][x - 1]) || isWall(g[y][x + 1]) || g[y][x - 1] === 'd' || g[y][x + 1] === 'd'
+  if (!sideWall) {
+    const first = g[y - 1]?.[x] !== 'd'
+    const last = g[y + 1]?.[x] !== 'd'
+    // threshold strip down the middle, gold-trimmed posts at both ends
+    r(ctx, px + 10, py, 12, T, 'rgba(20,16,40,.22)'); r(ctx, px + 10, py, 1, T, K.goldD); r(ctx, px + 21, py, 1, T, K.goldD)
+    if (first) { r(ctx, px + 2, py - 14, T - 4, 20, K.ol); r(ctx, px + 3, py - 13, T - 6, 18, K.cap); r(ctx, px + 3, py - 13, T - 6, 2, K.capHi); r(ctx, px + 3, py + 3, T - 6, 2, K.gold) }
+    if (last) { r(ctx, px + 2, py + T - 8, T - 4, 12, K.ol); r(ctx, px + 3, py + T - 7, T - 6, 10, K.cap); r(ctx, px + 3, py + T - 7, T - 6, 2, K.gold) }
+    return
+  }
   const inStack = g[y - 1]?.[x] === 'd' || g[y + 1]?.[x] === 'd'
   if (inStack) {
     // grand glass doors, standing open, in a tall wall
@@ -273,9 +285,15 @@ function doorway(ctx, map, x, y) {
     }
     return
   }
-  const horiz = wallAt(map, x - 1, y) || wallAt(map, x + 1, y)
+  const horiz = wallAt(map, x - 1, y) || wallAt(map, x + 1, y) || g[y][x - 1] === 'd' || g[y][x + 1] === 'd'
   if (horiz) {
-    r(ctx, px, py + 26, T, 6, K.capD); r(ctx, px, py + 26, T, 1, K.gold)
+    // a wide opening: gold posts at both ends, a lintel and a carpet step
+    const first = g[y][x - 1] !== 'd'
+    const last = g[y][x + 1] !== 'd'
+    r(ctx, px, py + 8, T, 24, '#7a1622'); r(ctx, px, py + 10, T, 1, K.gold); r(ctx, px, py + 29, T, 1, K.gold)
+    r(ctx, px, py, T, 8, K.cap); r(ctx, px, py + 6, T, 2, K.gold)
+    if (first) { r(ctx, px, py - 6, 7, T + 6, K.ol); r(ctx, px + 1, py - 5, 5, T + 4, K.gold); r(ctx, px + 2, py - 5, 2, T + 4, K.goldL) }
+    if (last) { r(ctx, px + T - 7, py - 6, 7, T + 6, K.ol); r(ctx, px + T - 6, py - 5, 5, T + 4, K.gold); r(ctx, px + T - 5, py - 5, 2, T + 4, K.goldL) }
   } else {
     r(ctx, px, py, 4, T, K.capD); r(ctx, px + 3, py, 1, T, K.gold)
     r(ctx, px, py, T, 3, K.cap); r(ctx, px, py + T - 3, T, 3, K.cap)
@@ -511,7 +529,74 @@ function shopFront(ctx, map, b, i, empty) {
   ctx.restore()
 }
 
+// ------------------------------------------------------------- depth
+// Soft shadows that make the flat map read as 3D: every standing object
+// casts a shadow down and to the right onto the floor.
+function objectShadows(ctx, map) {
+  ctx.save()
+  for (const d of map.decor || []) {
+    const it = ITEMS[d.k]
+    if (!it || it.layer === 'floor' || it.layer === 'wall') continue
+    const w = (it.w || 1) * T
+    const h = (it.h || 1) * T
+    const float = /ghost/.test(d.k)
+    const cx = d.x * T + w / 2 + 10
+    const cy = d.y * T + h + (float ? 10 : 6)
+    const rx = w * 0.6 + 4
+    const ry = Math.max(10, Math.min(h, 3 * T) * 0.32)
+    // soft edge: stacked ellipses, each a little smaller and darker
+    const a = float ? 0.07 : 0.12
+    for (let i = 0; i < 4; i++) {
+      const k = 1 - i * 0.18
+      ctx.fillStyle = `rgba(10,8,30,${a})`
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx * k, ry * k, 0, 0, Math.PI * 2); ctx.fill()
+    }
+  }
+  ctx.restore()
+}
+// Walls cast shade onto the floor at their foot and along their sides, and
+// tall wall faces are lit from above, darker towards the floor.
+function wallDepth(ctx, map) {
+  const g = map.grid
+  const floorish = ch => ch != null && !isWall(ch)
+  ctx.save()
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+    const ch = g[y][x]
+    const px = x * T
+    const py = y * T
+    if (isWall(ch)) {
+      const s = stack(map, x, y)
+      if (s.face && y === s.bot && floorish(g[y + 1]?.[x])) {
+        const top = s.top * T + CAP
+        const gr = ctx.createLinearGradient(0, top, 0, py + T)
+        gr.addColorStop(0, 'rgba(255,240,220,.10)'); gr.addColorStop(0.55, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(10,8,30,.30)')
+        ctx.fillStyle = gr
+        ctx.fillRect(px, top, T, py + T - top)
+      }
+      continue
+    }
+    if (!floorish(ch)) continue
+    if (isWall(g[y - 1]?.[x])) {
+      const gr = ctx.createLinearGradient(0, py, 0, py + 40)
+      gr.addColorStop(0, 'rgba(10,8,30,.55)'); gr.addColorStop(0.35, 'rgba(10,8,30,.22)'); gr.addColorStop(1, 'rgba(10,8,30,0)')
+      ctx.fillStyle = gr; ctx.fillRect(px, py, T, 40)
+    }
+    if (isWall(g[y][x - 1])) {
+      const gr = ctx.createLinearGradient(px, 0, px + 20, 0)
+      gr.addColorStop(0, 'rgba(10,8,30,.40)'); gr.addColorStop(1, 'rgba(10,8,30,0)')
+      ctx.fillStyle = gr; ctx.fillRect(px, py, 20, T)
+    }
+    if (isWall(g[y][x + 1])) {
+      const gr = ctx.createLinearGradient(px + T, 0, px + T - 10, 0)
+      gr.addColorStop(0, 'rgba(10,8,30,.18)'); gr.addColorStop(1, 'rgba(10,8,30,0)')
+      ctx.fillStyle = gr; ctx.fillRect(px + T - 10, py, 10, T)
+    }
+  }
+  ctx.restore()
+}
+
 function beforeDecor(ctx, map) {
+  wallDepth(ctx, map)
   ;(map.buildings || []).forEach((b, i) => b.front && shopFront(ctx, map, b, i, false))
   ;(map.plots || []).forEach((p, i) => p.front && shopFront(ctx, map, p, i + 1, true))
 }
@@ -706,4 +791,4 @@ const decor = {
   tallplant: (ctx, x, y) => plant(ctx, x + 16, y + 30, true)
 }
 
-export default {id: 'hall', scale: 2, floor, wall, doorway, exitDoor, sofa, plant, desk, table, decor, beforeDecor, after}
+export default {id: 'hall', scale: 2, floor, wall, doorway, exitDoor, sofa, plant, desk, table, decor, beforeDecor, underObjects: objectShadows, after}

@@ -916,7 +916,9 @@ export function drawItem(ctx, map, d, pal, dx = 0, dy = 0) {
 }
 
 // Draws all of a map's decorations in the right order.
-export function drawDecor(ctx, map, pal) {
+// under: optional painter called once after rugs and wall pieces, before the
+// standing objects (a style draws their shadows there)
+export function drawDecor(ctx, map, pal, under) {
   const order = {floor: 0, wall: 1, obj: 2, over: 3}
   const list = [...map.decor].sort((a, b) => {
     const A = ITEMS[a.k]
@@ -924,5 +926,9 @@ export function drawDecor(ctx, map, pal) {
     if ((order[A.layer] < 2 || order[B.layer] < 2) && A.layer !== B.layer) return order[A.layer] - order[B.layer]
     return a.y + A.h - (b.y + B.h) || order[A.layer] - order[B.layer] || a.x - b.x
   })
-  for (const d of list) drawItem(ctx, map, d, pal)
+  for (const d of list) {
+    if (under && order[ITEMS[d.k].layer] >= 2) { under(ctx, map); under = null }
+    drawItem(ctx, map, d, pal)
+  }
+  if (under) under(ctx, map)
 }

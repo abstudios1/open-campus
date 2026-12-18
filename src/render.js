@@ -907,7 +907,7 @@ function paintPixel(map, onChange) {
     }
   }
   if (style?.beforeDecor) style.beforeDecor(ctx, map)
-  if (map.decor?.length) drawDecor(ctx, map, C)
+  if (map.decor?.length) drawDecor(ctx, map, C, style?.underObjects)
   if (style?.after) style.after(ctx, map)
   PX.useStyle(null)
   PX.usePalette(PX.PX)
