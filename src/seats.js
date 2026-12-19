@@ -41,6 +41,7 @@ export const SEAT_ITEMS = {
   // the painted lobby furniture: the sofas face the coffee table below them,
   // the armchairs turn to the table beside them
   psofa3: {dir: 'down', dy: -6},
+  psofa2: {dir: 'down', dy: -6},
   parmchair: {dir: 'auto', dy: -4},
   pthrone: {dir: 'down', dy: -6},
   pthrone2: {dir: 'down', dy: -6},

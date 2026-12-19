@@ -17,7 +17,7 @@
 // peer-to-peer 'meet' action. Everything that arrives is checked first.
 
 import './meeting.css'
-import {isBlocked, zoneAt, portalAt} from './world.js'
+import {isBlocked, zoneAt, portalAt, zoneTagPos} from './world.js'
 import {zoneTitle} from './decor-items.js'
 
 const KNOCK_WAIT = 30000 // how long a knock waits for an answer
@@ -416,15 +416,17 @@ export function createMeeting({me, others, maps, board, toast, onWalk}) {
       const locked = isLocked(z)
       if (!n && !locked) continue
       const text = (locked ? 'Locked · ' : 'In use · ') + n + (n === 1 ? ' person' : ' people')
-      // right after the room's name tag (top-left), so it never covers the
-      // throne or desk that stands in the top-right of an office
       ctx.font = '600 11px Inter, system-ui, sans-serif'
       const nameW = ctx.measureText(zoneTitle(z)).width + 30
       ctx.font = '700 10px Inter, system-ui, sans-serif'
       const tw = ctx.measureText(text).width + 22
-      const bottom = z.tag === 'bottom'
-      const x = bottom ? Math.round((z.x + z.w / 2) * TILE + nameW / 2 + 6) : Math.min(z.x * TILE + 7 + nameW + 6, (z.x + z.w) * TILE - tw - 7)
-      const y = bottom ? (z.y + z.h) * TILE - 27 : z.y * TILE + 7
+      // right after the name tag, wherever zoneTagPos put it
+      const tag = zoneTagPos(map, z, nameW, TILE)
+      // (office tags sit by the door with the desk chair close beside, so
+      // there it goes just under the name, centred)
+      const under = z.tag === 'door'
+      const x = under ? Math.round(tag.x + nameW / 2 - tw / 2) : Math.min(tag.x + nameW + 6, (z.x + z.w) * TILE - tw - 7)
+      const y = under ? tag.y + 24 : tag.y
       ctx.fillStyle = locked ? 'rgba(220,64,84,.95)' : 'rgba(31,184,119,.95)'
       ctx.beginPath()
       ctx.roundRect(x, y, tw, 20, 10)

@@ -131,10 +131,10 @@ export const LAYOUTS = {
       {name: 'Meeting Room', x: 33, y: 3, w: 12, h: 4, private: true},
       {name: 'Anime Gallery', x: 33, y: 9, w: 12, h: 4},
       {name: 'Break Room', x: 33, y: 15, w: 12, h: 5},
-      {name: 'Office 1', x: 1, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'bottom'},
-      {name: 'Office 2', x: 12, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'bottom'},
-      {name: 'Office 3', x: 24, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'bottom'},
-      {name: 'Office 4', x: 35, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'bottom'}
+      {name: 'Office 1', x: 1, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'door'},
+      {name: 'Office 2', x: 12, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'door'},
+      {name: 'Office 3', x: 24, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'door'},
+      {name: 'Office 4', x: 35, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'door'}
     ],
     // pictures on the tall walls, drawn by the hall style
     art: [
@@ -152,8 +152,8 @@ export const LAYOUTS = {
       ['pfountain', 20, 3], ['pstairs', 14, 3], ['pstairsr', 29, 3],
       ['psconce', 18, 2], ['psconce', 27, 2],
       ['pcaseblue', 14, 6], ['pcasepurple', 31, 6],
-      ['prugred', 14, 8], ['psofa3', 15, 8], ['parmchair', 14, 9], ['parmchair', 18, 9], ['pcoffeetable', 15, 9],
-      ['prugred', 27, 8], ['psofa3', 28, 8], ['parmchair', 27, 9], ['parmchair', 31, 9], ['pcoffeetable', 28, 9],
+      ['prugred', 14, 8], ['psofa2', 15, 8], ['parmchair', 14, 9], ['parmchair', 18, 9], ['pcoffeetable', 15, 9],
+      ['prugred', 27, 8], ['psofa2', 28, 8], ['parmchair', 27, 9], ['parmchair', 31, 9], ['pcoffeetable', 28, 9],
       ['ppillar', 14, 12], ['ppillar', 31, 12],
       // entrance
       ['psconce', 20, 15], ['psconce', 25, 15],
