@@ -353,3 +353,10 @@ form select { appearance: none; -webkit-appearance: none; padding-right: 38px; c
   #lobby .card { padding: 20px; }
   #lobby form label:first-child { margin-top: 0; }
 }
+
+/* drag the map to look around (main.js pan); "Back to me" returns the view */
+#map.panning, canvas.panning { cursor: grabbing; }
+#btn-back-to-me { position: absolute; left: calc((100% - var(--side, 0px)) / 2); transform: translateX(-50%); bottom: 100px; z-index: 5;
+  border: 0; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 700; padding: 9px 16px; border-radius: 999px;
+  background: var(--accent); color: #fff; box-shadow: var(--shadow); }
+@media (max-width: 600px) { #btn-back-to-me { bottom: 96px; } }
