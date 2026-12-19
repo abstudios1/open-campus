@@ -150,6 +150,19 @@ Optional WhatsApp alerts: get a free key from CallMeBot (https://www.callmebot.c
   in your office but your two devices never connected, or you are connected
   and no sound arrives, a message explains it and what to try, and the People
   list shows "No connection" next to their name.
+- **"We can't hear each other" on a working connection.** The app says which
+  of the usual reasons it is. A microphone the browser cannot use (blocked for
+  the site, blocked by the computer or phone, missing, held by another app, or
+  a link opened inside another app) shows a red "Fix mic" button with the steps
+  for that device, and the person next to you is told why they hear nothing.
+  A green frame goes round the picture of whoever is talking, your own
+  included: no frame round yours when you speak means your microphone, a frame
+  round theirs and nothing to hear means your speaker. A microphone that is on
+  but totally silent for 20 seconds (muted on the headset, turned down in the
+  sound settings) gets a message. And until a device has had its first talk, a
+  line at the top says "To talk to NAME, walk next to them" with a button that
+  walks there. All of it is in `src/main.js` and `src/mic-help.js`; the test is
+  `scripts/test-mic.cjs`.
 - **Music and calls.** The study music stops by itself while your microphone
   is on near someone and comes back a few seconds after. A phone or laptop
   speaker would otherwise feed it into the call: phones' echo cancelling does
