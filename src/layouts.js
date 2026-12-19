@@ -96,25 +96,25 @@ export const LAYOUTS = {
       '###WWWWWWWW########WWWWWWWW###################',
       '###WWWWWWWW########WWWWWWWW###################',
       '#wwwwwwwwwwww#,,,,,,,,,,,,,,,,,,#wwwwwwwwwwww#',
-      'Wwwwwwwwwwwww#,,,,,,,,,,,,,,,,,,#wwTTTTTTTTwwW',
+      'Wwwwwwwwwwwwwd,,,,,,,,,,,,,,,,,,dwwTTTTTTTTwwW',
       'Wwwwwwwwwwwwwd,,,,,,,,,,,,,,,,,,dwwTTTTTTTTwwW',
       '#wwwwwwwwwwww#,,,,,,,,,,,,,,,,,,#wwwwwwwwwwww#',
       '##############,,,,,,,,,,,,,,,,,,##############',
       '##############,,,,,,,,,,,,,,,,,,##############',
-      '#.DD..DD..DD.#,,,,,,,,,,,,,,,,,,#============#',
-      'W............#,,,,,,,,,,,,,,,,,,#============W',
+      '#...DD..DD...#,,,,,,,,,,,,,,,,,,#============#',
+      'W............d,,,,,,,,,,,,,,,,,,d============W',
       'W.DD..DD..DD.d,,,,,,,,,,,,,,,,,,d============W',
       '#............#,,,,,,,,,,,,,,,,,,#============#',
       '##############,,,,,,,,,,,,,,,,,,##############',
       '#####################dddd#####################',
       '#wwwwwwwwwwww########dddd########wwwwwwwwwwww#',
-      'Wwwwwwwwwwwww#,,,,,,,,,,,,,,,,,,#wwwwwwwwwwwwW',
+      'Wwwwwwwwwwwwwd,,,,,,,,,,,,,,,,,,dwwwwwwwwwwwwW',
       'WwwwTTTTTTwwwd,,,,,,,,,,,,,,,,,,dwwwwwwwwwwwwW',
       'Wwwwwwwwwwwww#,,,,,,,,,,,,,,,,,,#wwwwwwwwwwwwW',
-      '#wwwwwwwwwwww#,,,,,,,,,,,,,,,,,,#wwwwwwwwwwSS#',
+      '#wwwwwwwwwwww#,,,,,,,,,,,,,,,,,,#wwwwwwwwwwww#',
       '##############,,,,,,,,,,,,,,,,,,##############',
       '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
-      '#####d##########d#####11####d##########d######',
+      '####ddd########ddd####11###ddd########ddd#####',
       '#wwwwwwwwww#wwwwwwwwww##wwwwwwwwww#wwwwwwwwww#',
       '#wwwwwwwwww#wwwwwwwwww##wwwwwwwwww#wwwwwwwwww#',
       '#wwwwwwwwww#wwwwwwwwww##wwwwwwwwww#wwwwwwwwww#',
@@ -148,24 +148,22 @@ export const LAYOUTS = {
       // lobby: painted art pieces (src/art.js, public/art/hall/)
       ['pfountain', 20, 3], ['pstairs', 14, 3], ['pstairsr', 29, 3],
       ['psconce', 18, 2], ['psconce', 27, 2],
-      ['plantern', 19, 6], ['plantern', 26, 6], ['pcaseblue', 14, 6], ['pcasepurple', 31, 6],
+      ['pcaseblue', 14, 6], ['pcasepurple', 31, 6],
       ['prugred', 14, 8], ['psofa3', 15, 8], ['parmchair', 14, 9], ['parmchair', 18, 9], ['pcoffeetable', 15, 9],
       ['prugred', 27, 8], ['psofa3', 28, 8], ['parmchair', 27, 9], ['parmchair', 31, 9], ['pcoffeetable', 28, 9],
-      ['pcrystallamp', 20, 9], ['pcrystallamp', 25, 9],
-      ['ppillar', 14, 12], ['ppillar', 31, 12], ['ppillar', 19, 12], ['ppillar', 26, 12],
+      ['ppillar', 14, 12], ['ppillar', 31, 12],
       // entrance
       ['psconce', 20, 15], ['psconce', 25, 15],
       ['panimehero', 19, 16], ['panimemage', 26, 16], ['predcarpet', 22, 16], ['panimecase', 14, 16], ['pcaseblue', 31, 16],
-      ['ppillar', 15, 16], ['ppillar', 30, 16], ['plantern', 20, 17], ['plantern', 25, 17],
       ['pruground', 15, 17], ['pcoffeetable', 16, 18], ['pruground', 27, 17], ['pcoffeetable', 28, 18], 
       // chill zone: bean bags on a green rug in front of the big window
       ['rugp', 4, 4], ['roundtable', 6, 5], ['beanbag', 4, 5, 2], ['beanbag', 6, 4, 4], ['beanbag', 8, 5, 3],
-      ['mediadesk', 5, 3], ['pstandee', 1, 4], ['pcrystallamp', 10, 4], ['tallshelf', 11, 3], 
+      ['mediadesk', 5, 3], ['pstandee', 1, 4], ['pcrystallamp', 10, 4], ['tallshelf', 11, 3], ['armchair', 1, 6, 5], ['floorlamp', 2, 6], ['armchair', 11, 6, 5],
       // work space
       
       // library
-      ['rug', 1, 16, 6], ['tallshelf', 1, 15], ['tallshelf', 2, 15], ['tallshelf', 3, 15], ['tallshelf', 9, 15], ['tallshelf', 10, 15],
-      ['bigstatue', 11, 15], ['roundtable', 11, 18], ['stool', 12, 18, 6], ['floorlamp', 1, 18], ['armchair', 1, 17, 5], 
+      ['tallshelf', 1, 15], ['tallshelf', 2, 15], ['tallshelf', 3, 15], ['tallshelf', 9, 15], ['tallshelf', 10, 15],
+      ['panimemage', 11, 15], ['roundtable', 11, 18], ['stool', 12, 18, 6], ['floorlamp', 1, 18], ['armchair', 1, 17, 5], 
       // meeting room
       
       // game room
@@ -179,7 +177,7 @@ export const LAYOUTS = {
       ['pthrone2', 42, 23], ['panimedesk2', 41, 25], ['peasel', 36, 23], ['pcandelabra', 44, 26],
 
       // break room
-      ['pcrystallamp', 44, 18],
+      ['pcrystallamp', 44, 18], ['psofa2', 33, 19],
       ['coffeebar', 33, 15], ['displaycase', 35, 15], ['displaycase', 37, 15], ['displaycase', 39, 15], ['cooler', 44, 16],
       ['rugb8', 34, 17], ['roundtable', 36, 18], ['stool', 35, 18, 6], ['stool', 37, 18, 6], ['roundtable', 39, 18], ['stool', 38, 18, 6], ['stool', 40, 18, 6],
       
