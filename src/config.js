@@ -101,6 +101,12 @@ export default {
   // Off for now; to bring them back: zombies: {count: 5, everyMinutes: 4, staySeconds: 90},
   zombies: false,
 
+  // Style bots (style-bots.js): two helpers in the main hall that now and
+  // then ask people how they would change the office look (with an optional
+  // reference picture) and keep every idea in one shared list ("Style ideas"
+  // in the More menu). Nothing changes by itself. false = off.
+  styleBots: {firstAskMinutes: 3, askAgainDays: 7, notNowDays: 3},
+
   // Night time: every `everyMinutes` the whole campus slowly goes dark for
   // `lastsMinutes`; rooms, desk screens, lamps, the fountain and the city's
   // windows glow through it. `darkness` is 0 (none) to 1 (pitch black).

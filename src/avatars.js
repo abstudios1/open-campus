@@ -91,6 +91,7 @@ export const isSkin = n => Number.isInteger(n) && n >= 0 && n < SKIN_TONES.lengt
 // skin tone (person.skin, an index into SKIN_TONES) and their colour.
 const cache = new Map()
 export function resolveLook(person, base = {}) {
+  if (person.look) return person.look // the style bots bring their own (style-bots.js)
   const key = `${person.avatar}|${person.skin}|${person.color}|${base.skin}|${base.hair}|${base.style}`
   let l = cache.get(key)
   if (!l) {

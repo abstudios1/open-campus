@@ -13,6 +13,7 @@ import {zoneTitle} from './decor-items.js'
 import {createWhiteboard} from './whiteboard.js'
 import {createDominoes} from './dominoes.js'
 import {createLogos} from './logo.js'
+import {createStyleBots} from './style-bots.js'
 import {initThought, cleanThought} from './thought.js'
 import {initGuide} from './guide.js'
 import {createMusic} from './music.js'
@@ -85,6 +86,8 @@ const logos = createLogos({
   toast: t => toast(t),
   onRepaint: () => { for (const id in painted) if (maps[id]?.buildings) delete painted[id] }
 })
+// Style bots (style-bots.js): helpers in the hall that collect look ideas.
+const styleBots = createStyleBots({me, others, maps, campusId, toast: t => toast(t)})
 
 // ---------------------------------------------------------------------------
 // Lobby
@@ -218,6 +221,7 @@ async function enter() {
   requestAnimationFrame(frame)
   decor.startCloud()
   logos.startCloud()
+  styleBots.start()
   startCampusList()
   music.mount($('#hud-top'))
   guide.firstTime()
@@ -1432,6 +1436,8 @@ function draw(now) {
   list.push(meA)
   // wandering zombies (zombies.js): drawn in the same row order as people
   for (const z of zombiesOn(map)) list.push({rx: z.rx, ry: z.ry, zombie: z})
+  // style bots (style-bots.js): drawn like people, with their own look
+  for (const b of styleBots.list(map)) list.push(b)
   list.sort((a, b) => a.ry - b.ry)
   const shown = []
   for (const a of list) {
@@ -1522,6 +1528,7 @@ canvas.addEventListener('click', e => {
   if (decor.click(x, y)) return
   if (board.click(x, y)) return
   if (dominoes.click(x, y)) return
+  if (styleBots.click(x, y)) return
   const map = maps[me.map]
   // clicking your own character opens the avatar picker (its head reaches the
   // tile above, unless that tile is a seat: then the click sits you there)
@@ -1822,7 +1829,7 @@ function toast(text, ms = 2500) {
 // Test hook (used by the automated browser test)
 window.__campus = {
   me, others, maps, decor, board, dominoes, logos, cleanProfile,
-  me, others, maps, decor, board, logos, meeting, cleanProfile, zombiesOn, nightLevel, music,
+  me, others, maps, decor, board, logos, meeting, cleanProfile, zombiesOn, styleBots, nightLevel, music,
   screenOf: (x, y) => {
     const r = canvas.getBoundingClientRect()
     return {x: r.left + ((x + 0.5) * TILE - cam.x) * zoom, y: r.top + ((y + 0.5) * TILE - cam.y) * zoom}
