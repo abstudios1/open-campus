@@ -1,0 +1,27 @@
+name: Read style ideas (one-off)
+on:
+  push:
+    branches: [claude/ideas-readout]
+    paths: ['.readout/read.mjs', '.github/workflows/readout.yml']
+permissions:
+  contents: write
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci --ignore-scripts
+      - run: cp .readout/read.mjs ./read-ideas.mjs && node read-ideas.mjs
+      - name: Encrypt and save
+        run: |
+          openssl rand -out k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in ideas.json -out .readout/ideas.enc -pass file:k.bin
+          openssl pkeyutl -encrypt -pubin -inkey .readout/pub.pem -in k.bin -out .readout/key.enc
+          rm -f k.bin ideas.json read-ideas.mjs
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add .readout/ideas.enc .readout/key.enc
+          git commit -m "encrypted ideas readout"
+          git push
