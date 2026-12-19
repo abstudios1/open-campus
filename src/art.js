@@ -91,6 +91,14 @@ const PIECES = [
   ['psmallplant', 'hall/plant_small.webp', 'Small plant', 1, 1, 'obj', {sink: 3}],
   ['parclamp', 'hall/arc_lamp.webp', 'Arc floor lamp', 1, 1, 'obj', {sink: 3}],
   ['psideboard', 'hall/sideboard_oak.webp', 'Oak sideboard', 2, 1, 'obj', {sink: 4}],
+  // Office 2 trial (style-bot idea): furniture drawn from the same straight
+  // top-down angle as the camera, all from one sheet so they match each other
+  ['po2desk', 'hall/o2_desk.webp', 'Oak desk, two screens (straight)', 3, 1, 'obj', {sink: 6}],
+  ['po2chair', 'hall/o2_chair.webp', 'Mesh chair (straight)', 1, 1, 'obj', {sink: 2, float: true}],
+  ['po2shelf', 'hall/o2_shelf.webp', 'Oak bookshelf (straight)', 2, 1, 'obj', {sink: 3}],
+  ['po2armchair', 'hall/o2_armchair.webp', 'Cream armchair (straight)', 1, 1, 'obj', {sink: 4}],
+  ['po2sidetable', 'hall/o2_sidetable.webp', 'Side table with lamp (straight)', 1, 1, 'obj', {sink: 3}],
+  ['po2plant', 'hall/o2_plant.webp', 'Monstera (straight)', 1, 1, 'obj', {sink: 3}],
   // Anime Gallery
   ['pgallerybench', 'hall/gallery_bench.webp', 'Gallery bench', 2, 1, 'obj', {sink: 4}],
   ['pspotlight', 'hall/spotlight.webp', 'Spotlight', 1, 1, 'obj', {sink: 3}],

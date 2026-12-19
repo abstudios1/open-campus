@@ -177,7 +177,8 @@ export const LAYOUTS = {
       // plant), storage wall by the door (bookshelves), reading corner (lamp,
       // armchair, side table), and a clear walk from the door
       ['pstudyshelf', 1, 24], ['pstudyshelf', 2, 24], ['pstudydesk', 7, 24], ['pstudychair', 8, 25], ['pmonstera', 10, 24], ['parclamp', 1, 26], ['armchair', 2, 26, 5], ['floorlamp', 3, 26], ['psmallplant', 10, 27],
-      ['pstudyshelf', 12, 24], ['pstudyshelf', 13, 24], ['pstudydesk', 18, 24], ['pstudychair', 19, 25], ['pmonstera', 21, 24], ['parclamp', 12, 26], ['armchair', 13, 26, 5], ['floorlamp', 14, 26], ['psmallplant', 21, 27],
+      // Office 2: trial of furniture drawn from the camera's own angle (idea from the style bots)
+      ['po2shelf', 12, 24], ['po2desk', 18, 24], ['po2chair', 19, 25], ['po2plant', 21, 24], ['po2sidetable', 12, 26], ['po2armchair', 13, 26], ['po2plant', 21, 27],
       ['pstudyshelf', 24, 24], ['pstudyshelf', 25, 24], ['pstudydesk', 30, 24], ['pstudychair', 31, 25], ['pmonstera', 33, 24], ['parclamp', 24, 26], ['armchair', 25, 26, 5], ['floorlamp', 26, 26], ['psmallplant', 33, 27],
       ['pstudyshelf', 35, 24], ['pstudyshelf', 36, 24], ['pstudydesk', 41, 24], ['pstudychair', 42, 25], ['pmonstera', 44, 24], ['parclamp', 35, 26], ['armchair', 36, 26, 5], ['floorlamp', 37, 26], ['psmallplant', 44, 27],
 
