@@ -17,6 +17,7 @@ import {initThought, cleanThought} from './thought.js'
 import {initGuide} from './guide.js'
 import {createMusic} from './music.js'
 import {createRadio} from './radio.js'
+import {createMicHelp, micProblemOf, micWords, micShort, MIC_PROBLEMS} from './mic-help.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
 import {createMeeting} from './meeting.js'
 import {zombiesOn, drawZombie} from './zombies.js'
@@ -130,17 +131,26 @@ avatarPicker.mount($('#avatar-choice'))
 watchForUpdates()
 $('#in-name').addEventListener('input', e => { me.name = e.target.value.trim().slice(0, 24); avatarPicker.refresh() })
 
+// Why the browser gave us no microphone the last time we asked: 'blocked',
+// 'system', 'none', 'busy', 'unsupported' (mic-help.js), or '' when it works.
+let micProblem = ''
+let localTried = false // the first ask for microphone and camera has been answered
 async function getMedia() {
+  if (!navigator.mediaDevices?.getUserMedia) { micProblem = 'unsupported'; return null }
   const video = {width: {ideal: 320}, height: {ideal: 240}, frameRate: {ideal: 15}}
   const audio = {echoCancellation: true, noiseSuppression: true, autoGainControl: true}
+  let stream = null, audioErr = null
   for (const c of [{audio, video}, {audio}, {video}]) {
-    try { return await navigator.mediaDevices.getUserMedia(c) } catch {}
+    try { stream = await navigator.mediaDevices.getUserMedia(c); break } catch (e) { if (c.audio) audioErr = e }
   }
-  return null
+  micProblem = stream?.getAudioTracks().length ? '' : micProblemOf(audioErr)
+  return stream
 }
 
 const hasVideo = () => !!localStream?.getVideoTracks().length
 const hasAudio = () => !!localStream?.getAudioTracks().length
+// what is wrong with our microphone right now ('' = nothing)
+const micTrouble = () => (!localTried || hasAudio() ? '' : micProblem || 'none')
 
 function applyTracks() {
   localStream?.getAudioTracks().forEach(t => (t.enabled = micOn))
@@ -150,24 +160,73 @@ function applyTracks() {
     ['#lob-cam', camOn, hasVideo()], ['#btn-cam', camOn, hasVideo()]
   ]) {
     const b = $(id)
-    b.className = 'round ' + (on && avail ? 'on' : 'off')
-    if (!avail) b.title = 'No device / permission'
+    const mic = id.endsWith('mic')
+    b.className = 'round ' + (on && avail ? 'on' : 'off') + (mic && !avail ? ' problem' : '')
+    if (!avail) b.title = mic ? `${micWords(micTrouble()).title}: press for help` : 'No device / permission'
+    else if (b.dataset.title) b.title = b.dataset.title
   }
   $('#preview-empty').hidden = camOn && hasVideo()
   for (const o of others.values()) setOutgoing(o, o.near)
-  profState?.set(p => ({...p, mic: micOn && hasAudio(), cam: camOn && hasVideo()}))
+  profState?.set(p => ({...p, mic: micOn && hasAudio(), cam: camOn && hasVideo(), micx: micTrouble()}))
   renderTiles()
   tuneMusic() // muting lets the study music play on; unmuting near someone stops it
+  noteMic()
+}
+for (const id of ['#lob-mic', '#btn-mic', '#lob-cam', '#btn-cam']) $(id).dataset.title = $(id).title
+
+// ---------------------------------------------------------------------------
+// A microphone that does not work: say so, say why, help to fix it
+// (the panel with the steps is mic-help.js)
+// ---------------------------------------------------------------------------
+const micHelp = createMicHelp({retry: () => retryMic()})
+let micTold = '' // the microphone trouble we last told the person about
+
+// The microphone button. With a working microphone it mutes and unmutes.
+// Without one, the press asks the browser again (a press is what lets a
+// browser show its question a second time) and then shows what to do.
+async function micPress() {
+  if (hasAudio()) { micOn = !micOn; applyTracks(); return }
+  if (!localTried) return // the browser's first question is still open
+  const left = await retryMic()
+  if (left) micHelp.open(left)
+  else { micOn = true; applyTracks(); toast('Your microphone works now') }
 }
 
-$('#lob-mic').onclick = () => { micOn = !micOn; applyTracks() }
+// Say it on the join screen, and once in the office each time it changes.
+function noteMic() {
+  const trouble = micTrouble()
+  const words = trouble ? micWords(trouble) : null
+  const note = $('#mic-note')
+  note.hidden = !trouble
+  if (trouble) note.innerHTML = `<b>${words.title}.</b> Nobody will hear you. <u>Fix it</u>`
+  if (!inGame || !localTried) return
+  if (trouble && trouble !== micTold) {
+    toast(`Nobody can hear you: ${words.title.toLowerCase()}. Press the red microphone button.`, 9000)
+    sysMsg(`Nobody can hear you: ${words.title.toLowerCase()}. Press the red microphone button at the bottom to see how to fix it.`)
+  } else if (!trouble && micTold) {
+    sysMsg('Your microphone works now. People next to you can hear you.')
+  }
+  micTold = trouble
+}
+$('#mic-note').onclick = () => micPress()
+
+$('#lob-mic').onclick = () => micPress()
 $('#lob-cam').onclick = () => { camOn = !camOn; applyTracks() }
 
 getMedia().then(s => {
   localStream = s
+  localTried = true
   watchLocalTracks()
   $('#preview').srcObject = s
   applyTracks()
+})
+// Allowed in the browser's own settings, or a headset plugged in, while the
+// page is open: pick the microphone up without a reload.
+navigator.permissions?.query({name: 'microphone'}).then(st => {
+  st.onchange = () => { if (st.state === 'granted' && localTried && !hasAudio()) retryMic() }
+}).catch(() => {})
+navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+  if (localTried && !hasAudio() && ['none', 'busy'].includes(micProblem)) retryMic()
 })
 
 $('#join-form').onsubmit = async e => {
@@ -214,6 +273,7 @@ async function enter() {
   refreshPeople()
   renderTiles()
   sysMsg(`Welcome to ${config.campusName}! Walk close to someone to talk.`)
+  noteMic() // a microphone that does not work is said here, in the office, too
   setInterval(() => { try { computeNear() } catch (e) { reportError(e) } }, 200)
   requestAnimationFrame(frame)
   decor.startCloud()
@@ -358,7 +418,7 @@ function wireRoom(rm) {
     if (!v) return
     const o = upsert(userId)
     const isNew = !o.name
-    Object.assign(o, {pid: v.pid, name: v.name, color: v.color, avatar: v.avatar, skin: v.skin, company: v.company, micOff: !v.mic, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
+    Object.assign(o, {pid: v.pid, name: v.name, color: v.color, avatar: v.avatar, skin: v.skin, company: v.company, micOff: !v.mic, micx: v.micx, camOff: !v.cam, away: v.away, screen: v.screen, thought: v.thought})
     if (isNew) { sysMsg(`${o.name} is here`); chat.peerReady(userId); decor.peerReady(userId); logos.peerReady(userId) }
     refreshPeople()
     renderTiles()
@@ -414,7 +474,8 @@ function cleanProfile(v) {
   return {
     name: str(v.name, 24).trim() || 'Guest', color: isColor(v.color) ? v.color : '#888888',
     avatar: isAvatarId(v.avatar) ? v.avatar : DEFAULT_AVATAR, skin: isSkin(v.skin) ? v.skin : null,
-    company: str(v.company, 64), mic: !!v.mic, cam: !!v.cam, away: !!v.away, screen: !!v.screen, thought: cleanThought(v.thought), pid: str(v.pid, 16)
+    company: str(v.company, 64), mic: !!v.mic, micx: MIC_PROBLEMS.includes(v.micx) && !v.mic ? v.micx : '',
+    cam: !!v.cam, away: !!v.away, screen: !!v.screen, thought: cleanThought(v.thought), pid: str(v.pid, 16)
   }
 }
 
@@ -546,6 +607,17 @@ async function checkSound() {
   // "closest few" can differ: no sound from someone is normal there
   const crowd = [...others.values()].filter(o => o.near).length >= MAX_VIDEO
   for (const o of [...others.values()]) {
+    // their microphone does not work at all (blocked, missing…): they see how
+    // to fix it; we say why they are silent, once, and when it is fixed
+    if (o.near && o.micx && o.micTold !== o.micx) {
+      o.micTold = o.micx
+      toast(`You can't hear ${o.name}: their microphone is ${micShort(o.micx)}.`, 8000)
+      sysMsg(`You can't hear ${o.name}: their microphone is ${micShort(o.micx)}. Their screen shows them how to fix it.`)
+    } else if (o.micTold && !o.micx) {
+      o.micTold = ''
+      toast(`${o.name}'s microphone works now.`)
+      sysMsg(`${o.name}'s microphone works now.`)
+    }
     const t = (o.snd ||= {since: 0, packets: 0, at: 0, told: false})
     const pc = o.near && !o.micOff && !o.away && !crowd ? peerConn(o.peerId) : null
     if (!pc || pc.connectionState !== 'connected') { t.since = 0; continue }
@@ -569,6 +641,172 @@ async function checkSound() {
   }
 }
 setInterval(() => { checkSound().catch(e => console.warn(e)) }, 2500)
+
+// ---------------------------------------------------------------------------
+// Who is talking. A green frame goes round a person's picture while their
+// sound is arriving here, and round your own picture and microphone button
+// while your microphone picks you up. When two people "can't hear each
+// other" it shows at a glance which end is silent: no frame round your own
+// picture when you speak means your microphone; a frame round theirs and
+// still nothing to hear means your speaker or its volume.
+//
+// It only reads numbers the browser keeps anyway (the loudness each arriving
+// sound packet carries, and the loudness of the microphone being sent), so
+// it adds nothing to the path the sound itself takes.
+// ---------------------------------------------------------------------------
+const TALK_IN = 0.01 // loudness of an arriving sound packet, 0 to 1: speech is far above this, a quiet room below
+const TALK_OUT = 0.03 // the same for our own microphone (measured on its peaks, so the bar sits higher)
+const TALK_HOLD_MS = 700 // the frame stays through the gaps between words
+const SILENT_MIC_MS = 20000 // a microphone that is on and gives no sound at all for this long gets a message
+
+// How loud the sound arriving from someone is right now: 0 when none, and
+// null when their browser does not send that number along with the sound.
+function loudnessFrom(o) {
+  const pc = peerConn(o.peerId)
+  if (!pc?.getReceivers) return 0
+  const now = performance.timeOrigin + performance.now()
+  let level = 0
+  let known = false
+  let live = false
+  for (const r of pc.getReceivers()) {
+    if (r.track?.kind !== 'audio' || r.track.readyState !== 'live' || !r.getSynchronizationSources) continue
+    for (const src of r.getSynchronizationSources()) {
+      if (now - src.timestamp > 400) continue
+      live = true
+      if (src.audioLevel != null) { known = true; if (src.audioLevel > level) level = src.audioLevel }
+    }
+  }
+  return live && !known ? null : level
+}
+
+// …for those browsers, the slower way: ask the connection.
+async function loudnessFromStats(o) {
+  const pc = peerConn(o.peerId)
+  let level = 0
+  for (const r of pc?.getReceivers?.() || []) {
+    if (r.track?.kind !== 'audio' || r.track.readyState !== 'live') continue
+    try { (await r.getStats()).forEach(x => { if (x.type === 'inbound-rtp' && x.audioLevel > level) level = x.audioLevel }) } catch {}
+  }
+  return level
+}
+
+// The microphone copy that is going out to someone next to us right now:
+// {id, level, energy}, or null when none is going out (alone, muted, …).
+// `energy` only ever grows, and only while the microphone gives any sound.
+async function micGoingOut() {
+  for (const o of others.values()) {
+    const s = o.near && outgoing.get(o.id)
+    const track = s && s.cam?.getAudioTracks()[0]
+    const pc = s && peerConn(s.peerId)
+    if (!track || !track.enabled || track.readyState !== 'live' || pc?.connectionState !== 'connected') continue
+    const sender = pc.getSenders().find(x => x.track === track)
+    if (!sender) continue
+    let found = null
+    try {
+      (await sender.getStats()).forEach(r => {
+        if (r.type === 'media-source' && r.kind === 'audio' && r.totalAudioEnergy != null) found = {id: track.id, level: r.audioLevel || 0, energy: r.totalAudioEnergy}
+      })
+    } catch {}
+    if (found) return found
+  }
+  return null
+}
+
+// The people next to us: looked at ten times a second (a cheap look), so a
+// short word is not missed.
+function talkFrames() {
+  if (!inGame || !room) return
+  const now = Date.now()
+  for (const o of others.values()) {
+    if (!o.near) { o.talkAt = 0; continue }
+    const level = loudnessFrom(o)
+    o.askLevel = level == null
+    if (level > TALK_IN) o.talkAt = now
+    tiles.get(o.id + ':cam')?.classList.toggle('speaking', now - (o.talkAt || 0) < TALK_HOLD_MS)
+  }
+}
+setInterval(() => { try { talkFrames() } catch (e) { console.warn(e) } }, 100)
+
+// Our own microphone, three times a second.
+let myTalkAt = 0
+let lightsBusy = false
+const quietMic = {id: '', energy: 0, since: 0, told: false}
+async function myTalkFrame() {
+  if (!inGame || !room || lightsBusy) return
+  lightsBusy = true
+  try {
+    for (const o of [...others.values()]) if (o.near && o.askLevel && (await loudnessFromStats(o)) > TALK_OUT) o.talkAt = Date.now()
+    const m = micOn && hasAudio() ? await micGoingOut() : null
+    const t = Date.now()
+    if (m && m.level > TALK_OUT) myTalkAt = t
+    const talking = t - myTalkAt < TALK_HOLD_MS
+    tiles.get('me:cam')?.classList.toggle('speaking', talking)
+    $('#btn-mic').classList.toggle('talking', talking)
+    watchQuietMic(m, t)
+  } finally { lightsBusy = false }
+}
+setInterval(() => { myTalkFrame().catch(e => console.warn(e)) }, 300)
+
+// A microphone that is switched on in the browser but gives no sound at all:
+// muted with the switch on the headset, turned down to zero in the computer's
+// sound settings, or the wrong one of several. The browser reports no fault,
+// the button looks fine, and nobody hears a word. Say so, once.
+// (Only total silence counts. A quiet room still gives a little sound.)
+function watchQuietMic(m, t) {
+  // a page in the background may be given no microphone at all: not a fault
+  if (!m || document.visibilityState !== 'visible') { quietMic.id = ''; return }
+  if (m.id !== quietMic.id) { Object.assign(quietMic, {id: m.id, energy: m.energy, since: t}); return }
+  if (m.energy > quietMic.energy) {
+    quietMic.energy = m.energy
+    quietMic.since = t
+    if (quietMic.told === 'now') { quietMic.told = true; sysMsg('Your microphone picks up sound now.') }
+    return
+  }
+  if (quietMic.told || t - quietMic.since < SILENT_MIC_MS) return
+  quietMic.told = 'now'
+  toast('Your microphone has been completely silent. If you were speaking, open Chat to see what to check.', 9000)
+  sysMsg('Your microphone is on, but it has given no sound at all for 20 seconds. If you were speaking, the people next to you heard nothing. ' +
+    'Check that it is not switched off on the headset itself, and that your computer\'s sound settings use the right microphone with its level turned up. ' +
+    'When it picks you up, your microphone button gets a green ring.')
+}
+
+// ---------------------------------------------------------------------------
+// "To talk to NAME, walk next to them." People who are new here see each
+// other across the room and wonder why they hear nothing. Until this device
+// has had its first talk, a line at the top says how, with a button that
+// walks there. After that first talk it never shows again.
+// ---------------------------------------------------------------------------
+const TALKED_KEY = 'oc-talked'
+let talkedBefore = navigator.webdriver && params.get('tips') !== '1' // (automated test browsers: only on request)
+try { talkedBefore ||= localStorage.getItem(TALKED_KEY) === '1' } catch {}
+let hintClosed = false
+let hintWho = null
+let nearSince = 0
+function talkHint() {
+  const el = $('#talk-hint')
+  const anyNear = [...others.values()].some(o => o.near)
+  if (!anyNear) nearSince = 0
+  else if (!talkedBefore && Date.now() - (nearSince ||= Date.now()) > 4000) {
+    talkedBefore = true
+    try { localStorage.setItem(TALKED_KEY, '1') } catch {}
+  }
+  hintWho = null
+  if (inGame && room && !talkedBefore && !hintClosed && !anyNear && !me.away) {
+    // the closest person in this place we could be talking to
+    for (const o of others.values()) if (Number.isFinite(o.dist) && (!hintWho || o.dist < hintWho.dist)) hintWho = o
+  }
+  el.hidden = !hintWho
+  if (!hintWho) return
+  const map = maps[me.map]
+  const z = zoneAt(map, hintWho.x, hintWho.y)
+  const text = z?.private && z !== zoneAt(map, me.x, me.y) ? `${hintWho.name} is in ${zoneTitle(z)}. Go in to talk.` : `To talk to ${hintWho.name}, walk next to them.`
+  const go = `Go to ${hintWho.name}`
+  if (el.querySelector('.th-text').textContent !== text) el.querySelector('.th-text').textContent = text
+  if (el.querySelector('.th-go').textContent !== go) el.querySelector('.th-go').textContent = go
+}
+$('#talk-hint .th-go').onclick = () => { if (hintWho && others.has(hintWho.id)) walkTo(hintWho) }
+$('#talk-hint .th-x').onclick = () => { hintClosed = true; talkHint() }
+setInterval(() => { try { talkHint() } catch (e) { console.warn(e) } }, 500)
 
 // When the network comes back (Wi-Fi drop, laptop wakes up) and we can't see
 // anyone, reconnect to the area we are in.
@@ -614,7 +852,7 @@ const MY_PID = presenceId()
 function profile() {
   return {
     name: me.name, color: me.color, avatar: me.avatar, skin: me.skin, company: me.company,
-    mic: micOn && hasAudio(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream, thought: me.thought || '', pid: MY_PID
+    mic: micOn && hasAudio(), micx: micTrouble(), cam: camOn && hasVideo(), away: me.away, screen: !!screenStream, thought: me.thought || '', pid: MY_PID
   }
 }
 
@@ -674,7 +912,7 @@ function computeNear() {
       else stopMediaTo(o)
     }
   }
-  if (changed) { renderTiles(); keepAwake() }
+  if (changed) { renderTiles(); keepAwake(); talkHint() }
   updateVolumes()
   tuneMusic()
 }
@@ -784,24 +1022,41 @@ setInterval(() => { try { checkMedia() } catch (e) { console.warn(e) } }, 2000)
 // The microphone can be taken away: a phone call, another app, a headset
 // plugged in or out. When our mic stops, get it again and resend.
 let micRecovering = false
+// Start using a new microphone/camera stream everywhere, in place of the old one.
+function useStream(s) {
+  const old = localStream
+  localStream = s
+  watchLocalTracks()
+  old?.getTracks().forEach(t => t.stop())
+  $('#preview').srcObject = s
+  for (const id of [...outgoing.keys()]) dropOutgoing(id)
+  applyTracks()
+  for (const o of others.values()) if (o.near) sendMediaTo(o)
+}
 async function recoverMic() {
   if (micRecovering || !inGame) return
   const audio = localStream?.getAudioTracks()[0]
   if (audio && audio.readyState === 'live') return
+  if (!audio) return // never had one: that is retryMic's job, on a press or when the browser allows it
   micRecovering = true
   try {
     const s = await getMedia()
     if (!s) return
-    const old = localStream
-    localStream = s
-    watchLocalTracks()
-    old?.getTracks().forEach(t => t.stop())
-    $('#preview').srcObject = s
-    for (const id of [...outgoing.keys()]) dropOutgoing(id)
-    applyTracks()
-    for (const o of others.values()) if (o.near) sendMediaTo(o)
-    toast('Microphone reconnected')
+    useStream(s)
+    if (hasAudio()) toast('Microphone reconnected')
   } finally { micRecovering = false }
+}
+// Ask the browser for the microphone again. Resolves with the trouble that is
+// left ('' when it works now).
+async function retryMic() {
+  if (micRecovering) return micTrouble()
+  micRecovering = true
+  try {
+    const s = await getMedia()
+    if (s?.getAudioTracks().length || (s && !localStream)) useStream(s)
+    else { s?.getTracks().forEach(t => t.stop()); applyTracks() } // nothing better than what we have
+  } finally { micRecovering = false }
+  return micTrouble()
 }
 function watchLocalTracks() {
   localStream?.getTracks().forEach(t => t.addEventListener('ended', () => setTimeout(recoverMic, 500)))
@@ -901,7 +1156,7 @@ function renderTiles() {
     const m = remoteMedia.get(o.id) || {}
     want.add(o.id + ':cam')
     const camLive = !!m.cam?.getVideoTracks().length
-    setTile(o.id + ':cam', {name: (o.micOff ? '🔇 ' : '') + o.name, color: o.color, stream: m.cam, showVideo: camLive && !o.camOff})
+    setTile(o.id + ':cam', {name: (o.micOff ? '🔇 ' : '') + o.name + (o.micx ? ' (no microphone)' : ''), color: o.color, stream: m.cam, showVideo: camLive && !o.camOff})
     if (o.screen && m.screen) {
       want.add(o.id + ':screen')
       setTile(o.id + ':screen', {name: `${o.name}'s screen`, color: o.color, stream: m.screen, showVideo: true, screen: true})
@@ -1701,7 +1956,7 @@ function sysMsg(text) {
 // ---------------------------------------------------------------------------
 // Toolbar
 // ---------------------------------------------------------------------------
-$('#btn-mic').onclick = () => { micOn = !micOn; applyTracks() }
+$('#btn-mic').onclick = () => micPress()
 $('#btn-cam').onclick = () => { camOn = !camOn; applyTracks() }
 
 $('#btn-screen').onclick = async () => {
@@ -1832,6 +2087,7 @@ window.__campus = {
   teleport: (m, x, y) => teleport(m, x, y),
   R,
   voice: () => ({
+    mic: micOn && hasAudio(), micTrouble: micTrouble(),
     local: localStream?.getAudioTracks().map(t => t.readyState) || [],
     sending: [...outgoing].map(([id, s]) => ({id, live: !!s.cam?.getAudioTracks().some(t => t.readyState === 'live' && t.enabled)})),
     hearing: [...remoteMedia].map(([id, m]) => ({id, sid: m.cam?.id, live: !!m.cam?.getAudioTracks().some(t => t.readyState === 'live')}))

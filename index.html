@@ -36,6 +36,8 @@
         </div>
         <form id="join-form">
           <label>Your name<input id="in-name" maxlength="24" required placeholder="e.g. Sara" autocomplete="name" /></label>
+          <!-- shown only when the browser gives us no microphone (mic-help.js) -->
+          <button type="button" id="mic-note" hidden></button>
           <button type="submit" class="primary" id="join-btn">Join campus</button>
           <!-- optional: closed by default, so joining only needs a name -->
           <details id="join-more">
@@ -61,6 +63,8 @@
       <span id="zone-pill" hidden></span>
       <span id="conn" class="muted"></span>
     </div>
+    <!-- "To talk to NAME, walk next to them": shown until this device has had its first talk (main.js talkHint) -->
+    <div id="talk-hint" hidden><span class="th-text"></span><button type="button" class="th-go"></button><button type="button" class="th-x" title="Hide this tip" aria-label="Hide this tip"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <aside id="side">
       <nav>
         <button data-tab="people" class="active">People</button>

@@ -18,7 +18,7 @@ import './guide.css'
 // Button id -> its name under the icon. A function gets the button and
 // returns the name for its current state (on / off).
 const LABELS = {
-  'btn-mic': b => (b.classList.contains('off') ? 'Mic off' : 'Mic on'),
+  'btn-mic': b => (b.classList.contains('problem') ? 'Fix mic' : b.classList.contains('off') ? 'Mic off' : 'Mic on'),
   'btn-cam': b => (b.classList.contains('off') ? 'Camera off' : 'Camera on'),
   'btn-screen': b => (b.classList.contains('active') ? 'Stop sharing' : 'Share screen'),
   'btn-panel': () => 'Chat',

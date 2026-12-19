@@ -1,0 +1,62 @@
+/* "Why does my microphone not work" panel (mic-help.js) and its small signs. */
+#mic-help { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px;
+  background: rgba(31,35,53,.45); backdrop-filter: blur(3px); }
+#mic-help[hidden] { display: none; }
+.mh-card { width: min(440px, 100%); max-height: 100%; overflow: auto; background: var(--surface); color: var(--text);
+  border-radius: var(--radius-lg); box-shadow: 0 24px 64px rgba(31,35,53,.28); padding: 22px 22px 18px; font-family: var(--font); }
+.mh-icon { width: 44px; height: 44px; border-radius: 14px; background: var(--danger-soft); color: var(--danger); display: grid; place-items: center; }
+.mh-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#mic-help.ok .mh-icon { background: #e6f6ec; color: #1a7f43; }
+.mh-card h3 { margin: 14px 0 6px; font-size: 19px; line-height: 1.25; }
+.mh-why { margin: 0 0 12px; color: var(--muted); font-size: 14.5px; line-height: 1.45; }
+.mh-steps { margin: 0 0 10px; padding-left: 22px; font-size: 15px; line-height: 1.5; }
+.mh-steps li { margin: 0 0 6px; padding-left: 4px; }
+.mh-steps li::marker { font-weight: 700; color: var(--accent-text); }
+.mh-link { display: inline-block; margin: 2px 0 8px; font-size: 14px; color: var(--accent-text); font-weight: 600; }
+.mh-result { min-height: 20px; margin: 4px 0 10px; font-size: 14px; font-weight: 600; color: var(--danger); overflow-wrap: anywhere; }
+#mic-help.ok .mh-result { color: #1a7f43; }
+.mh-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.mh-btns button { border: 0; border-radius: 12px; padding: 11px 16px; font: 650 14.5px var(--font); cursor: pointer;
+  background: var(--surface-2); color: var(--text); }
+.mh-btns button:hover { background: var(--surface-3); }
+.mh-btns .mh-retry { background: var(--accent); color: #fff; }
+.mh-btns .mh-retry:hover { background: var(--accent-text); }
+.mh-btns .mh-retry:disabled { opacity: .6; cursor: default; }
+
+/* the microphone button when there is no microphone at all: a "!" on it */
+.round.problem { position: relative; }
+.round.problem::after { content: "!"; position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--danger); color: #fff; font: 800 12px/18px var(--font); text-align: center; box-shadow: 0 0 0 2px var(--surface); }
+
+/* join screen: one line under the preview that says nobody will hear you */
+#mic-note { display: block; width: 100%; margin: 10px 0 0; padding: 10px 12px; border: 1px solid #ffd3d6; border-radius: 12px;
+  background: var(--danger-soft); color: #b42318; font: 600 13.5px/1.35 var(--font); text-align: left; cursor: pointer; }
+#mic-note[hidden] { display: none; }
+#mic-note:hover { background: #ffe1e3; }
+#mic-note u { white-space: nowrap; }
+
+@media (max-width: 600px) {
+  #mic-help { place-items: end center; padding: 8px; }
+  .mh-card { border-radius: 20px; padding: 18px 16px 14px; }
+  .mh-btns button { flex: 1; }
+}
+
+/* your microphone button while your microphone picks you up (main.js talkLights) */
+.round.talking, #toolbar #btn-mic.talking { box-shadow: 0 0 0 3px rgba(31,184,119,.6); }
+
+/* "To talk to NAME, walk next to them": a tip at the top until the first talk on this device */
+#talk-hint { position: absolute; top: 62px; left: calc((100% - var(--side)) / 2); transform: translateX(-50%); z-index: 3;
+  display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - var(--side) - 24px);
+  padding: 7px 7px 7px 16px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  box-shadow: 0 12px 32px rgba(31,35,53,.16); font: 600 14px/1.3 var(--font); animation: drop .3s var(--ease) both; }
+#talk-hint .th-go { flex: none; border: 0; border-radius: 999px; padding: 9px 16px; background: var(--accent); color: #fff; font: 650 14px var(--font); cursor: pointer; }
+#talk-hint .th-go:hover { background: var(--accent-text); }
+#talk-hint .th-x { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+#talk-hint .th-x:hover { background: var(--surface-2); color: var(--text); }
+#talk-hint .th-x .ic { width: 16px; height: 16px; }
+/* a meeting room (its bar sits right there) and the whiteboard use the top of the screen themselves */
+#app.meeting-view #talk-hint, #app.wb-meeting #talk-hint, #app.wb-open #talk-hint, #app:has(#meet-bar:not([hidden])) #talk-hint { display: none; }
+@media (max-width: 600px) {
+  #talk-hint { top: 114px; left: 50%; max-width: calc(100% - 16px); padding: 6px 6px 6px 14px; gap: 6px; font-size: 13.5px; }
+  #talk-hint .th-go { padding: 9px 13px; font-size: 13.5px; }
+}
