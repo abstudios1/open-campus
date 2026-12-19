@@ -101,10 +101,10 @@ export const LAYOUTS = {
       '#wwwwwwwwwwww#,,,,,,,,,,,,,,,,,,#wwwwwwwwwwww#',
       '##############,,,,,,,,,,,,,,,,,,##############',
       '##############,,,,,,,,,,,,,,,,,,##############',
-      '#...DD..DD...#,,,,,,,,,,,,,,,,,,#============#',
-      'W............d,,,,,,,,,,,,,,,,,,d============W',
-      'W.DD..DD..DD.d,,,,,,,,,,,,,,,,,,d============W',
-      '#............#,,,,,,,,,,,,,,,,,,#============#',
+      '#...DD..DD...#,,,,,,,,,,,,,,,,,,#,,,,,,,,,,,,#',
+      'W............d,,,,,,,,,,,,,,,,,,d,,,,,,,,,,,,W',
+      'W.DD..DD..DD.d,,,,,,,,,,,,,,,,,,d,,,,,,,,,,,,W',
+      '#............#,,,,,,,,,,,,,,,,,,#,,,,,,,,,,,,#',
       '##############,,,,,,,,,,,,,,,,,,##############',
       '#####################dddd#####################',
       '#wwwwwwwwwwww########dddd########wwwwwwwwwwww#',
@@ -129,7 +129,7 @@ export const LAYOUTS = {
       {name: 'Lobby', x: 14, y: 3, w: 18, h: 11},
       {name: 'Entrance', x: 14, y: 16, w: 18, h: 4},
       {name: 'Meeting Room', x: 33, y: 3, w: 12, h: 4, private: true},
-      {name: 'Death Note Room', x: 33, y: 9, w: 12, h: 4},
+      {name: 'Anime Gallery', x: 33, y: 9, w: 12, h: 4},
       {name: 'Break Room', x: 33, y: 15, w: 12, h: 5},
       {name: 'Office 1', x: 1, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'bottom'},
       {name: 'Office 2', x: 12, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'bottom'},
@@ -143,8 +143,8 @@ export const LAYOUTS = {
       ['anime', 16, 2, 0], ['anime', 17, 2, 1], ['anime', 28, 2, 2], ['anime', 29, 2, 3], ['anime', 17, 15, 4], ['anime', 28, 15, 5],
       ['citywin', 3, 7, 7], ['anime', 1, 7, 1], ['anime', 12, 7, 2],
       ['shelves', 1, 13, 4], ['anime', 6, 13, 4], ['shelves', 8, 13, 4], ['anime', 12, 13, 3],
-      ['anime', 34, 0, 4], ['anime', 43, 0, 5], ['screen', 36, 0, 6],
-      ['bar', 35, 7, 4], ['dart', 40, 7], ['anime', 43, 7, 0],
+      ['sunwin', 33, 0, 3], ['screen', 37, 0, 4], ['sunwin', 42, 0, 3],
+      ['sticker', 33, 7, 'hero'], ['sticker', 36, 7, 'magical'], ['sticker', 39, 7, 'sword'], ['sticker', 42, 7, 'cat'],
       ['anime', 42, 13, 1], ['anime', 44, 13, 2]
     ],
     decor: [
@@ -167,12 +167,12 @@ export const LAYOUTS = {
       // library
       ['tallshelf', 1, 15], ['tallshelf', 2, 15], ['tallshelf', 3, 15], ['tallshelf', 9, 15], ['tallshelf', 10, 15],
       ['panimemage', 11, 15], ['roundtable', 11, 18], ['stool', 12, 18, 6], ['floorlamp', 1, 18], ['armchair', 1, 17, 5], 
-      // meeting room
-      
-      // game room
-      ['pghostarcade', 33, 9], ['pghostarcade', 34, 9], ['pgothicshelf', 43, 9], ['pblackcandles', 42, 9],
-      ['pooltable', 37, 11], ['pseancetable', 34, 11], ['pblackcandles', 44, 12],
-      ['pghost', 36, 10], ['pghost2', 41, 11], ['pghost', 39, 12],
+      // meeting room: oak table between two sunny windows and the screen,
+      // plants in the far corners, a sideboard by the far wall
+      ['pmonstera', 44, 3], ['psideboard', 43, 6], ['pmonstera', 33, 6],
+      // Anime Gallery: huge original stickers on the back wall, benches to
+      // sit and look, a big standee in the middle, spotlights in the corners
+      ['pgallerybench', 34, 11], ['pgallerybench', 41, 11], ['pstickerramen', 37, 11], ['pspotlight', 33, 12], ['pspotlight', 44, 12],
       // Office 1-4, planned as a study: work zone under the window (desk, chair,
       // plant), storage wall by the door (bookshelves), reading corner (lamp,
       // armchair, side table), and a clear walk from the door

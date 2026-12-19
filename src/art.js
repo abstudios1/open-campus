@@ -89,7 +89,12 @@ const PIECES = [
   ['pstudyshelf', 'hall/study_shelf.webp', 'Oak bookshelf', 1, 1, 'obj', {sink: 3}],
   ['pmonstera', 'hall/plant_monstera.webp', 'Monstera plant', 1, 1, 'obj', {sink: 3}],
   ['psmallplant', 'hall/plant_small.webp', 'Small plant', 1, 1, 'obj', {sink: 3}],
-  ['parclamp', 'hall/arc_lamp.webp', 'Arc floor lamp', 1, 1, 'obj', {sink: 3}]
+  ['parclamp', 'hall/arc_lamp.webp', 'Arc floor lamp', 1, 1, 'obj', {sink: 3}],
+  ['psideboard', 'hall/sideboard_oak.webp', 'Oak sideboard', 2, 1, 'obj', {sink: 4}],
+  // Anime Gallery
+  ['pgallerybench', 'hall/gallery_bench.webp', 'Gallery bench', 2, 1, 'obj', {sink: 4}],
+  ['pspotlight', 'hall/spotlight.webp', 'Spotlight', 1, 1, 'obj', {sink: 3}],
+  ['pstickerramen', 'hall/sticker_ramen.webp', 'Ramen sticker standee', 2, 1, 'obj', {sink: 4}]
 ]
 
 export function drawPiece(ctx, file, x, y, w, h, o = {}) {
@@ -122,7 +127,7 @@ export function registerArtItems() {
   }
 }
 // surfaces (walls, floors, windows) painted by styles
-export const SURFACES = {floor: 'hall/floor_marble.webp', wall: 'hall/wall_marble.webp', window: 'hall/window_city.webp', anime: [0, 1, 2, 3, 4, 5].map(i => `hall/anime_${i}.webp`), sunny: 'hall/window_sunny.webp', shop: ['hall/shop_0.webp', 'hall/shop_1.webp', 'hall/shop_2.webp', 'hall/shop_3.webp'],
-  furniture: {desk: 'hall/desk_pc.webp', chair: 'hall/office_chair.webp', table: 'hall/meeting_table.webp', bookshelf: 'hall/bookshelf.webp', armchair: 'hall/armchair_cream.webp', lamp: 'hall/side_lamp.webp', pool: 'hall/pool_purple.webp', coffeebar: 'hall/coffee_bar.webp', beanbag: 'hall/beanbag_purple.webp', cafetable: 'hall/cafe_table.webp', fridge: 'hall/fridge.webp', stool: 'hall/bar_stool.webp'}}
+export const SURFACES = {floor: 'hall/floor_marble.webp', wall: 'hall/wall_marble.webp', window: 'hall/window_city.webp', anime: [0, 1, 2, 3, 4, 5].map(i => `hall/anime_${i}.webp`), sunny: 'hall/window_sunny.webp', stickers: ['hero', 'magical', 'sword', 'cat', 'ramen'].map(n => `hall/sticker_${n}.webp`), shop: ['hall/shop_0.webp', 'hall/shop_1.webp', 'hall/shop_2.webp', 'hall/shop_3.webp'],
+  furniture: {desk: 'hall/desk_pc.webp', chair: 'hall/office_chair.webp', table: 'hall/meeting_table.webp', bookshelf: 'hall/bookshelf.webp', armchair: 'hall/armchair_cream.webp', lamp: 'hall/side_lamp.webp', pool: 'hall/pool_purple.webp', coffeebar: 'hall/coffee_bar.webp', beanbag: 'hall/beanbag_purple.webp', cafetable: 'hall/cafe_table.webp', oaktable: 'hall/meet_table_oak.webp', meshFront: 'hall/mesh_chair_front.webp', meshBack: 'hall/mesh_chair_back.webp', fridge: 'hall/fridge.webp', stool: 'hall/bar_stool.webp'}}
 export const ART_FILES = [...PIECES.map(p => p[1]), ...Object.values(SURFACES).flatMap(v => typeof v === 'string' ? [v] : Array.isArray(v) ? v : Object.values(v))]
 export function loadAll() { for (const f of ART_FILES) load(f) }
