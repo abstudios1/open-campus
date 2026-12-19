@@ -44,6 +44,7 @@ const MORE = [
   {id: 'btn-dominoes', label: 'Play dominoes', hint: 'Challenge someone here to a game'},
   {id: 'btn-decor', label: 'Decorate this place', hint: 'Add plants, furniture and more'},
   {id: 'btn-logo', label: 'Company logo', hint: 'Put your logo on your building'},
+  {id: 'btn-ideas', label: 'Style ideas', hint: 'Suggest a new look, see everyone’s ideas'},
   {id: 'btn-away', label: b => (b.classList.contains('active') ? "I'm back" : 'Set me as away'),
     hint: 'Pauses your mic and camera'},
 ]
