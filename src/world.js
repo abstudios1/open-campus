@@ -110,8 +110,8 @@ function buildHallPlaza(cfg, node) {
   put('plantern', 17, 7); put('plantern', 24, 7)
   put('pcaseblue', 13, 7); put('pcasepurple', 28, 7)
   // two lounges on red rugs
-  put('prugred', 9, 8); put('psofa3', 10, 8); put('parmchair', 9, 9); put('parmchair', 13, 9); put('pcoffeetable', 10, 9)
-  put('prugred', 28, 8); put('psofa3', 29, 8); put('parmchair', 28, 9); put('parmchair', 32, 9); put('pcoffeetable', 29, 9)
+  put('prugred', 9, 8); put('psofa2', 10, 8); put('parmchair', 9, 9); put('parmchair', 13, 9); put('pcoffeetable', 10, 9)
+  put('prugred', 28, 8); put('psofa2', 29, 8); put('parmchair', 28, 9); put('parmchair', 32, 9); put('pcoffeetable', 29, 9)
   put('ppillar', 15, 12); put('ppillar', 26, 12)
   put('pcrystallamp', 9, 12); put('pcrystallamp', 32, 12); put('panimehero', 12, 4); put('panimemage', 29, 4)
   put('pstandee', 8, 4); put('pposter', 1, 2); put('pposter', 36, 2)
@@ -484,6 +484,21 @@ export function buildWorld(cfg, hooks = {}) {
 export function isBlocked(map, x, y) {
   if (x < 0 || y < 0 || x >= map.w || y >= map.h) return true
   return BLOCKED.has(map.grid[y][x]) || !!map.solid?.has(y * map.w + x)
+}
+
+// Where a room's name tag goes (top-left corner of the tag, in map pixels),
+// for a tag `tw` pixels wide. tag: 'door' centres it just inside the door
+// (the door tiles 'd' in the wall row above the room), clear of the desk and
+// shelves along the back wall and of the toolbar at the bottom of the screen.
+export function zoneTagPos(map, z, tw, TILE) {
+  if (z.tag === 'door') {
+    const row = map.grid[z.y - 1] || []
+    let a = -1, b = -1
+    for (let x = z.x; x < z.x + z.w; x++) if (row[x] === 'd') { if (a < 0) a = x; b = x }
+    if (a >= 0) return {x: Math.round((a + b + 1) / 2 * TILE - tw / 2), y: z.y * TILE + 7}
+  }
+  if (z.tag === 'bottom') return {x: Math.round((z.x + z.w / 2) * TILE - tw / 2), y: (z.y + z.h) * TILE - 27}
+  return {x: z.x * TILE + 7, y: z.y * TILE + 7}
 }
 
 export function zoneAt(map, x, y) {

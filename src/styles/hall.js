@@ -430,7 +430,8 @@ function sticker(ctx, map, x, y, name) {
   if (!img) return
   const s = stack(map, x, y)
   const bottom = (s.bot + 1) * T + 2
-  const h = Math.min(img.naturalHeight / 2, (bottom - s.top * T) + 18)
+  // no higher than the wall itself: above it are the chairs of the room behind
+  const h = Math.min(img.naturalHeight / 2, bottom - s.top * T - CAP)
   const w = img.naturalWidth / 2 * h / (img.naturalHeight / 2)
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
   ctx.shadowColor = 'rgba(10,8,30,.35)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3

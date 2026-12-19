@@ -135,3 +135,16 @@
 
 /* in a room on the map view, the video strip sits under the room bar */
 #app:has(#meet-bar:not([hidden])):not(.meeting-view):not(.wb-meeting) #videos { top: 116px; }
+
+/* phones: the Radio button sits under the top row, so the room bar goes
+   under it; the radio player moves under the room bar on every screen */
+@media (max-width: 600px) {
+  #meet-bar { top: 116px; }
+  #app.meeting-view #videos { top: 164px; }
+  #app:has(#meet-bar:not([hidden])):not(.meeting-view):not(.wb-meeting) #videos { top: 170px; }
+  #app:has(#meet-bar:not([hidden])) #radio-box { top: 172px; }
+  #app.wb-meeting #wb-panel.docked { top: 170px; }
+}
+@media (min-width: 601px) {
+  #app:has(#meet-bar:not([hidden])) #radio-box { top: 104px; }
+}
