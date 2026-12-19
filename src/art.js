@@ -82,7 +82,14 @@ const PIECES = [
   ['pblackcandles', 'hall/candles_dark.webp', 'Dark candelabra', 1, 1, 'obj', {sink: 3}],
   ['pgothicshelf', 'hall/gothic_shelf.webp', 'Gothic bookshelf', 2, 1, 'obj', {sink: 4}],
   ['pghostarcade', 'hall/ghost_arcade.webp', 'Ghost arcade', 1, 1, 'obj', {sink: 4}],
-  ['pseancetable', 'hall/seance_table.webp', 'Candle table', 2, 1, 'obj', {sink: 4}]
+  ['pseancetable', 'hall/seance_table.webp', 'Candle table', 2, 1, 'obj', {sink: 4}],
+  // private offices: a light, modern study
+  ['pstudydesk', 'hall/study_desk.webp', 'Oak desk with screens', 3, 1, 'obj', {sink: 6}],
+  ['pstudychair', 'hall/study_chair.webp', 'Mesh office chair', 1, 1, 'obj', {sink: 2, float: true}],
+  ['pstudyshelf', 'hall/study_shelf.webp', 'Oak bookshelf', 1, 1, 'obj', {sink: 3}],
+  ['pmonstera', 'hall/plant_monstera.webp', 'Monstera plant', 1, 1, 'obj', {sink: 3}],
+  ['psmallplant', 'hall/plant_small.webp', 'Small plant', 1, 1, 'obj', {sink: 3}],
+  ['parclamp', 'hall/arc_lamp.webp', 'Arc floor lamp', 1, 1, 'obj', {sink: 3}]
 ]
 
 export function drawPiece(ctx, file, x, y, w, h, o = {}) {
@@ -115,7 +122,7 @@ export function registerArtItems() {
   }
 }
 // surfaces (walls, floors, windows) painted by styles
-export const SURFACES = {floor: 'hall/floor_marble.webp', wall: 'hall/wall_marble.webp', window: 'hall/window_city.webp', anime: [0, 1, 2, 3, 4, 5].map(i => `hall/anime_${i}.webp`), shop: ['hall/shop_0.webp', 'hall/shop_1.webp', 'hall/shop_2.webp', 'hall/shop_3.webp'],
+export const SURFACES = {floor: 'hall/floor_marble.webp', wall: 'hall/wall_marble.webp', window: 'hall/window_city.webp', anime: [0, 1, 2, 3, 4, 5].map(i => `hall/anime_${i}.webp`), sunny: 'hall/window_sunny.webp', shop: ['hall/shop_0.webp', 'hall/shop_1.webp', 'hall/shop_2.webp', 'hall/shop_3.webp'],
   furniture: {desk: 'hall/desk_pc.webp', chair: 'hall/office_chair.webp', table: 'hall/meeting_table.webp', bookshelf: 'hall/bookshelf.webp', armchair: 'hall/armchair_cream.webp', lamp: 'hall/side_lamp.webp', pool: 'hall/pool_purple.webp', coffeebar: 'hall/coffee_bar.webp', beanbag: 'hall/beanbag_purple.webp', cafetable: 'hall/cafe_table.webp', fridge: 'hall/fridge.webp', stool: 'hall/bar_stool.webp'}}
 export const ART_FILES = [...PIECES.map(p => p[1]), ...Object.values(SURFACES).flatMap(v => typeof v === 'string' ? [v] : Array.isArray(v) ? v : Object.values(v))]
 export function loadAll() { for (const f of ART_FILES) load(f) }

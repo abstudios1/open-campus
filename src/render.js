@@ -944,8 +944,10 @@ function overlay(ctx, map) {
     ctx.font = '600 11px Inter, system-ui, sans-serif'
     const zname = zoneTitle(z)
     const tw = ctx.measureText(zname).width + (z.private ? 30 : 18)
-    const lx = z.x * TILE + 7
-    const ly = z.y * TILE + 7
+    // tag: 'bottom' puts the name at the bottom middle, clear of furniture
+    // standing against the back wall
+    const lx = z.tag === 'bottom' ? Math.round((z.x + z.w / 2) * TILE - tw / 2) : z.x * TILE + 7
+    const ly = z.tag === 'bottom' ? (z.y + z.h) * TILE - 27 : z.y * TILE + 7
     ctx.fillStyle = 'rgba(27,33,49,.82)'
     rr(ctx, lx, ly, tw, 20, 6)
     ctx.textAlign = 'left'

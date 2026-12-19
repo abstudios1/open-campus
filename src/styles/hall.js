@@ -86,7 +86,7 @@ function floor(ctx, map, kind, x, y) {
     for (let j = 6; j < T; j += 8) for (let i = 6; i < T; i += 8) r(ctx, px + i, py + j, 1, 1, K.purpleDot)
   } else if (kind === 'w' || kind === '.') {
     const z = map.zones?.find(z => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h)
-    if (z && /library/i.test(z.name)) { PX.floor(ctx, map, 'w', x, y); return }
+    if (z && /library|^office \d/i.test(z.name)) { PX.floor(ctx, map, 'w', x, y); return }
     // warm beige stone tiles, a tile each, softly lit
     const c = K.room[(x + y) % 2]
     r(ctx, px, py, T, T, c)
@@ -421,6 +421,19 @@ function citywin(ctx, map, x, y, w) {
   ctx.restore()
   r(ctx, x * T, bottom, w * T, 4, K.slabLo); r(ctx, x * T, bottom, w * T, 1, K.slabHi)
 }
+// a big sunny window (private offices)
+function sunwin(ctx, map, x, y, w) {
+  const pw = artImage(SURFACES.sunny)
+  if (!pw) return
+  const s = stack(map, x, y)
+  const top = s.top * T + CAP + 4
+  const bottom = (s.bot + 1) * T - 6
+  r(ctx, x * T, top - 2, w * T, bottom - top + 4, '#2c3144')
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(pw, x * T + 2, top, w * T - 4, bottom - top)
+  ctx.restore()
+  r(ctx, x * T - 2, bottom, w * T + 4, 4, '#e8e2d6'); r(ctx, x * T - 2, bottom, w * T + 4, 1, '#ffffff')
+}
 function silhouettes(ctx, map, x, y, w) {
   const s = stack(map, x, y)
   const base = (s.bot + 1) * T - 8
@@ -610,6 +623,7 @@ function after(ctx, map) {
     else if (k === 'screen') screenArt(ctx, map, x, y, w || 4)
     else if (k === 'silhouettes') silhouettes(ctx, map, x, y, w || 4)
     else if (k === 'citywin') citywin(ctx, map, x, y, w || 4)
+    else if (k === 'sunwin') sunwin(ctx, map, x, y, w || 4)
     else if (k === 'anime') anime(ctx, map, x, y, w)
     else if (k === 'shelves') shelves(ctx, map, x, y, w || 2)
     else if (k === 'dart') dart(ctx, map, x, y)
@@ -618,6 +632,14 @@ function after(ctx, map) {
     else if (k === 'bannerc') banner(ctx, map, x, y, 2)
   }
   redrawDesks(ctx, map)
+  // tall pieces standing against a wall would hide behind the wall pictures:
+  // draw them again on top
+  for (const d of map.decor || []) {
+    const it = ITEMS[d.k]
+    if (!it?.art || it.layer !== 'obj' || !isWall(g[d.y - 1]?.[d.x])) continue
+    if (!(map.art || []).some(([k, ax, ay, aw]) => d.x + (it.w || 1) > ax && d.x < ax + (aw || 1) && d.y - 3 <= ay)) continue
+    it.draw(ctx, d.x * T, d.y * T, d)
+  }
   const used = new Set((map.art || []).flatMap(([k, x, y, w]) => Array.from({length: k === 'banner' || k === 'bannerc' || k === 'anime' || k === 'dart' ? 1 : (w || 2)}, (_, i) => x + i + ',' + y)))
   // daylight pools under the big windows
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
@@ -652,6 +674,11 @@ function after(ctx, map) {
     ctx.fillStyle = gr
     ctx.fillRect(z.x * T, z.y * T, z.w * T, z.h * T)
   }
+  for (const [k, x, y, w] of map.art || []) {
+    if (k !== 'sunwin') continue
+    const s = stack(map, x, y)
+    for (let i = 0; i < (w || 4); i++) glows.push([(x + i) * T + 16, (s.bot + 1) * T + 18, 60, 'sun'])
+  }
   evening(ctx, map, glows)
 }
 
@@ -664,11 +691,13 @@ const GLOW = {
   pghost: [16, -20, 70, 'ghost'], pghost2: [16, -16, 70, 'ghost'], pblackcandles: [16, -10, 70, 'violet'],
   pcandelabra: [16, -10, 70, 'warm'], pghostarcade: [16, 0, 55, 'ghost'], pseancetable: [32, 0, 60, 'violet']
 }
-const TINT = {warm: '255,190,110', cool: '120,220,255', violet: '190,140,255', ghost: '150,255,220'}
+const TINT = {sun: '255,214,150', warm: '255,190,110', cool: '120,220,255', violet: '190,140,255', ghost: '150,255,220'}
 function evening(ctx, map, glows) {
   ctx.save()
   ctx.fillStyle = 'rgba(16,20,52,.30)'
   ctx.fillRect(0, 0, map.w * T, map.h * T)
+  // the studies by the sunny windows stay bright
+  for (const z of map.zones || []) if (/^office \d/i.test(z.name) && (map.art || []).some(a => a[0] === 'sunwin')) { ctx.fillStyle = 'rgba(255,236,210,.16)'; ctx.fillRect(z.x * T, (z.y - 2) * T, z.w * T, (z.h + 2) * T) }
   // the haunted room is darker still
   for (const z of map.zones || []) if (/death note/i.test(z.name)) { ctx.fillStyle = 'rgba(8,0,20,.10)'; ctx.fillRect(z.x * T, (z.y - 2) * T, z.w * T, (z.h + 2) * T) }
   for (const d of map.decor || []) {
