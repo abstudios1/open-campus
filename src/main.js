@@ -1379,6 +1379,7 @@ function freeSpotNear(map, x, y, reach = 2) {
 }
 
 function teleport(mapId, x, y, copy = 0) {
+  Object.assign(pan, {x: 0, y: 0, back: false})
   const changedArea = mapId !== me.map
   me.map = mapId
   me.x = me.rx = x
@@ -1402,6 +1403,24 @@ const ctx = canvas.getContext('2d')
 let zoom = 1.5 // the zoom on screen right now
 let baseZoom = 1.5 // the normal zoom for this window size
 let cam = {x: 0, y: 0}
+// Drag-to-look-around (camera pan, in map pixels); see draw() and the canvas
+// pointer handlers. back: gliding back to your character.
+const pan = {x: 0, y: 0, back: false}
+let drag = null
+let draggedAt = 0
+const backBtn = document.createElement('button')
+backBtn.id = 'btn-back-to-me'
+backBtn.type = 'button'
+backBtn.textContent = 'Back to me'
+backBtn.title = 'Move the view back to your character'
+backBtn.hidden = true
+backBtn.onclick = e => { e.stopPropagation(); pan.back = true }
+document.getElementById('app')?.append(backBtn)
+function paintBackToMe() {
+  const show = Math.hypot(pan.x, pan.y) > TILE && !pan.back && !meeting.focus()
+  if (backBtn.hidden === show) backBtn.hidden = !show
+}
+function panHome() { if (pan.x || pan.y) pan.back = true }
 // Walking into a meeting room zooms in on it (meeting.focus()); the change of
 // view glides over VIEW_MS instead of jumping.
 const VIEW_MS = 450
@@ -1637,7 +1656,23 @@ function draw(now) {
       if (feet > ty + vh - bottomLimit) ty = Math.min(feet - vh + bottomLimit, mh - vh + bottomLimit)
       if (head < ty + topLimit) ty = Math.max(head - topLimit, -topLimit)
     }
+    // looking around: drag the map (or swipe on a phone) to move the view
+    // away from your character; walking brings it back
+    if (me.moving && !drag) panHome() // walking brings the view back to you
+    if (pan.x || pan.y) {
+      if (pan.back) { pan.x *= 0.8; pan.y *= 0.8; if (Math.hypot(pan.x, pan.y) < 1) Object.assign(pan, {x: 0, y: 0, back: false}) }
+      const loX = mw <= aw ? tx : -padLeft
+      const hiX = mw <= aw ? tx : mw - vw + padRight
+      const loY = mh + padTop + padBottom <= vh ? ty : -padTop
+      const hiY = mh + padTop + padBottom <= vh ? ty : mh - vh + padBottom
+      const nx = Math.max(loX, Math.min(hiX, tx + pan.x))
+      const ny = Math.max(loY, Math.min(hiY, ty + pan.y))
+      if (!pan.back) { pan.x = nx - tx; pan.y = ny - ty } // never drift past the edges
+      tx = nx
+      ty = ny
+    }
   }
+  paintBackToMe()
   // glide between the normal view and the zoomed-in room
   const key = focus ? me.map + '#' + focus.zone.name : fitOn ? 'fit#' + me.map : 'zoom' + zoomStep
   // the zoom buttons belong to the normal map view, not the meeting room view
@@ -1770,6 +1805,33 @@ const fingerUp = e => {
 }
 canvas.addEventListener('pointerup', fingerUp)
 canvas.addEventListener('pointercancel', fingerUp)
+// drag with the mouse or one finger to look around the office
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || decor.isActive() || meeting.focus()) return
+  drag = {id: e.pointerId, x: e.clientX, y: e.clientY, moved: false}
+})
+canvas.addEventListener('pointermove', e => {
+  if (!drag || drag.id !== e.pointerId) return
+  if (pinch || touches.size > 1) { drag = null; return }
+  const dx = e.clientX - drag.x
+  const dy = e.clientY - drag.y
+  if (!drag.moved && Math.hypot(dx, dy) < 8) return
+  drag.moved = true
+  canvas.classList.add('panning')
+  pan.back = false
+  pan.x -= dx / zoom
+  pan.y -= dy / zoom
+  drag.x = e.clientX
+  drag.y = e.clientY
+})
+const dragEnd = e => {
+  if (!drag || drag.id !== e.pointerId) return
+  if (drag.moved) draggedAt = performance.now()
+  drag = null
+  canvas.classList.remove('panning')
+}
+addEventListener('pointerup', dragEnd)
+addEventListener('pointercancel', dragEnd)
 function tileAt(e) {
   const r = canvas.getBoundingClientRect()
   return [Math.floor(((e.clientX - r.left) / zoom + cam.x) / TILE), Math.floor(((e.clientY - r.top) / zoom + cam.y) / TILE)]
@@ -1779,6 +1841,7 @@ canvas.addEventListener('mouseleave', () => decor.hover(null))
 canvas.addEventListener('contextmenu', e => { if (decor.contextmenu(...tileAt(e))) e.preventDefault() })
 canvas.addEventListener('click', e => {
   if (pinch || performance.now() - pinchedAt < 400) return // the end of a pinch is not a tap
+  if (performance.now() - draggedAt < 250) return // the end of a drag is not a tap
   const [x, y] = tileAt(e)
   if (decor.click(x, y)) return
   if (board.click(x, y)) return

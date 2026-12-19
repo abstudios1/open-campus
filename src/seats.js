@@ -46,6 +46,8 @@ export const SEAT_ITEMS = {
   pthrone: {dir: 'down', dy: -6},
   pthrone2: {dir: 'down', dy: -6},
   pstudychair: {dir: 'up', dy: -4},
+  po2chair: {dir: 'up', dy: -4},
+  po2armchair: {dir: 'down', dy: -4},
   pgallerybench: {dir: 'up', dy: -4}
 }
 
