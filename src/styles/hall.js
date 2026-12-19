@@ -33,6 +33,9 @@ const K = {
 const ob = (ctx, x, y, w, h, fill) => { r(ctx, x, y, w, h, K.ol); r(ctx, x + 1, y + 1, w - 2, h - 2, fill) }
 
 // ---------------------------------------------------------------- floors
+// rooms lit by daylight (a sunny window on their wall) or gallery lights:
+// they skip the evening dimming so the picture stays clear
+const brightZone = (map, z) => /gallery/i.test(z.name) || (map.art || []).some(([k, ax, ay]) => k === 'sunwin' && ax >= z.x - 1 && ax < z.x + z.w && ay < z.y && ay >= z.y - 4)
 const zoneAt = (map, x, y) => map.zones?.find(z => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h)
 function nearWall(map, x, y) {
   return wallAt(map, x, y - 1) || wallAt(map, x - 1, y) || wallAt(map, x + 1, y) || wallAt(map, x, y + 1)
@@ -86,7 +89,7 @@ function floor(ctx, map, kind, x, y) {
     for (let j = 6; j < T; j += 8) for (let i = 6; i < T; i += 8) r(ctx, px + i, py + j, 1, 1, K.purpleDot)
   } else if (kind === 'w' || kind === '.') {
     const z = map.zones?.find(z => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h)
-    if (z && /library|^office \d/i.test(z.name)) { PX.floor(ctx, map, 'w', x, y); return }
+    if (z && /library|meeting|^office \d/i.test(z.name)) { PX.floor(ctx, map, 'w', x, y); return }
     // warm beige stone tiles, a tile each, softly lit
     const c = K.room[(x + y) % 2]
     r(ctx, px, py, T, T, c)
@@ -421,6 +424,19 @@ function citywin(ctx, map, x, y, w) {
   ctx.restore()
   r(ctx, x * T, bottom, w * T, 4, K.slabLo); r(ctx, x * T, bottom, w * T, 1, K.slabHi)
 }
+// a huge sticker on a wall, standing on the floor line, as big as the wall
+function sticker(ctx, map, x, y, name) {
+  const img = artImage(`hall/sticker_${name}.webp`)
+  if (!img) return
+  const s = stack(map, x, y)
+  const bottom = (s.bot + 1) * T + 2
+  const h = Math.min(img.naturalHeight / 2, (bottom - s.top * T) + 18)
+  const w = img.naturalWidth / 2 * h / (img.naturalHeight / 2)
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+  ctx.shadowColor = 'rgba(10,8,30,.35)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3
+  ctx.drawImage(img, Math.round(x * T + 48 - w / 2), Math.round(bottom - h), w, h)
+  ctx.restore()
+}
 // a big sunny window (private offices)
 function sunwin(ctx, map, x, y, w) {
   const pw = artImage(SURFACES.sunny)
@@ -624,6 +640,7 @@ function after(ctx, map) {
     else if (k === 'silhouettes') silhouettes(ctx, map, x, y, w || 4)
     else if (k === 'citywin') citywin(ctx, map, x, y, w || 4)
     else if (k === 'sunwin') sunwin(ctx, map, x, y, w || 4)
+    else if (k === 'sticker') sticker(ctx, map, x, y, w)
     else if (k === 'anime') anime(ctx, map, x, y, w)
     else if (k === 'shelves') shelves(ctx, map, x, y, w || 2)
     else if (k === 'dart') dart(ctx, map, x, y)
@@ -666,6 +683,7 @@ function after(ctx, map) {
   }
   // soft shade in room corners
   for (const z of map.zones || []) {
+    if (brightZone(map, z)) continue
     const cx = (z.x + z.w / 2) * T
     const cy = (z.y + z.h / 2) * T
     const rad = Math.max(z.w, z.h) * T * 0.75
@@ -677,7 +695,7 @@ function after(ctx, map) {
   for (const [k, x, y, w] of map.art || []) {
     if (k !== 'sunwin') continue
     const s = stack(map, x, y)
-    for (let i = 0; i < (w || 4); i++) glows.push([(x + i) * T + 16, (s.bot + 1) * T + 18, 60, 'sun'])
+    for (let i = 0; i < (w || 4); i++) glows.push([(x + i) * T + 16, (s.bot + 1) * T + 14, 44, 'sun'])
   }
   evening(ctx, map, glows)
 }
@@ -689,17 +707,20 @@ const GLOW = {
   pfountain: [96, 50, 150, 'cool'], pcaseblue: [16, 4, 55, 'cool'], pcasegreen: [16, 4, 55, 'cool'], pcasepurple: [16, 4, 55, 'violet'],
   panimecase: [16, 4, 55, 'violet'], pcrystallamp: [16, 0, 90, 'violet'],
   pghost: [16, -20, 70, 'ghost'], pghost2: [16, -16, 70, 'ghost'], pblackcandles: [16, -10, 70, 'violet'],
-  pcandelabra: [16, -10, 70, 'warm'], pghostarcade: [16, 0, 55, 'ghost'], pseancetable: [32, 0, 60, 'violet']
+  pcandelabra: [16, -10, 70, 'warm'], pspotlight: [16, -30, 80, 'warm'], pghostarcade: [16, 0, 55, 'ghost'], pseancetable: [32, 0, 60, 'violet']
 }
 const TINT = {sun: '255,214,150', warm: '255,190,110', cool: '120,220,255', violet: '190,140,255', ghost: '150,255,220'}
 function evening(ctx, map, glows) {
   ctx.save()
+  // dim everything except the bright rooms (and their back wall)
+  const bright = (map.zones || []).filter(z => brightZone(map, z))
+  ctx.beginPath()
+  ctx.rect(0, 0, map.w * T, map.h * T)
+  for (const z of bright) { const top = z.y - 2; ctx.rect((z.x + z.w) * T, top * T, -z.w * T, (z.h + 2) * T) }
   ctx.fillStyle = 'rgba(16,20,52,.30)'
-  ctx.fillRect(0, 0, map.w * T, map.h * T)
-  // the studies by the sunny windows stay bright
-  for (const z of map.zones || []) if (/^office \d/i.test(z.name) && (map.art || []).some(a => a[0] === 'sunwin')) { ctx.fillStyle = 'rgba(255,236,210,.16)'; ctx.fillRect(z.x * T, (z.y - 2) * T, z.w * T, (z.h + 2) * T) }
-  // the haunted room is darker still
-  for (const z of map.zones || []) if (/death note/i.test(z.name)) { ctx.fillStyle = 'rgba(8,0,20,.10)'; ctx.fillRect(z.x * T, (z.y - 2) * T, z.w * T, (z.h + 2) * T) }
+  ctx.fill('evenodd')
+  // a touch of warm daylight in the bright rooms
+  for (const z of bright) { ctx.fillStyle = /gallery/i.test(z.name) ? 'rgba(255,255,255,.04)' : 'rgba(255,240,220,.06)'; ctx.fillRect(z.x * T, (z.y - 2) * T, z.w * T, (z.h + 2) * T) }
   for (const d of map.decor || []) {
     const gl = GLOW[d.k]
     if (gl) glows.push([d.x * T + gl[0], d.y * T + gl[1], gl[2], gl[3]])
@@ -766,14 +787,18 @@ function table(ctx, map, x, y) {
   let h = 1
   while (g[y][x + w] === 'T') w++
   while (g[y + h]?.[x] === 'T') h++
-  for (let i = 0; i < w; i++) if (seatFloor(g[y - 1]?.[x + i])) pic(ctx, F.chair, (x + i) * T + 16, y * T + 6, 0.62)
+  const study = /meeting/i.test(zoneAt(map, x, y)?.name || '') && artImage(F.oaktable)
+  const chairUp = study ? F.meshFront : F.chair
+  const chairDown = study ? F.meshBack : F.chair
+  const cs = study ? 0.95 : 0.62
+  for (let i = 0; i < w; i++) if (seatFloor(g[y - 1]?.[x + i])) pic(ctx, chairUp, (x + i) * T + 16, y * T + (study ? 10 : 6), cs)
   shadow(ctx, (x + w / 2) * T, (y + h) * T - 2, w * T / 2, 5)
-  const img = artImage(F.table)
+  const img = study || artImage(F.table)
   ctx.save()
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(img, x * T - 4, y * T - 14, w * T + 8, h * T + 18)
+  ctx.drawImage(img, x * T - 4, y * T - 6, w * T + 8, h * T + 8) // seen from above, straight
   ctx.restore()
-  for (let i = 0; i < w; i++) if (seatFloor(g[y + h]?.[x + i])) { shadow(ctx, (x + i) * T + 16, (y + h + 1) * T - 4, 9, 2); pic(ctx, F.chair, (x + i) * T + 16, (y + h + 1) * T - 2, 0.62) }
+  for (let i = 0; i < w; i++) if (seatFloor(g[y + h]?.[x + i])) { shadow(ctx, (x + i) * T + 16, (y + h + 1) * T - 4, 9, 2); pic(ctx, chairDown, (x + i) * T + 16, (y + h + 1) * T + (study ? 4 : -2), cs) }
 }
 // decorations drawn from a painted picture: [file, scale, sink, footprint w]
 const painted = (file, scale = 1, sink = 3, w = 1) => (ctx, x, y) => {
