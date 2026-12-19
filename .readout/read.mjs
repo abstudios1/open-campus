@@ -1,4 +1,4 @@
-// One-off: reads the shared Style ideas list from the public relays and saves
+// One-off: reads the shared Style ideas list from the public relays (run 2) and saves
 // it encrypted with a public key (only the holder of the private key can open it).
 import {SimplePool} from 'nostr-tools/pool'
 import {writeFileSync} from 'node:fs'
