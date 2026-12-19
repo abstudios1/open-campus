@@ -24,6 +24,7 @@
     "test:health": "node scripts/health-check.mjs",
     "test:zoom": "node scripts/test-zoom.cjs",
     "test:music": "node scripts/test-music.cjs",
+    "test:radio": "node scripts/test-radio.cjs",
     "test:dominoes": "node scripts/test-dominoes.cjs",
     "test:voice": "node scripts/test-voice.cjs",
     "test:turn": "node scripts/test-turn.cjs",

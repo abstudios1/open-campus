@@ -108,6 +108,18 @@ export default {
   // Set night: false to turn it off.
   night: false,
 
+  // Background sound, turned on and off with the Music / Radio button at the
+  // top left. 'radio' plays the live station below in TuneIn's own player
+  // (people press its play button); 'music' plays the built-in anime tune.
+  // ?bg=music or ?bg=radio in the address overrides it for one visit.
+  background: 'radio',
+  radio: {
+    name: 'Bloomberg Radio',
+    note: 'Live business news',
+    // TuneIn's embed player for the station (tunein.com, station page, Share → Embed)
+    embed: 'https://tunein.com/embed/player/s165740/',
+  },
+
   // -------------------------------------------------------------------------
   // Companies. Each one gets a building on the shared plaza and its own office
   // inside. Add a line here to add a company.
