@@ -16,6 +16,7 @@ import {createLogos} from './logo.js'
 import {initThought, cleanThought} from './thought.js'
 import {initGuide} from './guide.js'
 import {createMusic} from './music.js'
+import {createRadio} from './radio.js'
 import {seatAt, seatTaken, keepsSeat} from './seats.js'
 import {createMeeting} from './meeting.js'
 import {zombiesOn, drawZombie} from './zombies.js'
@@ -1774,7 +1775,9 @@ document.querySelectorAll('.emote').forEach(b => (b.onclick = () => {
 
 const thought = initThought({me, toast, onChange: () => profState?.set(profile())})
 const guide = initGuide()
-const music = createMusic({say: (text, ms) => toast(text, ms)})
+// background sound: live radio or the built-in tune (config.background, ?bg=)
+const bgKind = ['radio', 'music'].includes(params.get('bg')) ? params.get('bg') : (config.background || 'music')
+const music = (bgKind === 'radio' && config.radio?.embed ? createRadio : createMusic)({say: (text, ms) => toast(text, ms)})
 
 $('#btn-away').onclick = () => {
   me.away = !me.away
