@@ -80,7 +80,7 @@ const STEPS = [
   {at: ['btn-more'], title: 'More',
     text: '<b>Change my avatar</b> (pick a character), <b>decorate this place</b>, upload your <b>company logo</b>, or <b>set yourself as away</b>.'},
   {at: ['btn-help', 'btn-music'], title: 'That’s it!',
-    text: 'Press <b>Help</b> any time to see this guide again. <b>Music</b> (next to Help) plays or stops the calm study music. <b>Leave</b> (the red button) takes you out of the office.'},
+    text: 'Press <b>Help</b> any time to see this guide again. The <b>Music / Radio</b> button next to Help turns the background sound on or off. <b>Leave</b> (the red button) takes you out of the office.'},
 ]
 
 const SEEN_KEY = 'oc-guide-seen'

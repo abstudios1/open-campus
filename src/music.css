@@ -19,3 +19,16 @@
   #music-ctl { position: absolute; top: 58px; left: 0; }
   #music-ctl #btn-music { height: 38px; }
 }
+
+/* Radio player under the Radio button (radio.js) */
+@media (min-width: 601px) { #music-ctl.radio { position: relative; } }
+#radio-box { position: absolute; top: 50px; left: 0; width: 316px; padding: 8px; border-radius: 14px;
+  background: rgba(255,255,255,.97); box-shadow: 0 6px 24px rgba(60,40,110,.16); }
+#radio-box .rb-head { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 0 4px 6px; }
+#radio-box .rb-head span, #radio-box .rb-msg { color: var(--muted); font-size: 12px; }
+#radio-box .rb-msg { padding: 5px 4px 0; }
+#radio-box iframe { display: block; width: 300px; height: 100px; border: 0; border-radius: 8px; }
+@media (max-width: 600px) {
+  #radio-box { position: fixed; top: 118px; left: 12px; width: min(316px, calc(100vw - 24px)); }
+  #radio-box iframe { width: 100%; }
+}
