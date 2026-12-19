@@ -115,6 +115,7 @@ export const LAYOUTS = {
       '##############,,,,,,,,,,,,,,,,,,##############',
       '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
       '####ddd########ddd####11###ddd########ddd#####',
+      '####ddd########ddd####11###ddd########ddd#####',
       '#wwwwwwwwww#wwwwwwwwww##wwwwwwwwww#wwwwwwwwww#',
       '#wwwwwwwwww#wwwwwwwwww##wwwwwwwwww#wwwwwwwwww#',
       '#wwwwwwwwww#wwwwwwwwww##wwwwwwwwww#wwwwwwwwww#',
@@ -130,13 +131,15 @@ export const LAYOUTS = {
       {name: 'Meeting Room', x: 33, y: 3, w: 12, h: 4, private: true},
       {name: 'Death Note Room', x: 33, y: 9, w: 12, h: 4},
       {name: 'Break Room', x: 33, y: 15, w: 12, h: 5},
-      {name: 'Office 1', x: 1, y: 23, w: 10, h: 4, private: true, custom: true},
-      {name: 'Office 2', x: 12, y: 23, w: 10, h: 4, private: true, custom: true},
-      {name: 'Office 3', x: 24, y: 23, w: 10, h: 4, private: true, custom: true},
-      {name: 'Office 4', x: 35, y: 23, w: 10, h: 4, private: true, custom: true}
+      {name: 'Office 1', x: 1, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'bottom'},
+      {name: 'Office 2', x: 12, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'bottom'},
+      {name: 'Office 3', x: 24, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'bottom'},
+      {name: 'Office 4', x: 35, y: 24, w: 10, h: 4, private: true, custom: true, tag: 'bottom'}
     ],
     // pictures on the tall walls, drawn by the hall style
     art: [
+      // Office 1-4: a big sunny window beside the door
+      ['sunwin', 7, 22, 4], ['sunwin', 18, 22, 4], ['sunwin', 30, 22, 4], ['sunwin', 41, 22, 4],
       ['anime', 16, 2, 0], ['anime', 17, 2, 1], ['anime', 28, 2, 2], ['anime', 29, 2, 3], ['anime', 17, 15, 4], ['anime', 28, 15, 5],
       ['citywin', 3, 7, 7], ['anime', 1, 7, 1], ['anime', 12, 7, 2],
       ['shelves', 1, 13, 4], ['anime', 6, 13, 4], ['shelves', 8, 13, 4], ['anime', 12, 13, 3],
@@ -170,11 +173,13 @@ export const LAYOUTS = {
       ['pghostarcade', 33, 9], ['pghostarcade', 34, 9], ['pgothicshelf', 43, 9], ['pblackcandles', 42, 9],
       ['pooltable', 37, 11], ['pseancetable', 34, 11], ['pblackcandles', 44, 12],
       ['pghost', 36, 10], ['pghost2', 41, 11], ['pghost', 39, 12],
-      // Office 1-4: a throne behind a big desk with anime drawings
-      ['pthrone', 8, 23], ['panimedesk', 7, 25], ['peasel', 2, 23], ['pcandelabra', 10, 26],
-      ['pthrone2', 19, 23], ['panimedesk2', 18, 25], ['peasel', 13, 23], ['pcandelabra', 21, 26],
-      ['pthrone', 31, 23], ['panimedesk', 30, 25], ['peasel', 25, 23], ['pcandelabra', 33, 26],
-      ['pthrone2', 42, 23], ['panimedesk2', 41, 25], ['peasel', 36, 23], ['pcandelabra', 44, 26],
+      // Office 1-4, planned as a study: work zone under the window (desk, chair,
+      // plant), storage wall by the door (bookshelves), reading corner (lamp,
+      // armchair, side table), and a clear walk from the door
+      ['pstudyshelf', 1, 24], ['pstudyshelf', 2, 24], ['pstudydesk', 7, 24], ['pstudychair', 8, 25], ['pmonstera', 10, 24], ['parclamp', 1, 26], ['armchair', 2, 26, 5], ['floorlamp', 3, 26], ['psmallplant', 10, 27],
+      ['pstudyshelf', 12, 24], ['pstudyshelf', 13, 24], ['pstudydesk', 18, 24], ['pstudychair', 19, 25], ['pmonstera', 21, 24], ['parclamp', 12, 26], ['armchair', 13, 26, 5], ['floorlamp', 14, 26], ['psmallplant', 21, 27],
+      ['pstudyshelf', 24, 24], ['pstudyshelf', 25, 24], ['pstudydesk', 30, 24], ['pstudychair', 31, 25], ['pmonstera', 33, 24], ['parclamp', 24, 26], ['armchair', 25, 26, 5], ['floorlamp', 26, 26], ['psmallplant', 33, 27],
+      ['pstudyshelf', 35, 24], ['pstudyshelf', 36, 24], ['pstudydesk', 41, 24], ['pstudychair', 42, 25], ['pmonstera', 44, 24], ['parclamp', 35, 26], ['armchair', 36, 26, 5], ['floorlamp', 37, 26], ['psmallplant', 44, 27],
 
       // break room
       ['pcrystallamp', 44, 18], ['psofa2', 33, 19],

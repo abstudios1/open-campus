@@ -422,8 +422,9 @@ export function createMeeting({me, others, maps, board, toast, onWalk}) {
       const nameW = ctx.measureText(zoneTitle(z)).width + 30
       ctx.font = '700 10px Inter, system-ui, sans-serif'
       const tw = ctx.measureText(text).width + 22
-      const x = Math.min(z.x * TILE + 7 + nameW + 6, (z.x + z.w) * TILE - tw - 7)
-      const y = z.y * TILE + 7
+      const bottom = z.tag === 'bottom'
+      const x = bottom ? Math.round((z.x + z.w / 2) * TILE + nameW / 2 + 6) : Math.min(z.x * TILE + 7 + nameW + 6, (z.x + z.w) * TILE - tw - 7)
+      const y = bottom ? (z.y + z.h) * TILE - 27 : z.y * TILE + 7
       ctx.fillStyle = locked ? 'rgba(220,64,84,.95)' : 'rgba(31,184,119,.95)'
       ctx.beginPath()
       ctx.roundRect(x, y, tw, 20, 10)
