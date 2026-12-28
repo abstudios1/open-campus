@@ -7,8 +7,7 @@
 //    that blocks it, and an app's built-in browser each get their own words
 //  - a green frame goes round the picture of whoever is talking
 //  - a microphone that is on but gives no sound at all gets a message
-//  - "To talk to NAME, walk next to them" with a button that walks there,
-//    until this device has had its first talk
+//  - "To talk to NAME, walk next to them" with a button that walks there
 //
 //   npm run relay  /  node scripts/nostr-relay.mjs  /  npm run build && npx vite preview  /  node scripts/test-mic.cjs
 // Env: URL (default http://localhost:4173/), NOSTR (default ws://localhost:7447), SHOTS=dir to save screenshots
@@ -178,7 +177,7 @@ const failWith = (name, message = 'test') => `(() => {
   if (SHOTS) await inApp.screenshot({path: `${SHOTS}/4-phone-inside-another-app.png`})
   await inApp.context().close()
 
-  // ---- 4. "To talk to NAME, walk next to them" until the first talk on this device ----
+  // ---- 4. "To talk to NAME, walk next to them" while people are apart ----
   const openTip = opener(browser, 'tip', '&tips=1')
   const h = await openTip('Hal')
   await walkIn(h)
@@ -196,10 +195,41 @@ const failWith = (name, message = 'test') => `(() => {
   await i.click('#talk-hint .th-go')
   check(await waitFor(async () => (await tileOf(i, 'Hal')) !== '', 20000), '"Go to Hal" walks Ivy over and the two are talking')
   check(await waitFor(async () => (await hintOf(i)) === '', 1000), 'the tip is gone while they talk')
-  check(await waitFor(() => i.evaluate(() => localStorage.getItem('oc-talked') === '1'), 8000), 'after the first talk the device remembers it')
   await go(i, 22, 21)
+  check(await waitFor(async () => (await hintOf(i)).startsWith('To talk to Hal'), 15000), 'apart again for a while: the tip comes back, also for people who have talked before')
+
+  // muted (also when remembered from the last visit), away, the other one
+  // muted, sound held back by the browser: one line each, with the way out
+  for (const mute of [true, false]) { // joins muted once, comes back later
+    await i.reload()
+    await i.waitForFunction(() => window.__campus.voice().local.length)
+    if (mute) await i.click('#lob-mic')
+    await i.fill('#in-name', 'Ivy')
+    await walkIn(i)
+    await sleep(500)
+  }
+  await go(h, 23, 14); await go(i, 24, 14)
+  check(await waitFor(async () => (await hintOf(i)) === "You are muted. Hal can't hear you. [Unmute]", 15000), 'still muted from the last visit: Ivy is told, with a button: ' + (await hintOf(i)))
+  check(await waitFor(async () => (await hintOf(h)).startsWith("Ivy is muted, so you can't hear them."), 8000), 'and Hal is told why he hears nothing: ' + (await hintOf(h)))
+  if (SHOTS) await i.screenshot({path: `${SHOTS}/9-you-are-muted.png`})
+  await i.click('#talk-hint .th-go')
+  check(await waitFor(async () => (await hintOf(i)) === '' && (await hintOf(h)) === '' && (await i.evaluate(() => window.__campus.voice().mic)), 8000), '"Unmute" turns the microphone on and both lines go')
+  check(await i.evaluate(() => JSON.parse(localStorage.getItem('oc-prefs')).mic === true), 'and the next visit starts unmuted')
+  await i.evaluate(() => document.querySelector('#btn-away').click())
+  check(await waitFor(async () => (await hintOf(i)).startsWith('You are set to away'), 8000), 'away: ' + (await hintOf(i)))
+  await i.click('#talk-hint .th-go')
+  check(await waitFor(async () => (await tileOf(i, 'Hal')) !== '' && (await hintOf(i)) === '', 8000), '"I\'m back" brings the sound back')
   await sleep(1500)
-  check((await hintOf(i)) === '' && (await tileOf(i, 'Hal')) === '', 'apart again: the tip does not come back')
+  await i.evaluate(() => [...document.querySelectorAll('#videos .vtile:not(.self) video')].forEach(v => v.pause()))
+  check(await waitFor(async () => (await hintOf(i)) === 'Your browser is holding the sound back. [Turn on sound]', 8000), 'sound held back: ' + (await hintOf(i)))
+  await i.click('#talk-hint .th-go')
+  check(await waitFor(async () => (await hintOf(i)) === '' && (await i.evaluate(() => [...document.querySelectorAll('#videos .vtile:not(.self) video')].every(v => !v.paused))), 8000), '"Turn on sound" starts it')
+  // the radio must not cover a voice, also when only you are muted
+  await i.evaluate(() => { const m = window.__campus.music; if (!m.on) document.querySelector('#btn-music').click() })
+  await i.evaluate(() => document.querySelector('#btn-mic').click())
+  await sleep(4500)
+  check(await i.evaluate(() => window.__campus.music.paused && !window.__campus.music.playing), 'muted next to someone who can talk: the radio stays off')
+
   await h.context().close()
   await i.context().close()
 

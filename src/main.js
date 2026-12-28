@@ -188,7 +188,13 @@ let micTold = '' // the microphone trouble we last told the person about
 // Without one, the press asks the browser again (a press is what lets a
 // browser show its question a second time) and then shows what to do.
 async function micPress() {
-  if (hasAudio()) { micOn = !micOn; applyTracks(); return }
+  if (hasAudio()) {
+    micOn = !micOn
+    applyTracks()
+    // someone who once joined muted would otherwise start every visit muted
+    if (micOn && inGame) savePrefs()
+    return
+  }
   if (!localTried) return // the browser's first question is still open
   const left = await retryMic()
   if (left) micHelp.open(left)
@@ -775,41 +781,70 @@ function watchQuietMic(m, t) {
 }
 
 // ---------------------------------------------------------------------------
-// "To talk to NAME, walk next to them." People who are new here see each
-// other across the room and wonder why they hear nothing. Until this device
-// has had its first talk, a line at the top says how, with a button that
-// walks there. After that first talk it never shows again.
+// Why it is silent. People who see each other on the map and hear nothing
+// can't tell which of the ordinary reasons it is: their own microphone is
+// still muted from last time, the browser holds the sound back, one of them
+// is "away", the other one is muted, or they simply stand too far apart. One
+// line says which, for as long as it is true, with a button that ends it.
 // ---------------------------------------------------------------------------
-const TALKED_KEY = 'oc-talked'
-let talkedBefore = navigator.webdriver && params.get('tips') !== '1' // (automated test browsers: only on request)
-try { talkedBefore ||= localStorage.getItem(TALKED_KEY) === '1' } catch {}
-let hintClosed = false
-let hintWho = null
-let nearSince = 0
+const APART_MS = 6000 // apart from everyone this long before "walk next to them" shows (walking past someone is not a problem)
+const tipsOn = !navigator.webdriver || params.get('tips') === '1' // (automated test browsers: only on request)
+const hintClosed = new Set() // kinds hidden with the x; a kind may show again once its reason has gone away and come back
+let hint = null // {kind, text, go, act}
+let apartSince = 0
+
+// a picture box whose sound the browser is holding back (no sound without a tap)
+// (a new one takes a moment to start: only when it stays that way)
+let heldSince = 0
+function heldBack() {
+  const held = [...others.values()].some(o => {
+    const v = o.near && !o.micOff && tiles.get(o.id + ':cam')?.querySelector('video')
+    return v && v.paused && v.srcObject?.getAudioTracks().some(t => t.readyState === 'live')
+  })
+  heldSince = held ? heldSince || Date.now() : 0
+  return held && Date.now() - heldSince > 1500
+}
+const names = list => list.length > 2 ? `${list.length} people` : list.map(o => o.name).join(' and ')
+
+function whySilent() {
+  if (!inGame || !room || !tipsOn) return null
+  const here = [...others.values()].filter(o => visible(o) && o.map === me.map)
+  const near = here.filter(o => o.near)
+  if (!near.length) apartSince ||= Date.now()
+  else apartSince = 0
+  if (!here.length) { apartSince = 0; return null }
+  if (me.away) return {kind: 'away', text: 'You are set to away: nobody hears you and you hear nobody.', go: "I'm back", act: () => $('#btn-away').click()}
+  if (near.length) {
+    if (heldBack()) return {kind: 'held', text: 'Your browser is holding the sound back.', go: 'Turn on sound', act: resumeMedia}
+    if (hasAudio() && !micOn) return {kind: 'muted', text: `You are muted. ${names(near)} can't hear you.`, go: 'Unmute', act: () => { micOn = true; applyTracks(); savePrefs() }}
+    const off = near.filter(o => o.micOff && !o.micx) // a broken microphone is told in checkSound()
+    if (off.length === near.length) return {kind: 'theirs', text: `${names(off)} ${off.length > 1 ? 'are' : 'is'} muted, so you can't hear them.`}
+    return null
+  }
+  if (Date.now() - apartSince < APART_MS) return null
+  // the closest person in this place we could be talking to
+  const who = here.filter(o => !o.away && Number.isFinite(o.dist)).sort((a, b) => a.dist - b.dist)[0]
+  if (!who) return null
+  const z = zoneAt(maps[me.map], who.x, who.y)
+  const text = z?.private && z !== zoneAt(maps[me.map], me.x, me.y) ? `${who.name} is in ${zoneTitle(z)}. Go in to talk.` : `To talk to ${who.name}, walk next to them.`
+  return {kind: 'far', text, go: `Go to ${who.name}`, act: () => { if (others.has(who.id)) walkTo(who) }}
+}
+
 function talkHint() {
   const el = $('#talk-hint')
-  const anyNear = [...others.values()].some(o => o.near)
-  if (!anyNear) nearSince = 0
-  else if (!talkedBefore && Date.now() - (nearSince ||= Date.now()) > 4000) {
-    talkedBefore = true
-    try { localStorage.setItem(TALKED_KEY, '1') } catch {}
-  }
-  hintWho = null
-  if (inGame && room && !talkedBefore && !hintClosed && !anyNear && !me.away) {
-    // the closest person in this place we could be talking to
-    for (const o of others.values()) if (Number.isFinite(o.dist) && (!hintWho || o.dist < hintWho.dist)) hintWho = o
-  }
-  el.hidden = !hintWho
-  if (!hintWho) return
-  const map = maps[me.map]
-  const z = zoneAt(map, hintWho.x, hintWho.y)
-  const text = z?.private && z !== zoneAt(map, me.x, me.y) ? `${hintWho.name} is in ${zoneTitle(z)}. Go in to talk.` : `To talk to ${hintWho.name}, walk next to them.`
-  const go = `Go to ${hintWho.name}`
-  if (el.querySelector('.th-text').textContent !== text) el.querySelector('.th-text').textContent = text
-  if (el.querySelector('.th-go').textContent !== go) el.querySelector('.th-go').textContent = go
+  hint = whySilent()
+  if (hintClosed.size) for (const k of [...hintClosed]) if (k !== 'far' && k !== hint?.kind) hintClosed.delete(k)
+  if (hint && hintClosed.has(hint.kind)) hint = null
+  el.hidden = !hint
+  if (!hint) return
+  el.classList.toggle('low', hint.kind !== 'far') // the pictures of the people next to you are at the top
+  const put = (sel, t) => { const n = el.querySelector(sel); if (n.textContent !== t) n.textContent = t }
+  put('.th-text', hint.text)
+  put('.th-go', hint.go || '')
+  el.querySelector('.th-go').hidden = !hint.go
 }
-$('#talk-hint .th-go').onclick = () => { if (hintWho && others.has(hintWho.id)) walkTo(hintWho) }
-$('#talk-hint .th-x').onclick = () => { hintClosed = true; talkHint() }
+$('#talk-hint .th-go').onclick = () => { hint?.act?.(); talkHint() }
+$('#talk-hint .th-x').onclick = () => { if (hint) hintClosed.add(hint.kind); talkHint() }
 setInterval(() => { try { talkHint() } catch (e) { console.warn(e) } }, 500)
 
 // When the network comes back (Wi-Fi drop, laptop wakes up) and we can't see
@@ -930,7 +965,10 @@ function tuneMusic() {
   if (!inGame) return
   const near = [...others.values()].some(o => o.near)
   music.duck(near)
-  music.pause(near && micOn && hasAudio())
+  // The radio plays in someone else's player and can't be turned down, so it
+  // also stops when only you are muted and someone next to you may be talking.
+  const theyTalk = music.cannotDuck && [...others.values()].some(o => o.near && !o.micOff)
+  music.pause((near && micOn && hasAudio()) || theyTalk)
 }
 
 // Each person we meet gets their own copy (clone) of our camera/mic stream.
