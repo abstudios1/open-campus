@@ -8,10 +8,10 @@
 //
 //  - The Radio button turns the player on and off; the choice is remembered.
 //  - Taking the player away is the only way to stop a TuneIn player from
-//    outside, so "off" removes it. While your microphone is going out to
-//    someone the player is removed too (the radio would otherwise be heard in
-//    the call, see music.js), and it comes back a few seconds after the call;
-//    then press play again.
+//    outside, so "off" removes it. While you are next to someone who
+//    can hear you or whom you can hear, the player is removed too (it would be
+//    heard in the call, or cover the other person's voice), and it comes back
+//    a few seconds after the call; then press play again.
 //
 //  It has the same methods as createMusic() so main.js can use either.
 // ---------------------------------------------------------------------------
@@ -60,7 +60,7 @@ export function createRadio({say} = {}) {
     btn.classList.toggle('paused', hold)
     btn.querySelector('.mlbl').textContent = !wanted ? 'Radio off' : hold ? 'Radio paused' : 'Radio on'
     btn.title = !wanted ? `Listen to ${st.name || 'the radio'}`
-      : hold ? 'Paused while your microphone is on near someone, so the radio stays out of the call. It comes back by itself (press play again). Press to turn it off.'
+      : hold ? 'Paused while you are with someone, so you can hear each other. It comes back by itself (press play again). Press to turn it off.'
         : 'Turn the radio off'
     btn.setAttribute('aria-pressed', String(wanted))
   }
@@ -99,6 +99,7 @@ export function createRadio({say} = {}) {
   return {
     mount(parent) { parent.append(wrap); apply() },
     start() { started = true; apply() },
+    cannotDuck: true,
     duck() {}, // the player's own volume is used
     pause(on) {
       on = !!on
@@ -110,7 +111,7 @@ export function createRadio({say} = {}) {
         paint(); apply()
         if (wanted && started && say && !localStorage.getItem(KEY_TIP)) {
           localStorage.setItem(KEY_TIP, '1')
-          say('The radio pauses while your microphone is on near someone, so it stays out of the call. Mute your mic to keep listening.', 7000)
+          say('The radio pauses while you are talking with someone, so you can hear each other.', 7000)
         }
       } else if (paused && !resumeTimer) {
         resumeTimer = setTimeout(() => { resumeTimer = 0; paused = false; paint(); apply() }, RESUME_MS)

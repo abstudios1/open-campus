@@ -54,9 +54,12 @@
 #talk-hint .th-x { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 #talk-hint .th-x:hover { background: var(--surface-2); color: var(--text); }
 #talk-hint .th-x .ic { width: 16px; height: 16px; }
+/* said while you are with someone: above the toolbar, clear of their pictures, also in rooms */
+#talk-hint.low { top: auto; bottom: 88px; z-index: 8; }
 /* a meeting room (its bar sits right there) and the whiteboard use the top of the screen themselves */
-#app.meeting-view #talk-hint, #app.wb-meeting #talk-hint, #app.wb-open #talk-hint, #app:has(#meet-bar:not([hidden])) #talk-hint { display: none; }
+#app:is(.meeting-view, .wb-meeting, .wb-open) #talk-hint:not(.low), #app:has(#meet-bar:not([hidden])) #talk-hint:not(.low) { display: none; }
 @media (max-width: 600px) {
   #talk-hint { top: 114px; left: 50%; max-width: calc(100% - 16px); padding: 6px 6px 6px 14px; gap: 6px; font-size: 13.5px; }
+  #talk-hint.low { top: auto; bottom: 150px; }
   #talk-hint .th-go { padding: 9px 13px; font-size: 13.5px; }
 }
