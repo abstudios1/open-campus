@@ -27,7 +27,7 @@ import './style-bots.css'
 import config from './config.js'
 import {isBlocked, zoneAt, portalAt, findPath} from './world.js'
 import {generateSecretKey, finalizeEvent} from 'nostr-tools/pure'
-import {SimplePool} from 'nostr-tools/pool'
+import {savePool} from './save-pool.js'
 import {SAVE_RELAYS} from './relays.js'
 
 const SET = {firstAskMinutes: 3, askAgainDays: 7, notNowDays: 3, ...(config.styleBots || {})}
@@ -168,7 +168,7 @@ export function createStyleBots({me, others, maps, campusId, toast}) {
       let k = store.get('oc-ideas-key')
       if (!k || !/^[0-9a-f]{64}$/.test(k)) { k = hex(generateSecretKey()); store.set('oc-ideas-key', k) }
       const sk = unhex(k)
-      const pool = new SimplePool()
+      const pool = savePool() // shared: never close it here
       pool.subscribeMany(urls, {kinds: [KIND], '#t': [tag], limit: 500}, {
         onevent: async ev => {
           if (String(ev.content).length > MAX_PIC * 2) return

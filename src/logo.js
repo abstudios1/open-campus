@@ -17,7 +17,7 @@ import './logo.css'
 import config from './config.js'
 import {setUploadedLogo} from './render.js'
 import {generateSecretKey, finalizeEvent} from 'nostr-tools/pure'
-import {SimplePool} from 'nostr-tools/pool'
+import {savePool} from './save-pool.js'
 import {SAVE_RELAYS} from './relays.js'
 
 const KIND = 30078
@@ -143,7 +143,7 @@ export function createLogos({campusId, me, toast, onRepaint}) {
         try { localStorage.setItem('oc-logo-key', k) } catch {}
       }
       const sk = unhex(k)
-      const pool = new SimplePool()
+      const pool = savePool() // shared: never close it here
       pool.subscribeMany(urls, {kinds: [KIND], '#t': [tag], limit: 500}, {
         onevent: async ev => {
           if (ev.content.length > MAX_CHARS * 2) return

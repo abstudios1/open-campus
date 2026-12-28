@@ -17,7 +17,7 @@
 //    ?attrelay=wss://your.relay to the URL.
 // ---------------------------------------------------------------------------
 import {generateSecretKey, getPublicKey, finalizeEvent} from 'nostr-tools/pure'
-import {SimplePool} from 'nostr-tools/pool'
+import {savePool} from './save-pool.js'
 import {SAVE_RELAYS} from './relays.js'
 
 const KIND = 30078 // "application data", one replaceable record per person per day
@@ -52,7 +52,7 @@ export async function startCloud({appId, campusId, password = '', relays, onUpda
   const aes = await crypto.subtle.importKey('raw', await sha256(`oc-attend|${appId}|${campusId}|${password}`), 'AES-GCM', false, ['encrypt', 'decrypt'])
   const sk = secretKey()
   const myPub = getPublicKey(sk)
-  const pool = new SimplePool()
+  const pool = savePool() // shared: never close it here
   const recs = new Map() // `${pubkey}:${day}` -> {pubkey, day, name, company, shifts, at, mine}
   let eose = false
 
@@ -122,6 +122,6 @@ export async function startCloud({appId, campusId, password = '', relays, onUpda
       const st = pool.listConnectionStatus()
       return {connected: urls.filter(u => st.get(u) || st.get(u + '/')).length, total: urls.length, loaded: eose}
     },
-    close: () => { sub.close(); pool.close(urls) }
+    close: () => { sub.close() }
   }
 }

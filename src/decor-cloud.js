@@ -8,7 +8,7 @@
 //  campus name and campus password, like attendance-cloud.js.
 // ---------------------------------------------------------------------------
 import {generateSecretKey, finalizeEvent} from 'nostr-tools/pure'
-import {SimplePool} from 'nostr-tools/pool'
+import {savePool} from './save-pool.js'
 import {SAVE_RELAYS} from './relays.js'
 
 const KIND = 30078
@@ -44,7 +44,7 @@ export async function startDecorCloud({appId, campusId, password = '', relays, o
   const tag = hex(await sha256(`open-campus-decor|${appId}|${campusId}`)).slice(0, 32)
   const aes = await crypto.subtle.importKey('raw', await sha256(`oc-decor|${appId}|${campusId}|${password}`), 'AES-GCM', false, ['encrypt', 'decrypt'])
   const sk = secretKey()
-  const pool = new SimplePool()
+  const pool = savePool() // shared: never close it here
 
   async function encrypt(obj) {
     const iv = crypto.getRandomValues(new Uint8Array(12))
@@ -82,5 +82,5 @@ export async function startDecorCloud({appId, campusId, password = '', relays, o
     return results.filter(r => r.status === 'fulfilled').length
   }
 
-  return {publish, close: () => { sub.close(); pool.close(urls) }}
+  return {publish, close: () => { sub.close() }}
 }
