@@ -5,7 +5,7 @@
 //   node scripts/health-check.mjs
 // It writes a plain-language report to health-report.md and exits with code 1
 // when something needs attention.
-import {writeFileSync} from 'node:fs'
+import {readFileSync, writeFileSync} from 'node:fs'
 
 const SITE = process.env.SITE_URL || 'https://abstudios1.github.io/open-campus/'
 const REPO = process.env.GITHUB_REPOSITORY || 'abstudios1/open-campus'
@@ -170,6 +170,18 @@ async function checkTurn() {
   else notes.push(`${line} The network this check runs on was failing too, so this says nothing about the relay.${detail}`)
 }
 
+// Result of scripts/check-meet-live.cjs, which the workflow runs just before
+// this (two real browsers on the live site). Absent when run by hand.
+function checkMeeting() {
+  const read = f => { try { return readFileSync(f, 'utf8').trim() } catch { return '' } }
+  const status = read('meet-status.txt')
+  if (!status) return
+  const lines = read('meet.txt').split('\n').filter(l => /^(PASS|FAIL) /.test(l))
+  if (status === 'ok') notes.push(`Two test visitors opened the live site: ${lines.filter(l => /they /.test(l)).map(l => l.slice(5)).join(', ')}.`)
+  else problems.push(`Two test visitors on the live site could not connect to each other: ${lines.filter(l => l.startsWith('FAIL')).map(l => l.slice(5)).join(', ') || 'the test stopped early'}.`)
+}
+
+checkMeeting()
 await Promise.all([
   checkSpares(),
   checkTurn(),
