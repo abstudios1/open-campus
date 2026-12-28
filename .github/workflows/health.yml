@@ -41,10 +41,6 @@ jobs:
           sleep 20
           node scripts/check-meet-live.cjs 2>&1 | tee meet.txt
           [ "${PIPESTATUS[0]}" = 0 ] && echo ok > meet-status.txt || echo failed > meet-status.txt
-      - name: TEMP stress
-        if: github.event_name == 'pull_request'
-        run: |
-          for v in 2 3 2 5 2; do VERBOSE=1 VISITORS=$v node scripts/check-meet-live.cjs || true; done
       - name: Run health check
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -90,3 +86,20 @@ jobs:
             gh issue close "$issue"
             whatsapp "Open Campus: all clear, everything is working again."
           fi
+
+  temp-office:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {which: [live, new], n: [10]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci --ignore-scripts && npm run build && npm i --no-save playwright && npx playwright install --with-deps chromium
+      - run: |
+          npx vite preview --port 4173 --strictPort --base / & sleep 3
+          [ ${{ matrix.which }} = new ] && export SITE_URL=http://localhost:4173/
+          export VERBOSE=1 VISITORS=${{ matrix.n }}
+          for i in 1 2 3; do echo "== round $i"; node scripts/check-meet-live.cjs || true; done

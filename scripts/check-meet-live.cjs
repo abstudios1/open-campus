@@ -29,8 +29,9 @@ async function waitFor(fn, ms) {
   const say = (good, text) => { console.log((good ? 'PASS ' : 'FAIL ') + text); if (!good) ok = false }
   try {
     for (let i = 0; i < VISITORS; i++) {
-      const b = await chromium.launch({args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--no-sandbox']})
-      browsers.push(b)
+      // a crowd shares one browser (separate profiles) to spare the computer
+      const b = VISITORS > 3 && browsers[0] || await chromium.launch({args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--no-sandbox']})
+      if (!browsers.includes(b)) browsers.push(b)
       const page = await (await b.newContext({permissions: ['camera', 'microphone']})).newPage()
       const who = 'Visitor ' + (i + 1)
       page.on('console', m => { if (['warning', 'error'].includes(m.type())) log.push(`${who}: ${m.text().slice(0, 300)}`) })

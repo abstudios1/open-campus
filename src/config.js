@@ -43,10 +43,15 @@ export default {
   // 2026-12-17: about one of the six failed at any given time (a different one
   // each day), and nostr.liberty.fans kept failing, so it was swapped for two
   // steady relays that also hold the shared records (nos.lol, nostr.mom).
-  // Seven servers: people still find each other when two are down.
+  // 2026-12-28: five servers added (each passed every sampled health check of
+  // the past days). The first seven include all five that also keep the saved records
+  // (src/relays.js), and those refuse an office whose people share one internet
+  // address once it opens too many connections. The new five only do this job,
+  // so people still find each other when the busy ones refuse them.
   relayUrls: [
     'wss://nos.lol', 'wss://nostr.mom', 'wss://nostr.data.haus',
-    'wss://relay.fundstr.me', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social'
+    'wss://relay.fundstr.me', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://relay.snort.social',
+    'wss://relay.angor.io', 'wss://nostr.hifish.org', 'wss://relay.mostro.network', 'wss://nostrelay.circum.space', 'wss://nostr-01.yakihonne.com'
   ],
 
   // ---- Relay servers (TURN) -----------------------------------------------

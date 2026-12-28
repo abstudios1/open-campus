@@ -10,7 +10,7 @@
 //  A note older than STALE_S seconds counts as offline.
 // ---------------------------------------------------------------------------
 import {generateSecretKey, getPublicKey, finalizeEvent} from 'nostr-tools/pure'
-import {SimplePool} from 'nostr-tools/pool'
+import {savePool} from './save-pool.js'
 import {SAVE_RELAYS} from './relays.js'
 
 const KIND = 30078 // replaceable "application data": one note per person
@@ -49,7 +49,7 @@ export async function startPresence({appId, campusId, password = '', relays, onU
   const aes = await crypto.subtle.importKey('raw', await sha256(`oc-presence|${appId}|${campusId}|${password}`), 'AES-GCM', false, ['encrypt', 'decrypt'])
   const sk = secretKey()
   const myPub = getPublicKey(sk)
-  const pool = new SimplePool()
+  const pool = savePool() // shared: never close it here
   const people = new Map() // pubkey -> {pid, at, ...info}
 
   async function encrypt(obj) {
@@ -135,6 +135,6 @@ export async function startPresence({appId, campusId, password = '', relays, onU
       const now = Date.now() / 1000
       return [...people.values()].filter(p => !p.off && now - p.at < STALE_S)
     },
-    close() { clearInterval(beat); clearTimeout(pending); sub.close(); pool.close(urls) }
+    close() { clearInterval(beat); clearTimeout(pending); sub.close() }
   }
 }
