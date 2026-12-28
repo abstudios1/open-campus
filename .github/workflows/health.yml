@@ -86,20 +86,3 @@ jobs:
             gh issue close "$issue"
             whatsapp "Open Campus: all clear, everything is working again."
           fi
-
-  temp-office:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix: {which: [live, new], n: [10]}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: {node-version: 22}
-      - run: npm ci --ignore-scripts && npm run build && npm i --no-save playwright && npx playwright install --with-deps chromium
-      - run: |
-          npx vite preview --port 4173 --strictPort --base / & sleep 3
-          [ ${{ matrix.which }} = new ] && export SITE_URL=http://localhost:4173/
-          export VERBOSE=1 VISITORS=${{ matrix.n }}
-          for i in 1 2 3; do echo "== round $i"; node scripts/check-meet-live.cjs || true; done
