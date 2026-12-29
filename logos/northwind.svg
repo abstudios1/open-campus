@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Example logo for the sample company "Northwind Labs". Replace freely. -->
+  <circle cx="64" cy="64" r="58" fill="#f08a3c"/>
+  <path d="M64 18 L80 64 L64 56 L48 64 Z" fill="#fff"/>
+  <path d="M64 110 L48 64 L64 72 L80 64 Z" fill="#fff" opacity=".55"/>
+  <path d="M30 84 q17 -10 34 0 t34 0" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round"/>
+</svg>
